@@ -63,17 +63,51 @@
   // u2netp : détourage de l'animal ; trait / croquis : dessin au trait (Informative Drawings)
   const sessions = {};
   // Le modèle .onnx ; à défaut, sa copie en texte base64 (pour les hébergeurs qui refusent .onnx)
+  const SIZES = { u2netp: 4.6e6, trait: 6.1e6, croquis: 6.1e6 }; // taille approximative, pour la progression
+  const progress = {};
+  function showProgress() {
+    const vals = Object.values(progress);
+    if (!vals.length || $("#busy").hidden) return;
+    const pct = Math.min(99, Math.round((vals.reduce((a, p) => a + p.got, 0) / vals.reduce((a, p) => a + p.total, 0)) * 100));
+    $("#busy").textContent = pct < 99 ? `Chargement de l'IA… ${pct} %` : $("#busy").dataset.label || "";
+  }
+  async function readAll(r, name, ratio) {
+    const total = (+r.headers.get("Content-Length") || SIZES[name] * ratio);
+    progress[name] = { got: 0, total };
+    if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); progress[name].got = total; return b; }
+    const reader = r.body.getReader(), chunks = []; let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); got += value.length; progress[name].got = Math.min(got, total); showProgress();
+    }
+    progress[name].got = total;
+    const out = new Uint8Array(got); let o = 0;
+    for (const c of chunks) { out.set(c, o); o += c.length; }
+    return out;
+  }
   async function loadModel(name) {
     try {
       const r = await fetch(`models/${name}.onnx`);
-      if (r.ok) return new Uint8Array(await r.arrayBuffer());
+      if (r.ok) return await readAll(r, name, 1);
     } catch {}
     const r = await fetch(`models/${name}.b64.txt`);
     if (!r.ok) throw new Error("modèle introuvable : " + name);
-    const bin = atob((await r.text()).trim()), out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
+    const txt = await readAll(r, name, 4 / 3);
+    // Décodage base64 par morceaux (évite une énorme chaîne en mémoire sur téléphone)
+    const T = new Uint8Array(128); "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".split("").forEach((ch, i) => (T[ch.charCodeAt(0)] = i));
+    let n = txt.length; while (n && (txt[n - 1] === 61 || txt[n - 1] < 48)) n--; // retire "=" et fin de ligne
+    const out = new Uint8Array(Math.floor((n * 3) / 4));
+    let j = 0;
+    for (let i = 0; i + 3 < n; i += 4) {
+      const v = (T[txt[i]] << 18) | (T[txt[i + 1]] << 12) | (T[txt[i + 2]] << 6) | T[txt[i + 3]];
+      out[j++] = v >> 16; out[j++] = (v >> 8) & 255; out[j++] = v & 255;
+    }
+    const rest = n % 4;
+    if (rest >= 2) { const v = (T[txt[n - rest]] << 18) | (T[txt[n - rest + 1]] << 12) | (rest === 3 ? T[txt[n - 1]] << 6 : 0); out[j++] = v >> 16; if (rest === 3) out[j++] = (v >> 8) & 255; }
+    return out.subarray(0, j);
   }
+  const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what)), ms))]);
   function getSession(name) {
     if (!window.ort) return Promise.reject(new Error("onnxruntime absent"));
     if (!sessions[name]) {
@@ -147,9 +181,11 @@
     $("#zoom").value = 100;
     $("#upload").hidden = true; $("#studio").hidden = false;
     $("#busy").textContent = "Détourage de votre animal…"; $("#busy").hidden = false;
+    render(); // un premier aperçu tout de suite
     setStatus("La photo et l'aperçu partent avec la commande.");
     try {
-      state.alpha = await cutout(comp);
+      $("#busy").dataset.label = "Détourage de votre animal…";
+      state.alpha = await withTimeout(cutout(comp), 90000, "détourage trop long");
       state.box = autoBox(state.alpha);
       if (!state.box) state.alpha = null;
     } catch (err) { console.warn("Détourage indisponible", err); }
@@ -365,7 +401,7 @@
     if (usesModel()) {
       const isIa = val("style") === "ia";
       const src = isIa ? iaResult() : sketch && sketch.style === val("style") ? sketch : null;
-      if (!src) return m;
+      if (src) {
       const N = src.N, c = document.createElement("canvas"); c.width = c.height = N;
       const ctx = c.getContext("2d"), id = ctx.createImageData(N, N);
       for (let i = 0; i < N * N; i++) {
@@ -384,6 +420,7 @@
       if (thick) for (let k = 0; k < Math.max(1, Math.round(sc * 0.8)); k++) m = dilate(m, S);
       removeSmall(m, S, 1, Math.round(8 * sc * sc));
       return m;
+      }
     }
     const { g, a } = grayCrop(S);
     {
@@ -494,11 +531,13 @@
     clearTimeout(timer);
     const id = ++runId;
     timer = setTimeout(async () => {
-      $("#busy").textContent = "Dessin de votre animal…"; $("#busy").hidden = false;
-      try { await ensureSketch(); } catch (err) {
-        // IA indisponible (navigateur ancien, page ouverte hors ligne) : on passe au style Pochoir
+      $("#busy").textContent = $("#busy").dataset.label = "Dessin de votre animal…"; $("#busy").hidden = false;
+      showProgress();
+      try { await withTimeout(ensureSketch(), 120000, "dessin trop long"); } catch (err) {
+        // IA indisponible (téléphone trop lent, mémoire, hors ligne) : on passe au style Pochoir
         console.warn("Dessin indisponible", err);
         $('input[name="style"][value="pochoir"]').checked = true;
+        setStatus("Le dessin détaillé n'a pas pu se faire sur cet appareil : voici le style Pochoir.", true);
       }
       if (id !== runId) return;
       $("#busy").hidden = true; render();
