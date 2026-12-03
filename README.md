@@ -19,8 +19,8 @@ GitHub Pages, Netlify ou Cloudflare Pages (gratuit) : déposez le dossier tel qu
 ## Comment le portrait est fait (tout se passe sur le téléphone du client, gratuitement)
 1. **Détourage** : le fond de la photo est retiré (modèle U²-Net, `models/u2netp.onnx`, 4,5 Mo).
 2. **Dessin au trait par IA** (modèle Informative Drawings, licence MIT) :
-   - *Trait* : contours nets et lisibles, idéal pour la pointe de gravure de la Maker 4 et pour le flex (`models/trait.onnx`, 6 Mo)
-   - *Croquis* : plus de détails dans le pelage (`models/croquis.onnx`, 6 Mo)
+   - *Portrait* (par défaut) : dessin détaillé du pelage (`models/croquis.onnx`, 6 Mo)
+   - *Contours* : traits simples et nets (`models/trait.onnx`, 6 Mo)
    - *Pochoir* : aplats noirs calculés sans IA, pour du flex en une couleur
 3. Comptez 5 à 15 secondes la première fois (chargement des modèles), puis quelques secondes par réglage.
 

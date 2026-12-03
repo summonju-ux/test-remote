@@ -164,7 +164,7 @@
   ["dragleave", "drop"].forEach((t) => up.addEventListener(t, (e) => { e.preventDefault(); up.classList.remove("over"); }));
   up.addEventListener("drop", (e) => loadFile(e.dataTransfer.files[0]));
   $("#changePhoto").onclick = () => $("#photo").click();
-  if ("requestIdleCallback" in window) requestIdleCallback(() => { getSession("u2netp"); getSession("trait"); }); // préchargement
+  if ("requestIdleCallback" in window) requestIdleCallback(() => { getSession("u2netp"); getSession("croquis"); }); // préchargement
 
   // ---------- Outils d'image ----------
   function boxBlur(src, w, r) {
@@ -234,7 +234,7 @@
   // Zone de la photo utilisée (cadrage auto + zoom + déplacement)
   function cropRect() {
     const { comp, box } = state;
-    const base = (box && box[val("cadrage") === "tete" ? "head" : "full"]) || { cx: comp.width / 2, cy: comp.height / 2, side: Math.min(comp.width, comp.height) };
+    const base = (box && box[val("cadrage") === "entier" ? "full" : "head"]) || { cx: comp.width / 2, cy: comp.height / 2, side: Math.min(comp.width, comp.height) };
     const side = base.side / (+$("#zoom").value / 100);
     let x = base.cx - side / 2 - state.panX, y = base.cy - side / 2 - state.panY;
     const fit = (v, max) => (max >= 0 ? Math.max(0, Math.min(max, v)) : max / 2);
@@ -330,7 +330,7 @@
       const bctx = big.getContext("2d", { willReadFrequently: true });
       bctx.imageSmoothingQuality = "high"; bctx.drawImage(c, 0, 0, S, S);
       const bd = bctx.getImageData(0, 0, S, S).data;
-      const thr = 255 * (val("style") === "trait" ? 0.4 + detail * 0.4 : 0.62 + detail * 0.3);
+      const thr = 255 * (val("style") === "trait" ? 0.2 + detail * 0.6 : 0.45 + detail * 0.5);
       for (let i = 0; i < m.length; i++) m[i] = bd[i * 4] < thr ? 1 : 0;
       // Traits plus épais pour le flex (thermocollage) et pour le croquis
       const thick = val("style") === "croquis" || product().type === "textile";
