@@ -230,7 +230,7 @@
     }
     const name = petName();
     if (name) {
-      octx.font = "700 46px Fraunces, Georgia, serif";
+      octx.font = '400 46px "Young Serif", Georgia, serif';
       octx.textAlign = "center";
       octx.fillText(name, W / 2, py + ps + 70);
     }
@@ -264,7 +264,7 @@
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(portraitCanvas(S, [0, 0, 0]), 0, 0);
     if (name) {
-      ctx.fillStyle = "#000"; ctx.font = "700 120px Fraunces, Georgia, serif"; ctx.textAlign = "center";
+      ctx.fillStyle = "#000"; ctx.font = '400 120px "Young Serif", Georgia, serif'; ctx.textAlign = "center";
       ctx.fillText(name, S / 2, S + 140);
     }
     const a = document.createElement("a");

@@ -7,8 +7,8 @@
   --accent-dark: #8f3f22;
   --line: #d8cdb9;
   --radius: 14px;
-  --font-display: "Fraunces", Georgia, serif;
-  --font-body: "Inter", system-ui, sans-serif;
+  --font-display: "Young Serif", Georgia, serif;
+  --font-body: "Figtree", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -33,7 +33,7 @@ a { color: inherit; }
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
-.brand { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; text-decoration: none; }
+.brand { font-family: var(--font-display); font-size: 1.15rem; text-decoration: none; }
 .topbar nav { display: flex; align-items: center; gap: 1.2rem; font-size: .95rem; }
 .topbar nav a:not(.btn) { text-decoration: none; color: var(--ink-soft); }
 .topbar nav a:not(.btn):hover { color: var(--ink); }
