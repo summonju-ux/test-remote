@@ -57,18 +57,92 @@
   // =====================================================================
   //  TRAITEMENT DE LA PHOTO
   // =====================================================================
-  const state = { img: null, file: null, panX: 0, panY: 0 };
+  // state.comp : photo réduite ; state.alpha : détourage de l'animal (0..1) ; state.box : cadrage automatique
+  const state = { img: null, comp: null, alpha: null, box: null, panX: 0, panY: 0 };
+  const WORK = 1000;
 
-  function loadFile(file) {
+  // ---------- Détourage automatique (modèle U²-Net, exécuté dans le navigateur) ----------
+  let sessionP = null;
+  function getSession() {
+    if (!sessionP && window.ort) {
+      ort.env.wasm.wasmPaths = new URL("vendor/ort/", location.href).href;
+      ort.env.wasm.numThreads = 1;
+      sessionP = ort.InferenceSession.create("models/u2netp.onnx", { executionProviders: ["wasm"] });
+    }
+    return sessionP;
+  }
+
+  async function cutout(c) {
+    const N = 320, t = document.createElement("canvas");
+    t.width = t.height = N;
+    const tctx = t.getContext("2d", { willReadFrequently: true });
+    tctx.drawImage(c, 0, 0, N, N);
+    const d = tctx.getImageData(0, 0, N, N).data;
+    const input = new Float32Array(3 * N * N), mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
+    let mx = 1;
+    for (let i = 0; i < N * N * 4; i++) if (i % 4 !== 3 && d[i] > mx) mx = d[i];
+    for (let i = 0; i < N * N; i++) for (let ch = 0; ch < 3; ch++) input[ch * N * N + i] = (d[i * 4 + ch] / mx - mean[ch]) / std[ch];
+    const session = await getSession();
+    const res = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, N, N]) });
+    const o = res[session.outputNames[0]].data;
+    let lo = Infinity, hi = -Infinity;
+    for (const v of o) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    // Masque 320×320 → taille de travail, lissé par le redimensionnement du canvas
+    const id = tctx.createImageData(N, N);
+    for (let i = 0; i < N * N; i++) { const v = ((o[i] - lo) / (hi - lo || 1)) * 255; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+    tctx.putImageData(id, 0, 0);
+    const m = document.createElement("canvas"); m.width = c.width; m.height = c.height;
+    const mctx = m.getContext("2d", { willReadFrequently: true });
+    mctx.imageSmoothingQuality = "high";
+    mctx.drawImage(t, 0, 0, c.width, c.height);
+    return m;
+  }
+
+  // Cadrage carré autour de l'animal détouré
+  function autoBox(m) {
+    const { width: w, height: h } = m;
+    const d = m.getContext("2d").getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = 0, y1 = 0, n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4] > 128) {
+      n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (n < w * h * 0.02) return null; // rien de fiable : on garde la photo entière
+    const bw = x1 - x0, bh = y1 - y0;
+    const full = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, side: Math.max(bw, bh) * 1.08 };
+    // Tête : on suit le haut de la silhouette (oreilles, crâne) pour trouver où elle se trouve
+    const band = y0 + bh * 0.3;
+    let sx = 0, cnt = 0, hx0 = w, hx1 = 0;
+    for (let y = y0; y < band; y++) for (let x = x0; x <= x1; x++) if (d[(y * w + x) * 4] > 128) {
+      sx += x; cnt++; if (x < hx0) hx0 = x; if (x > hx1) hx1 = x;
+    }
+    const hs = Math.min(full.side, Math.max(bh * 0.62, (hx1 - hx0) * 1.35, Math.max(bw, bh) * 0.45));
+    const hcx = Math.max(x0 + hs / 2 * 0.9, Math.min(x1 - hs / 2 * 0.9, sx / cnt));
+    const head = { cx: hcx, cy: y0 + hs * 0.46, side: hs };
+    return { full, head };
+  }
+
+  async function loadFile(file) {
     if (!file || !file.type.startsWith("image/")) return;
     const img = new Image();
-    img.onload = () => {
-      Object.assign(state, { img, file, panX: 0, panY: 0 });
-      $("#upload").hidden = true; $("#studio").hidden = false;
-      setStatus("La photo et l'aperçu partent avec la commande.");
-      render();
-    };
     img.src = URL.createObjectURL(file);
+    try { await img.decode(); } catch { return; }
+    const k = Math.min(1, WORK / Math.max(img.width, img.height));
+    const comp = document.createElement("canvas");
+    comp.width = Math.round(img.width * k); comp.height = Math.round(img.height * k);
+    comp.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0, comp.width, comp.height);
+    Object.assign(state, { img, comp, alpha: null, box: null, panX: 0, panY: 0 });
+    $("#zoom").value = 100;
+    $("#upload").hidden = true; $("#studio").hidden = false;
+    $("#busy").hidden = false;
+    setStatus("La photo et l'aperçu partent avec la commande.");
+    try {
+      state.alpha = await cutout(comp);
+      state.box = autoBox(state.alpha);
+      if (!state.box) state.alpha = null;
+    } catch (err) { console.warn("Détourage indisponible", err); }
+    $("#busy").hidden = true;
+    $("#bgRow").hidden = !state.alpha; $("#cadrageRow").hidden = !state.box;
+    render();
   }
   $("#photo").addEventListener("change", (e) => loadFile(e.target.files[0]));
   const up = $("#upload");
@@ -76,9 +150,10 @@
   ["dragleave", "drop"].forEach((t) => up.addEventListener(t, (e) => { e.preventDefault(); up.classList.remove("over"); }));
   up.addEventListener("drop", (e) => loadFile(e.dataTransfer.files[0]));
   $("#changePhoto").onclick = () => $("#photo").click();
+  if ("requestIdleCallback" in window) requestIdleCallback(() => getSession()); // précharge le modèle
 
-  // Flou rapide (somme glissante), horizontal puis vertical
-  function blur(src, w, r) {
+  // ---------- Outils d'image ----------
+  function boxBlur(src, w, r) {
     if (r < 1) return src;
     const tmp = new Float32Array(src.length), dst = new Float32Array(src.length);
     for (let pass = 0; pass < 2; pass++) {
@@ -97,50 +172,35 @@
     }
     return dst;
   }
-
-  // Recadrage carré + niveaux de gris + contraste automatique + fond éclairci sur les bords
-  function grayCrop(S) {
-    const { img } = state;
-    const zoom = +$("#zoom").value / 100;
-    const side = Math.min(img.width, img.height) / zoom;
-    const mx = (img.width - side) / 2, my = (img.height - side) / 2;
-    state.panX = Math.max(-mx, Math.min(mx, state.panX));
-    state.panY = Math.max(-my, Math.min(my, state.panY));
-    const c = document.createElement("canvas"); c.width = c.height = S;
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, mx - state.panX, my - state.panY, side, side, 0, 0, S, S);
-    const d = ctx.getImageData(0, 0, S, S).data;
-    const g = new Float32Array(S * S), hist = new Uint32Array(256);
-    for (let i = 0; i < g.length; i++) {
-      const v = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-      g[i] = v; hist[v | 0]++;
-    }
-    let lo = 0, hi = 255, acc = 0;
-    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc < g.length * 0.02) lo = v; if (acc < g.length * 0.98) hi = v; }
-    const k = 255 / Math.max(30, hi - lo), lum = +$("#lum").value;
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const i = y * S + x;
-      let v = (g[i] - lo) * k + lum;
-      const dist = Math.hypot(x - S / 2, y - S / 2) / (S / 2);
-      const t = Math.min(1, Math.max(0, (dist - 0.72) / 0.28));
-      v += (255 - v) * t * t * (3 - 2 * t);
-      g[i] = Math.max(0, Math.min(255, v));
-    }
-    return g;
+  // Flou gaussien approché par 3 flous en boîte
+  function gauss(src, w, sigma) {
+    const r = Math.max(1, Math.round(Math.sqrt((12 * sigma * sigma) / 3 + 1) / 2));
+    return boxBlur(boxBlur(boxBlur(src, w, r), w, r), w, r);
   }
-
-  // Lisse le masque (vote majoritaire 3×3)
+  function percentile(g, a, p) {
+    const hist = new Uint32Array(256); let n = 0;
+    for (let i = 0; i < g.length; i++) if (!a || a[i] > 0.5) { hist[Math.max(0, Math.min(255, g[i] | 0))]++; n++; }
+    let acc = 0;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * p) return v; }
+    return 255;
+  }
   function majority(m, S) {
     const o = new Uint8Array(m.length);
     for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
       const i = y * S + x;
-      const n = m[i - S - 1] + m[i - S] + m[i - S + 1] + m[i - 1] + m[i] + m[i + 1] + m[i + S - 1] + m[i + S] + m[i + S + 1];
-      o[i] = n >= 5 ? 1 : 0;
+      o[i] = m[i - S - 1] + m[i - S] + m[i - S + 1] + m[i - 1] + m[i] + m[i + 1] + m[i + S - 1] + m[i + S] + m[i + S + 1] >= 5 ? 1 : 0;
     }
     return o;
   }
-
-  // Supprime les petites taches (value=1) ou bouche les petits trous (value=0)
+  // Épaissit les traits d'un pixel
+  function dilate(m, S) {
+    const o = m.slice();
+    for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+      const i = y * S + x;
+      if (!m[i] && (m[i - 1] || m[i + 1] || m[i - S] || m[i + S])) o[i] = 1;
+    }
+    return o;
+  }
   function removeSmall(m, S, value, minArea) {
     const seen = new Uint8Array(m.length), stack = new Int32Array(m.length), comp = [];
     for (let s = 0; s < m.length; s++) {
@@ -157,27 +217,80 @@
     }
   }
 
+  // Zone de la photo utilisée (cadrage auto + zoom + déplacement)
+  function cropRect() {
+    const { comp, box } = state;
+    const base = (box && box[val("cadrage") === "tete" ? "head" : "full"]) || { cx: comp.width / 2, cy: comp.height / 2, side: Math.min(comp.width, comp.height) };
+    const side = base.side / (+$("#zoom").value / 100);
+    return { x: base.cx - side / 2 - state.panX, y: base.cy - side / 2 - state.panY, side };
+  }
+
+  // Niveaux de gris de l'animal seul (fond blanc), contraste calé sur l'animal
+  function grayCrop(S) {
+    const r = cropRect(), keepBg = !state.alpha || $("#keepBg").checked;
+    const grab = (src, fill) => {
+      const c = document.createElement("canvas"); c.width = c.height = S;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = fill; ctx.fillRect(0, 0, S, S);
+      ctx.drawImage(src, r.x, r.y, r.side, r.side, 0, 0, S, S);
+      return ctx.getImageData(0, 0, S, S).data;
+    };
+    const d = grab(state.comp, "#fff");
+    const ad = state.alpha && !keepBg ? grab(state.alpha, "#000") : null;
+    const g = new Float32Array(S * S), a = new Float32Array(S * S);
+    for (let i = 0; i < g.length; i++) {
+      g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+      a[i] = ad ? ad[i * 4] / 255 : 1;
+    }
+    const lo = percentile(g, a, 0.01), hi = percentile(g, a, 0.99);
+    const k = 255 / Math.max(40, hi - lo), lum = +$("#lum").value;
+    for (let i = 0; i < g.length; i++) {
+      const v = Math.max(0, Math.min(255, (g[i] - lo) * k + lum));
+      g[i] = v * a[i] + 255 * (1 - a[i]);
+    }
+    return { g, a: ad ? a : null };
+  }
+
   // Masque final : 1 = gravé / imprimé
   function makeMask(S) {
-    const detail = +$("#detail").value / 100;
-    const sc = S / 500;
-    const g = grayCrop(S);
+    const detail = +$("#detail").value / 100, sc = S / 500;
+    const { g, a } = grayCrop(S);
     let m = new Uint8Array(S * S);
     if (val("style") === "dessin") {
-      const b = blur(g, S, Math.max(1, Math.round(sc)));
-      const local = blur(b, S, Math.round(S / 30));
-      const c = 13 - detail * 8, dark = 28 + detail * 30;
-      for (let i = 0; i < m.length; i++) m[i] = b[i] < local[i] - c || b[i] < dark ? 1 : 0;
+      // Lignes façon croquis (différence de gaussiennes) + zones sombres pleines
+      const s1 = (1.3 - detail * 0.6) * sc;
+      const g1 = gauss(g, S, s1), g2 = gauss(g, S, s1 * 2.2);
+      const c = 5 - detail * 3;
+      const dark = percentile(g1, a, 0.06 + detail * 0.08);
+      for (let i = 0; i < m.length; i++) m[i] = g1[i] - g2[i] < -c || g1[i] <= dark ? 1 : 0;
       m = majority(m, S);
-      removeSmall(m, S, 1, Math.round(14 * sc * sc * (1.4 - detail)));
+      removeSmall(m, S, 1, Math.round(10 * sc * sc * (1.5 - detail)));
+      m = dilate(m, S);
     } else {
-      const b = blur(g, S, Math.round(2 * sc));
-      const local = blur(b, S, Math.round(S / 18));
-      const thr = 30 + detail * 60, c = 16 - detail * 8;
-      for (let i = 0; i < m.length; i++) m[i] = b[i] < thr || b[i] < local[i] - c ? 1 : 0;
+      // Aplats : le seuil suit la luminosité propre de l'animal (pelage clair ou foncé)
+      const light = gauss(g, S, 40 * sc), ref = percentile(g, a, 0.5);
+      const flat = new Float32Array(g.length);
+      for (let i = 0; i < g.length; i++) flat[i] = (a && a[i] < 0.5) ? 255 : g[i] - 0.65 * (light[i] - ref);
+      const b = gauss(flat, S, 1.6 * sc), b2 = gauss(flat, S, 5 * sc);
+      // Seuil : suit le pelage (clair ou foncé) sans jamais noircir un animal blanc ni blanchir un animal noir
+      const thr = Math.min(120 + detail * 40, Math.max(60 + detail * 30, percentile(b, a, 0.3 + detail * 0.2)));
+      const c = 14 - detail * 6;
+      for (let i = 0; i < m.length; i++) m[i] = b[i] <= thr || b[i] - b2[i] < -c ? 1 : 0;
       m = majority(majority(m, S), S);
-      const area = Math.round(60 * sc * sc * (1.4 - detail));
+      const area = Math.round(50 * sc * sc * (1.5 - detail));
       removeSmall(m, S, 1, area); removeSmall(m, S, 0, area);
+    }
+    // Contour de la silhouette : c'est lui qui rend l'animal reconnaissable
+    if (a) {
+      const as = gauss(a, S, 0.8 * sc), w = Math.max(1, Math.round(1.6 * sc));
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const i = y * S + x;
+        if (as[i] <= 0.5) { m[i] = 0; continue; }
+        for (let dy = -w; dy <= w && !m[i]; dy++) for (let dx = -w; dx <= w; dx++) {
+          const yy = y + dy, xx = x + dx;
+          if (yy < 0 || xx < 0 || yy >= S || xx >= S || as[yy * S + xx] <= 0.5) { m[i] = 1; break; }
+        }
+      }
     }
     return m;
   }
@@ -206,6 +319,7 @@
     }
     ctx.putImageData(id, 0, 0);
     const shape = val("forme"), lw = S * 0.016, pad = lw;
+    if (shape === "libre") return c;
     ctx.globalCompositeOperation = "destination-in";
     shapePath(ctx, shape, pad + lw, pad + lw, S - 2 * (pad + lw)); ctx.fill();
     ctx.globalCompositeOperation = "source-over";
@@ -220,7 +334,7 @@
   // ---------- Aperçu sur le support ----------
   const out = $("#out"), octx = out.getContext("2d");
   function render() {
-    if (!state.img) return;
+    if (!state.comp) return;
     const W = out.width, H = out.height, ps = 400, px = (W - ps) / 2, py = 60;
     const textile = product().type === "textile";
     octx.clearRect(0, 0, W, H);
@@ -253,16 +367,15 @@
   }
   let raf = 0;
   const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
-  ["#zoom", "#detail", "#lum", "#petName"].forEach((s) => $(s).addEventListener("input", schedule));
-  $$('input[name="style"], input[name="forme"]').forEach((el) => el.addEventListener("change", schedule));
+  ["#zoom", "#detail", "#lum", "#petName", "#keepBg"].forEach((s) => $(s).addEventListener("input", schedule));
+  $$('input[name="style"], input[name="forme"], input[name="cadrage"]').forEach((el) => el.addEventListener("change", schedule));
 
   // Recentrer en glissant
   let drag = null;
   out.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; out.setPointerCapture(e.pointerId); $(".hint").hidden = true; });
   out.addEventListener("pointermove", (e) => {
-    if (!drag || !state.img) return;
-    const side = Math.min(state.img.width, state.img.height) / (+$("#zoom").value / 100);
-    const k = side / (out.getBoundingClientRect().width * 400 / out.width);
+    if (!drag || !state.comp) return;
+    const k = cropRect().side / (out.getBoundingClientRect().width * 400 / out.width);
     state.panX += (e.clientX - drag.x) * k; state.panY += (e.clientY - drag.y) * k;
     drag = { x: e.clientX, y: e.clientY }; schedule();
   });

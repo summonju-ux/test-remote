@@ -44,16 +44,22 @@
             <div class="preview">
               <canvas id="out" width="600" height="680" aria-label="Aperçu du portrait"></canvas>
               <p class="hint">Glissez sur l'image pour recentrer</p>
+              <p class="busy" id="busy" hidden>Détourage de votre animal…</p>
             </div>
 
             <div class="chips" role="radiogroup" aria-label="Style">
               <label><input type="radio" name="style" value="dessin" checked><span>Dessin <small>gravure</small></span></label>
               <label><input type="radio" name="style" value="pochoir"><span>Pochoir <small>thermocollage</small></span></label>
             </div>
+            <div class="chips" role="radiogroup" aria-label="Cadrage" id="cadrageRow" hidden>
+              <label><input type="radio" name="cadrage" value="entier" checked><span>Animal entier</span></label>
+              <label><input type="radio" name="cadrage" value="tete"><span>Tête seulement</span></label>
+            </div>
             <div class="chips" role="radiogroup" aria-label="Forme">
               <label><input type="radio" name="forme" value="rond" checked><span>Rond</span></label>
               <label><input type="radio" name="forme" value="coeur"><span>Cœur</span></label>
               <label><input type="radio" name="forme" value="carre"><span>Carré</span></label>
+              <label><input type="radio" name="forme" value="libre"><span>Sans cadre</span></label>
             </div>
 
             <label class="field">Son prénom (gravé dessous, facultatif)
@@ -65,6 +71,7 @@
               <label class="range">Zoom <input type="range" id="zoom" min="100" max="300" value="100"></label>
               <label class="range">Détails <input type="range" id="detail" min="0" max="100" value="50"></label>
               <label class="range">Clarté <input type="range" id="lum" min="-60" max="60" value="0"></label>
+              <label class="check" id="bgRow" hidden><input type="checkbox" id="keepBg"> Garder le fond de la photo</label>
               <button type="button" class="link" id="changePhoto">Changer de photo</button>
             </details>
           </div>
@@ -133,6 +140,7 @@
 
   <script src="config.js"></script>
   <script src="vendor/imagetracer.js"></script>
+  <script src="vendor/ort/ort.wasm.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

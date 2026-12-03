@@ -16,4 +16,6 @@ Tout se règle dans **`config.js`** : nom, e-mail qui reçoit les commandes, Wha
 ## Mettre en ligne
 GitHub Pages, Netlify ou Cloudflare Pages (gratuit) : déposez le dossier tel quel.
 
+**Détourage automatique :** le fond de la photo est retiré dans le navigateur du client (modèle U²-Net, `models/u2netp.onnx`, ~4,5 Mo, exécuté avec `vendor/ort/`). Le site doit être servi en ligne (http/https) pour que le détourage fonctionne ; ouvert en double-clic depuis le disque, il fonctionne sans détourage.
+
 `vendor/imagetracer.js` : bibliothèque de vectorisation (domaine public, voir `vendor/imagetracer-LICENSE`).

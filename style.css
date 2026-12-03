@@ -46,7 +46,7 @@ small { color: var(--soft); font-weight: 400; }
 .hint { position: absolute; left: 50%; top: .5rem; transform: translateX(-50%); margin: 0; font-size: .78rem; background: rgba(36,33,29,.7); color: #fff; padding: .2rem .6rem; border-radius: 999px; white-space: nowrap; }
 
 .chips { display: flex; gap: .5rem; flex-wrap: wrap; }
-.chips label { flex: 1; }
+.chips label { flex: 1 1 22%; }
 .chips input, .products input { position: absolute; opacity: 0; }
 .chips span { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 48px; padding: .4rem .6rem; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 600; line-height: 1.2; text-align: center; }
 .chips small { font-size: .75rem; }
@@ -109,3 +109,6 @@ small { color: var(--soft); font-weight: 400; }
 .contact { margin-top: 1.5rem; font-size: .95rem; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.busy { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; background: rgba(244,239,230,.82); font-weight: 600; color: var(--accent); }
+.check { display: flex; align-items: center; gap: .6rem; font-size: .95rem; min-height: 44px; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }
