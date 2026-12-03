@@ -434,7 +434,11 @@
     const id = ++runId;
     timer = setTimeout(async () => {
       $("#busy").textContent = "Dessin de votre animal…"; $("#busy").hidden = false;
-      try { await ensureSketch(); } catch (err) { console.warn("Dessin indisponible", err); }
+      try { await ensureSketch(); } catch (err) {
+        // IA indisponible (navigateur ancien, page ouverte hors ligne) : on passe au style Pochoir
+        console.warn("Dessin indisponible", err);
+        $('input[name="style"][value="pochoir"]').checked = true;
+      }
       if (id !== runId) return;
       $("#busy").hidden = true; render();
     }, now === true ? 0 : 350);
