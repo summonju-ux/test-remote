@@ -48,8 +48,6 @@
   $("#minus").onclick = () => { qty = Math.max(1, qty - 1); updateTotal(); };
   $("#plus").onclick = () => { qty = Math.min(20, qty + 1); updateTotal(); };
   $$('input[name="produit"]').forEach((el) => el.addEventListener("change", () => {
-    // Le style suit le support : dessin pour la gravure, pochoir pour le thermocollage
-    $(`input[name="style"][value="${product().type === "textile" ? "pochoir" : "dessin"}"]`).checked = true;
     updateTotal(); schedule();
   }));
   updateTotal();
@@ -61,15 +59,18 @@
   const state = { img: null, comp: null, alpha: null, box: null, panX: 0, panY: 0 };
   const WORK = 1000;
 
-  // ---------- Détourage automatique (modèle U²-Net, exécuté dans le navigateur) ----------
-  let sessionP = null;
-  function getSession() {
-    if (!sessionP && window.ort) {
+  // ---------- Modèles d'IA exécutés dans le navigateur ----------
+  // u2netp : détourage de l'animal ; trait / croquis : dessin au trait (Informative Drawings)
+  const sessions = {};
+  function getSession(name) {
+    if (!window.ort) return Promise.reject(new Error("onnxruntime absent"));
+    if (!sessions[name]) {
       ort.env.wasm.wasmPaths = new URL("vendor/ort/", location.href).href;
       ort.env.wasm.numThreads = 1;
-      sessionP = ort.InferenceSession.create("models/u2netp.onnx", { executionProviders: ["wasm"] });
+      sessions[name] = ort.InferenceSession.create(`models/${name}.onnx`, { executionProviders: ["wasm"] });
+      sessions[name].catch(() => { delete sessions[name]; });
     }
-    return sessionP;
+    return sessions[name];
   }
 
   async function cutout(c) {
@@ -82,7 +83,7 @@
     let mx = 1;
     for (let i = 0; i < N * N * 4; i++) if (i % 4 !== 3 && d[i] > mx) mx = d[i];
     for (let i = 0; i < N * N; i++) for (let ch = 0; ch < 3; ch++) input[ch * N * N + i] = (d[i * 4 + ch] / mx - mean[ch]) / std[ch];
-    const session = await getSession();
+    const session = await getSession("u2netp");
     const res = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, N, N]) });
     const o = res[session.outputNames[0]].data;
     let lo = Infinity, hi = -Infinity;
@@ -106,7 +107,7 @@
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4] > 128) {
       n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    if (n < w * h * 0.02) return null; // rien de fiable : on garde la photo entière
+    if (n < w * h * 0.01 || n < (x1 - x0 + 1) * (y1 - y0 + 1) * 0.22) return null; // rien de fiable : on garde la photo entière
     const bw = x1 - x0, bh = y1 - y0;
     const full = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, side: Math.max(bw, bh) * 1.08 };
     // Tête : on suit le haut de la silhouette (oreilles, crâne) pour trouver où elle se trouve
@@ -133,7 +134,7 @@
     Object.assign(state, { img, comp, alpha: null, box: null, panX: 0, panY: 0 });
     $("#zoom").value = 100;
     $("#upload").hidden = true; $("#studio").hidden = false;
-    $("#busy").hidden = false;
+    $("#busy").textContent = "Détourage de votre animal…"; $("#busy").hidden = false;
     setStatus("La photo et l'aperçu partent avec la commande.");
     try {
       state.alpha = await cutout(comp);
@@ -142,7 +143,8 @@
     } catch (err) { console.warn("Détourage indisponible", err); }
     $("#busy").hidden = true;
     $("#bgRow").hidden = !state.alpha; $("#cadrageRow").hidden = !state.box;
-    render();
+    sketch = null;
+    refresh(true);
   }
   $("#photo").addEventListener("change", (e) => loadFile(e.target.files[0]));
   const up = $("#upload");
@@ -150,7 +152,7 @@
   ["dragleave", "drop"].forEach((t) => up.addEventListener(t, (e) => { e.preventDefault(); up.classList.remove("over"); }));
   up.addEventListener("drop", (e) => loadFile(e.dataTransfer.files[0]));
   $("#changePhoto").onclick = () => $("#photo").click();
-  if ("requestIdleCallback" in window) requestIdleCallback(() => getSession()); // précharge le modèle
+  if ("requestIdleCallback" in window) requestIdleCallback(() => { getSession("u2netp"); getSession("trait"); }); // préchargement
 
   // ---------- Outils d'image ----------
   function boxBlur(src, w, r) {
@@ -222,7 +224,11 @@
     const { comp, box } = state;
     const base = (box && box[val("cadrage") === "tete" ? "head" : "full"]) || { cx: comp.width / 2, cy: comp.height / 2, side: Math.min(comp.width, comp.height) };
     const side = base.side / (+$("#zoom").value / 100);
-    return { x: base.cx - side / 2 - state.panX, y: base.cy - side / 2 - state.panY, side };
+    let x = base.cx - side / 2 - state.panX, y = base.cy - side / 2 - state.panY;
+    const fit = (v, max) => (max >= 0 ? Math.max(0, Math.min(max, v)) : max / 2);
+    x = fit(x, comp.width - side); y = fit(y, comp.height - side);
+    state.panX = base.cx - side / 2 - x; state.panY = base.cy - side / 2 - y;
+    return { x, y, side };
   }
 
   // Niveaux de gris de l'animal seul (fond blanc), contraste calé sur l'animal
@@ -251,22 +257,77 @@
     return { g, a: ad ? a : null };
   }
 
+  // ---------- Dessin au trait par l'IA (512×512, gardé en cache) ----------
+  let sketch = null, sketchQueue = Promise.resolve();
+  const usesModel = () => val("style") !== "pochoir";
+  const useCutout = () => state.alpha && !$("#keepBg").checked;
+  function sketchKey() {
+    const r = cropRect();
+    return [val("style"), Math.round(r.x), Math.round(r.y), Math.round(r.side), useCutout() ? 1 : 0, $("#lum").value].join();
+  }
+  async function computeSketch() {
+    const key = sketchKey();
+    if (sketch && sketch.key === key) return sketch;
+    const style = val("style"), N = 512, r = cropRect();
+    const c = document.createElement("canvas"); c.width = c.height = N;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, N, N);
+    ctx.drawImage(state.comp, r.x, r.y, r.side, r.side, 0, 0, N, N);
+    const d = ctx.getImageData(0, 0, N, N).data;
+    let a = null;
+    if (useCutout()) {
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, N, N);
+      ctx.drawImage(state.alpha, r.x, r.y, r.side, r.side, 0, 0, N, N);
+      const ad = ctx.getImageData(0, 0, N, N).data;
+      a = new Float32Array(N * N);
+      for (let i = 0; i < a.length; i++) a[i] = ad[i * 4] / 255;
+    }
+    const lum = +$("#lum").value, x = new Float32Array(3 * N * N);
+    for (let i = 0; i < N * N; i++) {
+      const av = a ? a[i] : 1;
+      for (let ch = 0; ch < 3; ch++) x[ch * N * N + i] = Math.max(0, Math.min(255, d[i * 4 + ch] + lum)) * av + 255 * (1 - av);
+    }
+    const session = await getSession(style);
+    const res = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", x, [1, 3, N, N]) });
+    const o = Float32Array.from(res[session.outputNames[0]].data);
+    if (a) { const ag = gauss(a, N, 4); for (let i = 0; i < o.length; i++) if (ag[i] < 0.12) o[i] = 1; }
+    const k = N / r.side, m = 5;
+    const ex0 = -r.x * k, ey0 = -r.y * k, ex1 = (state.comp.width - r.x) * k, ey1 = (state.comp.height - r.y) * k;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (x < ex0 + m || y < ey0 + m || x > ex1 - m || y > ey1 - m) o[y * N + x] = 1;
+    }
+    sketch = { key, style, o, N };
+    return sketch;
+  }
+  const ensureSketch = () => (sketchQueue = sketchQueue.then(computeSketch, computeSketch));
+
   // Masque final : 1 = gravé / imprimé
   function makeMask(S) {
     const detail = +$("#detail").value / 100, sc = S / 500;
-    const { g, a } = grayCrop(S);
     let m = new Uint8Array(S * S);
-    if (val("style") === "dessin") {
-      // Lignes façon croquis (différence de gaussiennes) + zones sombres pleines
-      const s1 = (1.3 - detail * 0.6) * sc;
-      const g1 = gauss(g, S, s1), g2 = gauss(g, S, s1 * 2.2);
-      const c = 5 - detail * 3;
-      const dark = percentile(g1, a, 0.06 + detail * 0.08);
-      for (let i = 0; i < m.length; i++) m[i] = g1[i] - g2[i] < -c || g1[i] <= dark ? 1 : 0;
-      m = majority(m, S);
-      removeSmall(m, S, 1, Math.round(10 * sc * sc * (1.5 - detail)));
-      m = dilate(m, S);
-    } else {
+    if (usesModel()) {
+      if (!sketch || sketch.style !== val("style")) return m;
+      const N = sketch.N, c = document.createElement("canvas"); c.width = c.height = N;
+      const ctx = c.getContext("2d"), id = ctx.createImageData(N, N);
+      for (let i = 0; i < N * N; i++) {
+        const v = Math.max(0, Math.min(255, sketch.o[i] * 255));
+        id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(id, 0, 0);
+      const big = document.createElement("canvas"); big.width = big.height = S;
+      const bctx = big.getContext("2d", { willReadFrequently: true });
+      bctx.imageSmoothingQuality = "high"; bctx.drawImage(c, 0, 0, S, S);
+      const bd = bctx.getImageData(0, 0, S, S).data;
+      const thr = 255 * (val("style") === "trait" ? 0.4 + detail * 0.4 : 0.62 + detail * 0.3);
+      for (let i = 0; i < m.length; i++) m[i] = bd[i * 4] < thr ? 1 : 0;
+      // Traits plus épais pour le flex (thermocollage) et pour le croquis
+      const thick = val("style") === "croquis" || product().type === "textile";
+      if (thick) for (let k = 0; k < Math.max(1, Math.round(sc * 0.8)); k++) m = dilate(m, S);
+      removeSmall(m, S, 1, Math.round(8 * sc * sc));
+      return m;
+    }
+    const { g, a } = grayCrop(S);
+    {
       // Aplats : le seuil suit la luminosité propre de l'animal (pelage clair ou foncé)
       const light = gauss(g, S, 40 * sc), ref = percentile(g, a, 0.5);
       const flat = new Float32Array(g.length);
@@ -365,8 +426,20 @@
       octx.fillText(petName(), W / 2, py + ps + 72);
     }
   }
-  let raf = 0;
-  const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
+  let raf = 0, timer = 0, runId = 0;
+  function refresh(now) {
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(render);
+    if (!state.comp || !usesModel() || (sketch && sketch.key === sketchKey())) { $("#busy").hidden = true; return; }
+    clearTimeout(timer);
+    const id = ++runId;
+    timer = setTimeout(async () => {
+      $("#busy").textContent = "Dessin de votre animal…"; $("#busy").hidden = false;
+      try { await ensureSketch(); } catch (err) { console.warn("Dessin indisponible", err); }
+      if (id !== runId) return;
+      $("#busy").hidden = true; render();
+    }, now === true ? 0 : 350);
+  }
+  const schedule = () => refresh();
   ["#zoom", "#detail", "#lum", "#petName", "#keepBg"].forEach((s) => $(s).addEventListener("input", schedule));
   $$('input[name="style"], input[name="forme"], input[name="cadrage"]').forEach((el) => el.addEventListener("change", schedule));
 
@@ -419,6 +492,7 @@
   }
 
   async function buildFiles() {
+    if (usesModel()) await ensureSketch();
     const slug = (petName() || "animal").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-");
     return {
       photo: await photoFile(),

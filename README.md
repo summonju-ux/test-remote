@@ -16,6 +16,14 @@ Tout se règle dans **`config.js`** : nom, e-mail qui reçoit les commandes, Wha
 ## Mettre en ligne
 GitHub Pages, Netlify ou Cloudflare Pages (gratuit) : déposez le dossier tel quel.
 
-**Détourage automatique :** le fond de la photo est retiré dans le navigateur du client (modèle U²-Net, `models/u2netp.onnx`, ~4,5 Mo, exécuté avec `vendor/ort/`). Le site doit être servi en ligne (http/https) pour que le détourage fonctionne ; ouvert en double-clic depuis le disque, il fonctionne sans détourage.
+## Comment le portrait est fait (tout se passe sur le téléphone du client, gratuitement)
+1. **Détourage** : le fond de la photo est retiré (modèle U²-Net, `models/u2netp.onnx`, 4,5 Mo).
+2. **Dessin au trait par IA** (modèle Informative Drawings, licence MIT) :
+   - *Trait* : contours nets et lisibles, idéal pour la pointe de gravure de la Maker 4 et pour le flex (`models/trait.onnx`, 6 Mo)
+   - *Croquis* : plus de détails dans le pelage (`models/croquis.onnx`, 6 Mo)
+   - *Pochoir* : aplats noirs calculés sans IA, pour du flex en une couleur
+3. Comptez 5 à 15 secondes la première fois (chargement des modèles), puis quelques secondes par réglage.
+
+Le site doit être servi en ligne (http/https) pour que l'IA fonctionne : ouvert en double-clic depuis le disque, seul le style Pochoir marche.
 
 `vendor/imagetracer.js` : bibliothèque de vectorisation (domaine public, voir `vendor/imagetracer-LICENSE`).
