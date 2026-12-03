@@ -3,206 +3,136 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Portrait gravé de votre animal — acrylique & thermocollage</title>
-  <meta name="description" content="Envoyez la photo de votre chien, chat ou autre compagnon : nous en faisons un portrait gravé sur acrylique ou thermocollé sur textile.">
+  <title>Portrait gravé de votre animal</title>
+  <meta name="description" content="Envoyez la photo de votre chien, chat ou autre compagnon : son portrait gravé sur acrylique ou thermocollé sur textile.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
-    <a href="#" class="brand" data-cfg="nom">L'Atelier</a>
-    <nav>
-      <a href="#etapes">Comment ça marche</a>
-      <a href="#produits">Produits</a>
-      <a href="#studio">Aperçu</a>
-      <a href="#marches">Marchés</a>
-      <a href="#commande" class="btn btn-small">Commander</a>
-    </nav>
+  <header class="top">
+    <span class="brand" data-cfg="nom"></span>
+    <a class="next-market" id="nextMarket" href="#infos"></a>
   </header>
 
-  <main>
-    <!-- HERO -->
-    <section class="hero">
-      <div class="hero-text">
-        <p class="eyebrow">Fait main · Exposant sur les marchés</p>
-        <h1>Votre compagnon, <em>gravé pour toujours</em>.</h1>
-        <p class="lead" data-cfg="slogan"></p>
-        <div class="hero-actions">
-          <a href="#studio" class="btn">Essayer avec ma photo</a>
-          <a href="#produits" class="btn btn-ghost">Voir les produits</a>
-        </div>
-        <p class="small">Chien, chat, lapin, cheval, perroquet… tous les compagnons sont les bienvenus.</p>
-      </div>
-      <div class="hero-visual" aria-hidden="true">
-        <div class="acrylic-demo">
-          <svg viewBox="0 0 200 200" class="demo-pet">
-            <g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M60 70 L52 30 L85 55"/>
-              <path d="M140 70 L148 30 L115 55"/>
-              <path d="M60 70 C45 110 55 150 100 165 C145 150 155 110 140 70 C125 50 75 50 60 70Z"/>
-              <circle cx="80" cy="100" r="7"/><circle cx="120" cy="100" r="7"/>
-              <path d="M92 125 L100 132 L108 125 Z"/>
-              <path d="M100 132 C100 142 90 146 84 142"/><path d="M100 132 C100 142 110 146 116 142"/>
-              <path d="M40 118 L72 122 M40 132 L72 128 M160 118 L128 122 M160 132 L128 128" stroke-width="1.4"/>
-            </g>
-          </svg>
-          <span class="demo-name">Moka</span>
-        </div>
-      </div>
+  <main class="wrap">
+    <!-- Merci (affiché après l'envoi) -->
+    <section class="thanks" id="thanks" hidden>
+      <h1>Merci, c'est envoyé !</h1>
+      <p>J'ai bien reçu votre photo et votre commande. Je vous recontacte très vite avec le portrait à valider.</p>
+      <a class="btn" href="./">Faire un autre portrait</a>
     </section>
 
-    <!-- ÉTAPES -->
-    <section id="etapes" class="section">
-      <h2>Comment ça marche</h2>
-      <ol class="steps">
-        <li><span>1</span><h3>Choisissez une photo</h3><p>Une photo nette, bien éclairée, où l'on voit bien la tête de votre animal.</p></li>
-        <li><span>2</span><h3>Visualisez l'aperçu</h3><p>Notre studio en ligne vous montre un premier rendu gravé en quelques secondes.</p></li>
-        <li><span>3</span><h3>Envoyez la commande</h3><p>Par e-mail ou WhatsApp, avec la photo. Je vous renvoie le portrait final pour validation.</p></li>
-        <li><span>4</span><h3>Recevez-le</h3><p>Gravé ou thermocollé à la main, à retirer sur un marché ou à envoyer.</p></li>
-      </ol>
-    </section>
+    <div id="flow">
+      <h1>Le portrait de votre animal, gravé à la main.</h1>
+      <p class="intro">Ajoutez sa photo, choisissez le support, envoyez. C'est tout.</p>
 
-    <!-- PRODUITS -->
-    <section id="produits" class="section">
-      <h2>Les supports</h2>
-      <p class="section-lead">Gravure sur acrylique transparent ou thermocollage sur textile, réalisés à l'atelier.</p>
-      <div class="products" id="products"></div>
-      <p class="small center">Délai : <span data-cfg="delai"></span>.</p>
-    </section>
+      <form id="order" method="POST" enctype="multipart/form-data" novalidate>
+        <!-- 1. PHOTO -->
+        <section class="step">
+          <h2><span class="n">1</span> La photo</h2>
 
-    <!-- STUDIO D'APERÇU -->
-    <section id="studio" class="section studio">
-      <h2>Studio d'aperçu</h2>
-      <p class="section-lead">Déposez la photo de votre animal pour voir à quoi ressemblera son portrait. Le traitement se fait sur votre appareil : la photo n'est envoyée nulle part.</p>
-
-      <div class="studio-grid">
-        <div class="studio-controls">
-          <label class="drop" id="drop">
+          <label class="upload" id="upload">
             <input type="file" id="photo" accept="image/*">
-            <strong>Choisir une photo</strong>
-            <span>ou la glisser ici</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3v12H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            <strong>Ajouter la photo de votre animal</strong>
+            <span>Nette, à la lumière du jour, la tête bien visible</span>
           </label>
 
-          <fieldset>
-            <legend>Style du portrait</legend>
-            <div class="seg" role="radiogroup">
-              <label><input type="radio" name="style" value="trait" checked><span>Trait</span></label>
-              <label><input type="radio" name="style" value="gravure"><span>Gravure</span></label>
-              <label><input type="radio" name="style" value="silhouette"><span>Pochoir</span></label>
+          <div class="studio" id="studio" hidden>
+            <div class="preview">
+              <canvas id="out" width="600" height="680" aria-label="Aperçu du portrait"></canvas>
+              <p class="hint">Glissez sur l'image pour recentrer</p>
             </div>
-          </fieldset>
 
-          <label class="range">Détails <input type="range" id="detail" min="0" max="100" value="55"></label>
-          <label class="range">Luminosité <input type="range" id="lum" min="-60" max="60" value="0"></label>
-          <label class="range">Zoom <input type="range" id="zoom" min="100" max="250" value="100"></label>
-
-          <fieldset>
-            <legend>Forme</legend>
-            <div class="seg" role="radiogroup">
+            <div class="chips" role="radiogroup" aria-label="Style">
+              <label><input type="radio" name="style" value="dessin" checked><span>Dessin <small>gravure</small></span></label>
+              <label><input type="radio" name="style" value="pochoir"><span>Pochoir <small>thermocollage</small></span></label>
+            </div>
+            <div class="chips" role="radiogroup" aria-label="Forme">
               <label><input type="radio" name="forme" value="rond" checked><span>Rond</span></label>
-              <label><input type="radio" name="forme" value="carre"><span>Rectangle</span></label>
               <label><input type="radio" name="forme" value="coeur"><span>Cœur</span></label>
+              <label><input type="radio" name="forme" value="carre"><span>Carré</span></label>
             </div>
-          </fieldset>
 
-          <label class="field">Prénom de l'animal (gravé sous le portrait)
-            <input type="text" id="petName" maxlength="20" placeholder="ex. Moka">
-          </label>
+            <label class="field">Son prénom (gravé dessous, facultatif)
+              <input type="text" id="petName" name="Prénom de l'animal" maxlength="18" placeholder="ex. Moka">
+            </label>
 
-          <fieldset>
-            <legend>Support</legend>
-            <div class="seg" role="radiogroup">
-              <label><input type="radio" name="support" value="acrylique" checked><span>Acrylique</span></label>
-              <label><input type="radio" name="support" value="textile"><span>Textile</span></label>
+            <details class="adjust">
+              <summary>Ajuster le rendu</summary>
+              <label class="range">Zoom <input type="range" id="zoom" min="100" max="300" value="100"></label>
+              <label class="range">Détails <input type="range" id="detail" min="0" max="100" value="50"></label>
+              <label class="range">Clarté <input type="range" id="lum" min="-60" max="60" value="0"></label>
+              <button type="button" class="link" id="changePhoto">Changer de photo</button>
+            </details>
+          </div>
+        </section>
+
+        <!-- 2. SUPPORT -->
+        <section class="step">
+          <h2><span class="n">2</span> Le support</h2>
+          <div class="products" id="products" role="radiogroup" aria-label="Produit"></div>
+          <div class="row">
+            <div class="qty">
+              <span>Quantité</span>
+              <button type="button" id="minus" aria-label="Moins">−</button>
+              <output id="qtyOut">1</output>
+              <button type="button" id="plus" aria-label="Plus">+</button>
             </div>
-          </fieldset>
-        </div>
-
-        <div class="studio-preview">
-          <div class="mock" id="mock">
-            <canvas id="out" width="600" height="700"></canvas>
-            <p class="placeholder" id="placeholder">Votre aperçu apparaîtra ici</p>
+            <label class="field" id="sizeField" hidden>Taille et couleur
+              <input name="Taille / couleur" placeholder="ex. M, noir">
+            </label>
           </div>
-          <div class="preview-actions">
-            <button class="btn btn-ghost" id="dlStencil" disabled>Télécharger l'aperçu</button>
-            <a class="btn" href="#commande" id="toOrder">Commander ce portrait</a>
-          </div>
-          <p class="small">Aperçu automatique indicatif : le portrait final est retravaillé à la main avant gravure.</p>
+        </section>
+
+        <!-- 3. COORDONNÉES -->
+        <section class="step">
+          <h2><span class="n">3</span> Vos coordonnées</h2>
+          <label class="field">Nom<input name="Nom" id="fNom" required autocomplete="name"></label>
+          <label class="field">Téléphone<input name="Téléphone" id="fTel" type="tel" required autocomplete="tel"></label>
+          <label class="field"><span>E-mail <small>(facultatif)</small></span><input name="email" type="email" autocomplete="email"></label>
+          <label class="field">Retrait<select name="Retrait" id="retrait"></select></label>
+          <label class="field"><span>Un mot ? <small>(facultatif)</small></span><textarea name="Message" rows="2" placeholder="Plusieurs animaux, date à respecter…"></textarea></label>
+        </section>
+
+        <!-- Champs envoyés avec la commande -->
+        <input type="hidden" name="Produit" id="hProduit">
+        <input type="hidden" name="Quantité" id="hQte" value="1">
+        <input type="hidden" name="Total indicatif" id="hTotal">
+        <input type="hidden" name="Style / forme" id="hStyle">
+        <input type="hidden" name="_subject" id="hSubject" value="Nouvelle commande de portrait">
+        <input type="hidden" name="_template" value="table">
+        <input type="hidden" name="_captcha" value="false">
+        <input type="hidden" name="_next" id="hNext">
+        <input type="text" name="_honey" class="honey" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <input type="file" name="attachment" id="fPhoto" hidden>
+        <input type="file" name="portrait" id="fPortrait" hidden>
+        <input type="file" name="decoupe" id="fSvg" hidden>
+
+        <div class="send">
+          <p class="total">Total : <strong id="total">—</strong> <small>à régler au retrait</small></p>
+          <button type="submit" class="btn btn-big" id="sendBtn">Envoyer ma commande</button>
+          <p class="status" id="status" role="status">La photo et l'aperçu partent avec la commande.</p>
+          <button type="button" class="link" id="waBtn" hidden>ou l'envoyer par WhatsApp</button>
         </div>
-      </div>
-    </section>
-
-    <!-- COMMANDE -->
-    <section id="commande" class="section">
-      <h2>Commander</h2>
-      <p class="section-lead">Remplissez le formulaire, puis envoyez votre demande par e-mail ou WhatsApp <strong>en joignant votre photo</strong>. Je vous réponds avec un devis et le portrait à valider.</p>
-
-      <form id="orderForm" class="order" novalidate>
-        <div class="row">
-          <label class="field">Votre nom *<input name="nom" required autocomplete="name"></label>
-          <label class="field">Téléphone *<input name="tel" type="tel" required autocomplete="tel"></label>
-        </div>
-        <label class="field">E-mail<input name="email" type="email" autocomplete="email"></label>
-
-        <div class="row">
-          <label class="field">Produit *
-            <select name="produit" id="produitSelect" required></select>
-          </label>
-          <label class="field">Quantité<input name="qte" type="number" min="1" value="1"></label>
-        </div>
-
-        <div class="row">
-          <label class="field">Animal
-            <select name="animal"><option>Chien</option><option>Chat</option><option>Lapin</option><option>Cheval</option><option>Oiseau</option><option>Autre</option></select>
-          </label>
-          <label class="field">Prénom à graver<input name="prenom" id="orderPetName" maxlength="20"></label>
-        </div>
-
-        <div class="row">
-          <label class="field">Taille / couleur (textile)<input name="taille" placeholder="ex. M, noir"></label>
-          <label class="field">Retrait
-            <select name="retrait" id="retraitSelect"><option>Envoi postal</option></select>
-          </label>
-        </div>
-
-        <label class="field">Message<textarea name="message" rows="3" placeholder="Une précision, une date à respecter, plusieurs animaux…"></textarea></label>
-
-        <p class="total">Total indicatif : <strong id="total">—</strong></p>
-
-        <div class="order-actions">
-          <button type="button" class="btn" id="sendMail">Envoyer par e-mail</button>
-          <button type="button" class="btn btn-wa" id="sendWa">Envoyer par WhatsApp</button>
-        </div>
-        <p class="small" id="formMsg" role="status"></p>
       </form>
-    </section>
+    </div>
 
-    <!-- MARCHÉS -->
-    <section id="marches" class="section">
-      <h2>Retrouvez-moi sur les marchés</h2>
-      <p class="section-lead">Passez au stand : on choisit ensemble la photo, et vous repartez avec votre commande au marché suivant.</p>
+    <!-- INFOS -->
+    <section class="infos" id="infos">
+      <h2>Me retrouver sur les marchés</h2>
       <ul class="markets" id="markets"></ul>
-    </section>
-
-    <!-- FAQ -->
-    <section class="section faq">
-      <h2>Questions fréquentes</h2>
-      <details><summary>Quelle photo choisir ?</summary><p>Une photo nette, prise à la lumière du jour, de face ou de trois-quarts, avec la tête bien visible et un fond simple. Évitez les photos floues, de nuit ou trop éloignées.</p></details>
-      <details><summary>Est-ce que je vois le portrait avant la gravure ?</summary><p>Oui. Je vous envoie le portrait finalisé pour validation avant toute fabrication.</p></details>
-      <details><summary>L'acrylique est-il résistant ?</summary><p>L'acrylique est léger et solide. La gravure est dans la matière : elle ne s'efface pas. Nettoyage avec un chiffon doux et de l'eau savonneuse.</p></details>
-      <details><summary>Comment entretenir le textile thermocollé ?</summary><p>Lavage à 30 °C, sur l'envers, sans sèche-linge. Ne pas repasser directement sur le motif.</p></details>
-      <details><summary>Plusieurs animaux sur un même support ?</summary><p>C'est possible ! Précisez-le dans le message, avec une photo de chacun.</p></details>
+      <details><summary>Je vois le portrait avant la fabrication ?</summary><p>Oui, je vous l'envoie pour validation. L'aperçu du site est automatique : le portrait final est retouché à la main.</p></details>
+      <details><summary>Quel délai ?</summary><p data-cfg="delai"></p></details>
+      <details><summary>Entretien</summary><p>Acrylique : chiffon doux et eau savonneuse. Textile : lavage à 30 °C sur l'envers, pas de sèche-linge, pas de fer sur le motif.</p></details>
+      <p class="contact" id="contact"></p>
     </section>
   </main>
 
-  <footer class="footer">
-    <p><strong data-cfg="nom"></strong> — Gravure sur acrylique & thermocollage, fait main.</p>
-    <p class="contact" id="footerContact"></p>
-  </footer>
-
   <script src="config.js"></script>
+  <script src="vendor/imagetracer.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
