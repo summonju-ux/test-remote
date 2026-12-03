@@ -10,6 +10,10 @@ window.SITE_CONFIG = {
   whatsapp: "33600000000",   // format international, sans + ni espaces (laisser vide pour masquer)
   instagram: "",             // ex. "atelier.portrait" (laisser vide pour masquer)
 
+  // Portrait par IA (Nano Banana) : adresse de votre relais Cloudflare (voir worker/README.md).
+  // Laisser vide pour ne pas proposer ce style.
+  iaUrl: "",
+
   // Produits : "acrylique" = gravure (style Dessin), "textile" = thermocollage (style Pochoir)
   produits: [
     { id: "porte-cles", nom: "Porte-clés acrylique",        detail: "≈ 5 cm, gravé",                prix: 12, type: "acrylique" },

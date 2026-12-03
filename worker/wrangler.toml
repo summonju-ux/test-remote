@@ -1,0 +1,18 @@
+name = "portrait-ia"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# Adresse(s) de votre site, séparées par des virgules (sans / à la fin)
+ALLOWED_ORIGINS = "https://summonju-ux.github.io"
+# Nano Banana. Pour Nano Banana Pro (plus cher), mettez : gemini-3-pro-image-preview
+MODEL = "gemini-2.5-flash-image"
+
+# Au plus 5 portraits par minute et par visiteur
+[[ratelimits]]
+name = "LIMITEUR"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60

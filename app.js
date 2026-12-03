@@ -143,7 +143,7 @@
     const comp = document.createElement("canvas");
     comp.width = Math.round(img.width * k); comp.height = Math.round(img.height * k);
     comp.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0, comp.width, comp.height);
-    Object.assign(state, { img, comp, alpha: null, box: null, panX: 0, panY: 0 });
+    Object.assign(state, { img, comp, alpha: null, box: null, panX: 0, panY: 0, ia: {} });
     $("#zoom").value = 100;
     $("#upload").hidden = true; $("#studio").hidden = false;
     $("#busy").textContent = "Détourage de votre animal…"; $("#busy").hidden = false;
@@ -311,6 +311,51 @@
     sketch = { key, style, o, N };
     return sketch;
   }
+  // ---------- Portrait par Nano Banana (via le relais, voir worker/) ----------
+  const iaType = () => (product().type === "textile" ? "flex" : "gravure");
+  const iaResult = () => state.ia && state.ia[iaType()];
+  async function createWithIa() {
+    const btn = $("#iaBtn"), type = iaType();
+    btn.disabled = true;
+    $("#busy").textContent = "L'artiste IA dessine votre animal… (10 à 30 s)"; $("#busy").hidden = false;
+    try {
+      // Photo réduite à 1024 px : suffisant pour l'IA, rapide à envoyer
+      const { img } = state, k = Math.min(1, 1024 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const image = c.toDataURL("image/jpeg", 0.9).split(",")[1];
+      const r = await fetch(C.iaUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image, mime: "image/jpeg", type }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.image) throw new Error(data.error || "Le portrait n'a pas pu être créé. Réessayez.");
+      const pic = new Image();
+      pic.src = `data:${data.mime || "image/png"};base64,${data.image}`;
+      await pic.decode();
+      // En niveaux de gris 512×512 (image recadrée au centre)
+      const N = 512, g = document.createElement("canvas"); g.width = g.height = N;
+      const gctx = g.getContext("2d", { willReadFrequently: true });
+      gctx.fillStyle = "#fff"; gctx.fillRect(0, 0, N, N);
+      const side = Math.min(pic.width, pic.height);
+      gctx.drawImage(pic, (pic.width - side) / 2, (pic.height - side) / 2, side, side, 0, 0, N, N);
+      const d = gctx.getImageData(0, 0, N, N).data, o = new Float32Array(N * N);
+      for (let i = 0; i < o.length; i++) o[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255;
+      // Contraste : les traits les plus foncés deviennent noirs, le fond reste blanc (l'IA rend parfois du gris)
+      const sorted = Float32Array.from(o).sort(), lo = sorted[Math.floor(o.length * 0.005)], hi = sorted[Math.floor(o.length * 0.9)];
+      for (let i = 0; i < o.length; i++) o[i] = Math.max(0, Math.min(1, (o[i] - lo) / Math.max(0.05, hi - lo)));
+      state.ia[type] = { o, N };
+      setStatus("La photo et le portrait partent avec la commande.");
+    } catch (err) {
+      setStatus(err.message || "Le portrait n'a pas pu être créé. Réessayez.", true);
+    }
+    btn.disabled = false; $("#busy").hidden = true;
+    refresh();
+  }
+  $("#iaBtn").addEventListener("click", createWithIa);
+  if (C.iaUrl) {
+    $("#iaChip").hidden = false;
+    $('input[name="style"][value="ia"]').checked = true;
+  }
+
   const ensureSketch = () => (sketchQueue = sketchQueue.then(computeSketch, computeSketch));
 
   // Masque final : 1 = gravé / imprimé
@@ -318,11 +363,13 @@
     const detail = +$("#detail").value / 100, sc = S / 500;
     let m = new Uint8Array(S * S);
     if (usesModel()) {
-      if (!sketch || sketch.style !== val("style")) return m;
-      const N = sketch.N, c = document.createElement("canvas"); c.width = c.height = N;
+      const isIa = val("style") === "ia";
+      const src = isIa ? iaResult() : sketch && sketch.style === val("style") ? sketch : null;
+      if (!src) return m;
+      const N = src.N, c = document.createElement("canvas"); c.width = c.height = N;
       const ctx = c.getContext("2d"), id = ctx.createImageData(N, N);
       for (let i = 0; i < N * N; i++) {
-        const v = Math.max(0, Math.min(255, sketch.o[i] * 255));
+        const v = Math.max(0, Math.min(255, src.o[i] * 255));
         id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255;
       }
       ctx.putImageData(id, 0, 0);
@@ -330,10 +377,10 @@
       const bctx = big.getContext("2d", { willReadFrequently: true });
       bctx.imageSmoothingQuality = "high"; bctx.drawImage(c, 0, 0, S, S);
       const bd = bctx.getImageData(0, 0, S, S).data;
-      const thr = 255 * (val("style") === "trait" ? 0.2 + detail * 0.6 : 0.45 + detail * 0.5);
+      const thr = 255 * (isIa ? 0.4 + detail * 0.45 : val("style") === "trait" ? 0.2 + detail * 0.6 : 0.45 + detail * 0.5);
       for (let i = 0; i < m.length; i++) m[i] = bd[i * 4] < thr ? 1 : 0;
       // Traits plus épais pour le flex (thermocollage) et pour le croquis
-      const thick = val("style") === "croquis" || product().type === "textile";
+      const thick = !isIa && (val("style") === "croquis" || product().type === "textile");
       if (thick) for (let k = 0; k < Math.max(1, Math.round(sc * 0.8)); k++) m = dilate(m, S);
       removeSmall(m, S, 1, Math.round(8 * sc * sc));
       return m;
@@ -441,6 +488,8 @@
   let raf = 0, timer = 0, runId = 0;
   function refresh(now) {
     cancelAnimationFrame(raf); raf = requestAnimationFrame(render);
+    $("#iaBtn").hidden = !(state.comp && val("style") === "ia" && !iaResult());
+    if (val("style") === "ia") { $("#busy").hidden = true; return; }
     if (!state.comp || !usesModel() || (sketch && sketch.key === sketchKey())) { $("#busy").hidden = true; return; }
     clearTimeout(timer);
     const id = ++runId;
@@ -508,7 +557,7 @@
   }
 
   async function buildFiles() {
-    if (usesModel()) await ensureSketch();
+    if (usesModel() && val("style") !== "ia") await ensureSketch();
     const slug = (petName() || "animal").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-");
     return {
       photo: await photoFile(),

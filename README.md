@@ -13,6 +13,10 @@ Tout se règle dans **`config.js`** : nom, e-mail qui reçoit les commandes, Wha
 
 **Première commande :** FormSubmit envoie un e-mail d'activation à votre adresse. Cliquez sur le lien, puis renvoyez une commande test.
 
+## Option : portrait par Nano Banana (Gemini)
+Un style « IA » peut être ajouté : la photo est envoyée à Nano Banana via un petit relais qui garde votre clé API secrète.
+Mise en place : voir **`worker/README.md`**, puis renseigner `iaUrl` dans `config.js`.
+
 ## Mettre en ligne
 GitHub Pages, Netlify ou Cloudflare Pages (gratuit) : déposez le dossier tel quel.
 
