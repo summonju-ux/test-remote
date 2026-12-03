@@ -62,12 +62,24 @@
   // ---------- Modèles d'IA exécutés dans le navigateur ----------
   // u2netp : détourage de l'animal ; trait / croquis : dessin au trait (Informative Drawings)
   const sessions = {};
+  // Le modèle .onnx ; à défaut, sa copie en texte base64 (pour les hébergeurs qui refusent .onnx)
+  async function loadModel(name) {
+    try {
+      const r = await fetch(`models/${name}.onnx`);
+      if (r.ok) return new Uint8Array(await r.arrayBuffer());
+    } catch {}
+    const r = await fetch(`models/${name}.b64.txt`);
+    if (!r.ok) throw new Error("modèle introuvable : " + name);
+    const bin = atob((await r.text()).trim()), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
   function getSession(name) {
     if (!window.ort) return Promise.reject(new Error("onnxruntime absent"));
     if (!sessions[name]) {
       ort.env.wasm.wasmPaths = new URL("vendor/ort/", location.href).href;
       ort.env.wasm.numThreads = 1;
-      sessions[name] = ort.InferenceSession.create(`models/${name}.onnx`, { executionProviders: ["wasm"] });
+      sessions[name] = loadModel(name).then((bytes) => ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] }));
       sessions[name].catch(() => { delete sessions[name]; });
     }
     return sessions[name];
