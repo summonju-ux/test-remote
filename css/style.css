@@ -80,8 +80,8 @@ main { padding: 12px 16px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bott
 .card-row:hover, .card-row:focus-visible { border-color: var(--line); outline: none; }
 .card-row img, .card-row .noimg { width: 54px; aspect-ratio: 63/88; object-fit: cover; border-radius: 4px; background: var(--surface-2); }
 .card-row .meta { min-width: 0; }
-.card-row .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-row .set { color: var(--muted); font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-row .name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-row .set { display: block; color: var(--muted); font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-row .price { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .card-row .price small.from { display: inline; margin-right: 4px; font-size: .75rem; color: var(--muted); font-weight: 400; }
 .card-row .price small:not(.from) { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
@@ -137,3 +137,43 @@ main { padding: 12px 16px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bott
 .editions ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow: auto; }
 .editions li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .editions li span:last-child { color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+
+/* Mode support (scan en rafale) */
+.scan-actions { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+.scan-actions .shutter { grid-column: 2; }
+.pill { min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--muted); font-size: .85rem; cursor: pointer; white-space: nowrap; }
+#btn-support { grid-column: 1; justify-self: end; }
+#btn-torch { grid-column: 3; justify-self: start; }
+.pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1a1406; font-weight: 600; }
+.pill:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.batch { margin: 4px 0 18px; }
+.batch-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; padding: 16px;
+  background: var(--surface); border-radius: var(--radius); margin-bottom: 10px; }
+.batch-head .label { margin: 0; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; }
+.batch-head .total { margin: 2px 0; font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.batch-head .sub { margin: 0; color: var(--muted); font-size: .85rem; }
+.batch-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.batch-actions .btn:disabled { opacity: .45; cursor: not-allowed; }
+.batch-note { color: var(--muted); font-size: .85rem; text-align: center; margin: 12px 0 0; }
+.batch-note a { color: var(--accent); }
+.camera.added::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  box-shadow: inset 0 0 0 4px var(--accent); animation: added .6s ease-out forwards; }
+@keyframes added { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .camera.added::after { animation: none; opacity: 0; } }
+
+/* Corrections issues des tests */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.file-btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.card-row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.camera:not(.live) .hint { display: none; }
+.camera-off { overflow-y: auto; padding: 12px; }
+.prices td:last-child { padding-left: 16px; }
+/* Téléphone en paysage : la zone caméra n'écrase plus le panneau d'activation */
+@media (orientation: landscape) and (max-height: 500px) {
+  .camera { max-height: none; aspect-ratio: auto; height: calc(100vh - 150px); min-height: 240px; }
+  .camera-off { gap: 6px; }
+  .camera-off .btn { padding: 8px 14px; }
+}
+@media (max-width: 340px) { .game-switch button { padding: 6px 3px; font-size: .74rem; } }

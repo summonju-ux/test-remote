@@ -11,5 +11,5 @@
     "build:lorcana": "node build-index.mjs lorcana",
     "prices": "node build-prices.mjs onepiece && node build-prices.mjs lorcana"
   },
-  "dependencies": { "sharp": "0.33.5" }
+  "dependencies": { "sharp": "0.35.6" }
 }

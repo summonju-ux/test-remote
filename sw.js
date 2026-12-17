@@ -1,7 +1,7 @@
 // Service worker : met en cache l'interface pour un lancement rapide / hors ligne.
 // Les prix passent toujours par le réseau.
-const CACHE = 'cardscan-v7';
-const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/hash.js', 'js/recognizer.js', 'js/detect.js', 'js/demo.js', 'manifest.webmanifest', 'icons/icon.svg'];
+const CACHE = 'cardscan-v8';
+const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/hash.js', 'js/recognizer.js', 'js/detect.js', 'js/demo.js', 'js/frame-guard.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -15,8 +15,11 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Réseau d'abord, cache en secours
   e.respondWith(fetch(e.request).then((res) => {
-    const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(e.request, copy));
+    // on ne garde que les réponses complètes et réussies du site lui-même (pas de 404, 206, redirections)
+    if (res.ok && res.status === 200 && res.type === 'basic') {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+    }
     return res;
-  }).catch(() => caches.match(e.request)));
+  }).catch(() => caches.match(e.request, { ignoreSearch: e.request.mode === 'navigate' }))); // ?demo, ?game=… hors ligne
 });

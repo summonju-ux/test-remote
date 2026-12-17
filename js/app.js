@@ -1,5 +1,5 @@
-import { searchCards, fetchCard } from './api.js';
-import { loadBase, analyze, recognize, SURE, MAYBE } from './recognizer.js';
+import { searchCards, fetchCard, safeUrl, safeImage } from './api.js';
+import { loadBase, analyze, hashesOf, recognize, SURE, MAYBE } from './recognizer.js';
 import { startDemo } from './demo.js';
 
 const $ = (s) => document.querySelector(s);
@@ -9,11 +9,38 @@ const GAME_LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', o
 const CM_GAME = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana' };
 const PRICE_SOURCE = { pokemon: 'pokemontcg.io', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le price guide Cardmarket', lorcana: 'le price guide Cardmarket' };
 const STORE_KEY = 'cardscan.collection.v1';
+const BATCH_KEY = 'cardscan.batch.v1';
+const isGame = (g) => typeof g === 'string' && Object.hasOwn(GAME_LABEL, g);
+const params = new URLSearchParams(location.search);
+const DEMO_URL = location.hash === '#demo' || params.has('demo');
+
+/* Stockage local : une valeur abîmée ou un stockage plein ne doit jamais empêcher l'appli de démarrer. */
+function readList(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!Array.isArray(v)) return [];
+    return v.filter((it) => it && typeof it.key === 'string' && it.card && isGame(it.card.game) && typeof it.card.id === 'string'
+      && Number.isInteger(it.qty) && it.qty > 0)
+      .map((it) => ({ ...it,
+        history: Array.isArray(it.history) ? it.history.filter((h) => h && Number.isFinite(h.v)) : [],
+        card: { ...it.card,
+          name: String(it.card.name ?? ''), set: String(it.card.set ?? ''), number: String(it.card.number ?? ''),
+          mainPrice: Number.isFinite(it.card.mainPrice) ? it.card.mainPrice : null,
+          prices: Array.isArray(it.card.prices) ? it.card.prices.filter((p) => p && Number.isFinite(p.value)) : [],
+          trend: Array.isArray(it.card.trend) ? it.card.trend.filter((p) => p && Number.isFinite(p.v)) : [] } }));
+  } catch { return []; }
+}
+function store(key, value) {
+  try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); return true; } catch { return false; }
+}
 
 const state = {
-  game: localStorage.getItem('cardscan.game') || 'pokemon',
+  game: isGame(localStorage.getItem('cardscan.game')) ? localStorage.getItem('cardscan.game') : 'pokemon',
   results: [],
-  collection: JSON.parse(localStorage.getItem(STORE_KEY) || '[]'),
+  collection: readList(STORE_KEY),
+  batch: DEMO_URL ? [] : readList(BATCH_KEY), // pile du mode support (« rafale ») ; la démo garde la sienne en mémoire
+  support: params.has('support') || (!DEMO_URL && localStorage.getItem('cardscan.support') === '1'),
+  zone: null,                       // coins mémorisés de la carte en mode support
   stream: null,
   searchSeq: 0, // seule la dernière recherche lancée a le droit d'afficher ses résultats
 };
@@ -23,7 +50,7 @@ const state = {
 const keyOf = (card) => `${card.game}:${card.id}`;
 const today = () => new Date().toISOString().slice(0, 10);
 function saveCollection() {
-  localStorage.setItem(STORE_KEY, JSON.stringify(state.collection));
+  if (!store(STORE_KEY, state.collection)) setStatus('Stockage du téléphone plein : la collection n\'a pas pu être enregistrée.');
   renderCollection();
 }
 function findItem(card) { return state.collection.find((it) => it.key === keyOf(card)); }
@@ -50,7 +77,8 @@ function addToCollection(card) {
 /* ---------------- Rendu ---------------- */
 
 function cardRow(card, { qty, delta } = {}) {
-  const img = card.image ? `<img src="${esc(card.image)}" alt="" loading="lazy">` : '<div class="noimg"></div>';
+  const src = safeImage(card.image);
+  const img = src ? `<img src="${esc(src)}" alt="" loading="lazy">` : '<div class="noimg"></div>';
   const deltaHtml = delta ? `<small class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)} %</small>`
     : `<small>${esc(GAME_LABEL[card.game])}</small>`;
   return `<button type="button" class="card-row" data-key="${esc(keyOf(card))}">
@@ -138,7 +166,7 @@ function openDetail(card) {
       <button type="button" class="close" data-close aria-label="Fermer">✕</button>
     </div>
     <div class="detail-grid">
-      ${card.imageLarge ? `<img src="${esc(card.imageLarge)}" alt="${esc(card.name)}">` : '<div></div>'}
+      ${safeImage(card.imageLarge) ? `<img src="${esc(safeImage(card.imageLarge))}" alt="${esc(card.name)}">` : '<div></div>'}
       <div>
         <table class="prices"><tbody>${priceRows}</tbody></table>
         ${item ? `<p class="note">Dans votre collection : <span class="qty-ctrl"><button type="button" data-qty="-1" aria-label="Retirer un exemplaire">−</button><strong>${item.qty}</strong><button type="button" data-qty="1" aria-label="Ajouter un exemplaire">+</button></span></p>` : ''}
@@ -147,7 +175,7 @@ function openDetail(card) {
     ${card.editions?.length ? `<details class="editions"><summary>${card.editions.length} édition${card.editions.length > 1 ? 's' : ''}</summary><ul>${card.editions.slice(0, 40).map((e) => `<li><span>${esc(e.name)}</span><span>${esc(e.code)} · ${esc(e.rarity)}</span></li>`).join('')}</ul></details>` : ''}
     ${charts}
     <div class="sheet-actions">
-      <a class="btn" href="${esc(card.cardmarketUrl)}" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a>
+      <a class="btn" href="${esc(safeUrl(card.cardmarketUrl, card))}" target="_blank" rel="noopener noreferrer">Voir sur Cardmarket ↗</a>
       ${item ? '' : '<button type="button" class="btn primary" data-add>Ajouter à ma collection</button>'}
       ${card.editions ? '' : '<button type="button" class="btn ghost" data-editions>Toutes les éditions</button>'}
     </div>
@@ -171,6 +199,10 @@ function openDetail(card) {
         if (!full) throw new Error('introuvable');
         const i = state.results.indexOf(card);
         if (i >= 0) { state.results[i] = full; renderResults($('#search-input').value, 'Carte reconnue'); }
+        const item = findItem(full);
+        if (item) { item.card = full; pushHistory(item, full.mainPrice); saveCollection(); }
+        const b = state.batch.find((x) => x.key === keyOf(full));
+        if (b) { b.card = full; saveBatch(); }
         openDetail(full);
       }).catch(() => { retry.disabled = false; retry.textContent = 'Réessayer'; });
       return;
@@ -195,6 +227,7 @@ const setStatus = (msg) => { $('#scan-status').textContent = msg; };
 async function runSearch(text) {
   text = text.trim();
   if (!text) return;
+  if (text.length < 2) { setStatus('Tapez au moins 2 caractères.'); return; }
   $('#search-input').value = text;
   const seq = ++state.searchSeq;
   setStatus(`Recherche des prix pour « ${text} »…`);
@@ -216,7 +249,17 @@ async function runSearch(text) {
 
 /* ---------------- Caméra & scan ---------------- */
 
+/** Coupe la caméra (mode démo, appli en arrière-plan, nouvelle demande). */
+function stopCamera() {
+  state.stream?.getTracks().forEach((t) => t.stop());
+  state.stream = null;
+  state.track = null;
+  $('#video').srcObject = null;
+  $('#btn-torch').hidden = true;
+}
+
 function startDemoMode() {
+  stopCamera();
   state.demoCtl?.stop();
   state.demo = true;
   state.demoCtl = startDemo($('#demo-canvas'), state.game);
@@ -228,6 +271,7 @@ function startDemoMode() {
 
 async function startCamera() {
   state.demoCtl?.stop(); state.demo = false; $('.camera').classList.remove('demo');
+  stopCamera();
   if (!navigator.mediaDevices?.getUserMedia) {
     setStatus("La caméra n'est pas disponible ici (il faut une page en HTTPS). Importez une photo à la place.");
     return;
@@ -239,6 +283,12 @@ async function startCamera() {
     });
     const video = $('#video');
     video.srcObject = state.stream;
+    state.track = state.stream.getVideoTracks()[0];
+    // mise au point continue (utile de près, dans le support) et lampe si le téléphone les propose
+    const caps = state.track?.getCapabilities?.() || {};
+    if (caps.focusMode?.includes('continuous')) state.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    $('#btn-torch').hidden = !caps.torch;
+    $('#btn-torch').setAttribute('aria-pressed', 'false');
     await video.play();
     $('.camera').classList.add('live');
     $('#btn-scan').disabled = false;
@@ -266,24 +316,28 @@ function frameInVideo({ el, w: vw, h: vh }) {
 }
 
 /** Dessine le contour de la carte détectée par-dessus la vidéo. */
-function drawQuad(quad) {
+function drawQuad(quad, { zone = false } = {}) {
   const src = source(), cv = $('#overlay');
   const r = src.el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
   const ctx = cv.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, r.width, r.height);
-  $('.camera').classList.toggle('found', !!quad);
+  $('.camera').classList.toggle('found', !!quad && !zone);
   if (!quad) return;
   const scale = Math.max(r.width / src.w, r.height / src.h);
   const ox = (r.width - src.w * scale) / 2, oy = (r.height - src.h * scale) / 2;
   ctx.beginPath();
   quad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](ox + x * scale, oy + y * scale));
   ctx.closePath();
+  ctx.lineJoin = 'round';
+  if (zone) { // zone mémorisée du mode support : contour discret en pointillés
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = 'rgba(242, 181, 68, 0.8)'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+    return;
+  }
   ctx.fillStyle = 'rgba(92, 200, 160, 0.18)';
   ctx.strokeStyle = '#5cc8a0';
   ctx.lineWidth = 3;
-  ctx.lineJoin = 'round';
   ctx.fill(); ctx.stroke();
 }
 
@@ -301,6 +355,7 @@ const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: n
 /** Affiche les candidats et va chercher leurs prix. */
 async function showMatches(matches, { auto } = {}) {
   const game = state.game;
+  if (!matches.length) return;
   // on ne garde que les candidats crédibles et proches du meilleur
   const good = matches.filter((m) => m.score <= MAYBE && m.score <= matches[0].score + 35);
   if (!good.length) {
@@ -323,7 +378,7 @@ async function showMatches(matches, { auto } = {}) {
     } catch (e) { console.warn(e); }
   }));
   if (sure && auto && seq === state.searchSeq && !$('#detail').open) {
-    navigator.vibrate?.(60);
+    if (!state.demo) navigator.vibrate?.(60);
     openDetail(state.results[0]);
     if (state.demo) setTimeout(() => $('#detail').open && $('#detail').close(), 2600); // la démo enchaîne seule
   }
@@ -335,14 +390,17 @@ async function scanOnce({ auto = false } = {}) {
   scan.busy = true;
   try {
     await loadBase(state.game);
-    const { hashes, quad } = analyze(src.el, src.w, src.h, frameInVideo(src));
-    drawQuad(quad);
-    const matches = await recognize(state.game, hashes);
+    const zone = auto && state.support ? state.zone : null;
+    const { hashes, quad } = analyze(src.el, src.w, src.h, frameInVideo(src), zone);
+    drawQuad(quad || zone, { zone: !quad });
+    const game = state.game;
+    const matches = await recognize(game, hashes);
+    if (game !== state.game) return; // jeu changé pendant l'analyse
     const best = matches[0];
     if (DEBUG) console.log('[scan]', quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'affichée:', scan.shownId, 'ratés:', scan.misses);
     if (auto) {
       // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
-      if (!best || best.score > SURE) { if (++scan.misses >= 2) scan.shownId = null; }
+      if (!best || best.score > SURE) { if (++scan.misses >= 3) scan.shownId = null; }
       else scan.misses = 0;
       if (best && best.meta[0] === scan.shownId) return;
       // en continu : on n'ouvre que si la même carte est vue deux fois de suite (ou très sûre)
@@ -351,6 +409,11 @@ async function scanOnce({ auto = false } = {}) {
       if (!stable) return;
       scan.lastId = null;
       scan.shownId = best.meta[0];
+      if (state.support) { // rafale : pas de fiche, la carte rejoint la pile et le scan continue
+        if (quad) state.zone = quad;
+        addToBatch(best.meta);
+        return;
+      }
       pauseAutoScan();
     }
     await showMatches(matches, { auto });
@@ -360,6 +423,52 @@ async function scanOnce({ auto = false } = {}) {
   } finally {
     scan.busy = false;
   }
+}
+
+/* ---------------- Mode support : pile « rafale » ---------------- */
+
+function saveBatch() { if (!state.demo && !DEMO_URL) store(BATCH_KEY, state.batch); renderBatch(); }
+
+function renderBatch() {
+  const total = state.batch.reduce((s, it) => s + (it.card.mainPrice || 0) * it.qty, 0);
+  const count = state.batch.reduce((s, it) => s + it.qty, 0);
+  $('#batch-total').textContent = eur(total);
+  $('#batch-count').textContent = `${count} carte${count > 1 ? 's' : ''}`;
+  $('#btn-batch-add').disabled = !count;
+  $('#btn-batch-clear').disabled = !count;
+  $('#batch-list').innerHTML = count
+    ? state.batch.map((it) => cardRow(it.card, { qty: it.qty })).join('')
+    : '<p class="empty">Glissez les cartes une à une sous le téléphone : chacune est reconnue et s\'ajoute ici avec son prix.</p>';
+}
+
+async function addToBatch(meta) {
+  const game = state.game;
+  const card = cardFromMeta(game, meta);
+  let it = state.batch.find((x) => x.key === keyOf(card));
+  if (it) it.qty += 1;
+  else { it = { key: keyOf(card), card, qty: 1 }; state.batch.unshift(it); }
+  saveBatch();
+  if (!state.demo) navigator.vibrate?.(40);
+  $('.camera').classList.remove('added'); void $('.camera').offsetWidth; $('.camera').classList.add('added');
+  setStatus(`Ajoutée à la rafale : ${card.name}`);
+  if (!it.card.light) return;
+  try {
+    const full = await fetchCard(game, card.id, card.imageId);
+    if (full) { it.card = full; saveBatch(); setStatus(`Ajoutée : ${full.name} · ${eur(full.mainPrice)}`); }
+  } catch (e) { console.warn(e); }
+}
+
+function setSupport(on) {
+  state.support = on;
+  if (!state.demo && !DEMO_URL) store('cardscan.support', on ? '1' : '0');
+  state.zone = null;
+  scan.shownId = null;
+  $('#btn-support').setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('support', on);
+  $('#batch').hidden = !on;
+  $('.hint').textContent = on ? 'Mode support : glissez les cartes une à une' : 'Montrez la carte, même de travers : ses bords sont détectés';
+  if (on) renderBatch();
+  if (state.stream || state.demo) setStatus(on ? 'Mode support : chaque carte reconnue rejoint la rafale, sans ouvrir de fiche.' : '');
 }
 
 function startAutoScan() {
@@ -377,6 +486,7 @@ function scanVideo() {
 
 function scanFile(file) {
   if (!file) return;
+  if (file.type && !file.type.startsWith('image/')) { setStatus("Ce fichier n'est pas une image."); return; }
   const img = new Image();
   img.onload = async () => {
     // Photo importée : on suppose la carte à peu près plein cadre
@@ -386,11 +496,13 @@ function scanFile(file) {
       const w = img.naturalWidth, h = img.naturalHeight;
       // bords détectés automatiquement ; sinon on suppose la carte plein cadre
       const { hashes, quad } = analyze(img, w, h, [0, 0, w, h]);
-      if (!quad) setStatus('Bords de la carte non détectés : analyse de la photo entière…');
+      // la carte peut remplir toute la photo (scan, image du web) : un faux contour ne doit pas l'emporter
+      if (quad) hashes.push(...hashesOf(img, 0, 0, w, h));
       await showMatches(await recognize(state.game, hashes));
     } catch (e) { setStatus(`Erreur : ${e.message}`); }
     URL.revokeObjectURL(img.src);
   };
+  img.onerror = () => { setStatus("Ce fichier n'est pas une image lisible."); URL.revokeObjectURL(img.src); };
   img.src = URL.createObjectURL(file);
 }
 
@@ -426,9 +538,11 @@ async function refreshPrices() {
 /* ---------------- Navigation & évènements ---------------- */
 
 function setGame(game) {
-  if (game === state.game && state.results.length) return;
+  if (!isGame(game) || (game === state.game && state.results.length)) return;
   state.game = game;
-  localStorage.setItem('cardscan.game', game);
+  if (!state.demo && !DEMO_URL) store('cardscan.game', game); // la démo ne touche pas au choix de l'utilisateur
+  state.zone = null;
+  state.searchSeq++; // les réponses en cours pour l'ancien jeu seront ignorées
   document.querySelectorAll('[data-game]').forEach((b) => {
     const on = b.dataset.game === game;
     b.classList.toggle('active', on);
@@ -451,7 +565,7 @@ document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('clic
 $('#btn-start-cam').addEventListener('click', startCamera);
 $('#btn-demo').addEventListener('click', startDemoMode);
 $('#btn-scan').addEventListener('click', scanVideo);
-$('#file-input').addEventListener('change', (e) => scanFile(e.target.files[0]));
+$('#file-input').addEventListener('change', (e) => { scanFile(e.target.files[0]); e.target.value = ''; }); // même fichier réimportable
 $('#search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch($('#search-input').value); });
 $('#btn-refresh').addEventListener('click', refreshPrices);
 $('#detail').addEventListener('close', () => { if ((state.stream || state.demo) && scan.paused) setTimeout(startAutoScan, state.demo ? 400 : 1200); });
@@ -460,17 +574,43 @@ $('#results').addEventListener('click', (e) => {
   const card = row && state.results.find((c) => keyOf(c) === row.dataset.key);
   if (card) openDetail(card);
 });
+$('#btn-support').addEventListener('click', () => setSupport(!state.support));
+$('#btn-torch').addEventListener('click', () => {
+  const on = $('#btn-torch').getAttribute('aria-pressed') !== 'true';
+  state.track?.applyConstraints({ advanced: [{ torch: on }] })
+    .then(() => $('#btn-torch').setAttribute('aria-pressed', String(on))).catch(() => {});
+});
+$('#btn-batch-add').addEventListener('click', () => {
+  let n = 0;
+  for (const it of state.batch) for (let i = 0; i < it.qty; i++, n++) addToCollection(it.card);
+  state.batch = []; saveBatch();
+  setStatus(`${n} carte${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''} à la collection.`);
+});
+$('#btn-batch-clear').addEventListener('click', () => {
+  if (state.batch.length && !confirm('Vider la rafale ?')) return;
+  state.batch = []; saveBatch();
+});
+$('#batch-list').addEventListener('click', (e) => {
+  const row = e.target.closest('.card-row');
+  const it = row && state.batch.find((x) => x.key === row.dataset.key);
+  if (it) openDetail(it.card);
+});
+// caméra coupée quand l'appli passe en arrière-plan, relancée au retour
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && state.stream) { stopCamera(); state.resumeCamera = true; }
+  else if (document.visibilityState === 'visible' && state.resumeCamera) { state.resumeCamera = false; startCamera(); }
+});
 $('#collection-list').addEventListener('click', (e) => {
   const row = e.target.closest('.card-row');
   const item = row && state.collection.find((it) => it.key === row.dataset.key);
   if (item) openDetail(item.card);
 });
 
-const params = new URLSearchParams(location.search);
-if (GAME_LABEL[params.get('game')]) state.game = params.get('game');
+if (isGame(params.get('game'))) state.game = params.get('game');
 setGame(state.game);
 renderCollection();
-if (location.hash === '#demo' || params.has('demo')) startDemoMode();
+setSupport(state.support);
+if (DEMO_URL) startDemoMode();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

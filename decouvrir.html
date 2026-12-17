@@ -7,9 +7,9 @@
 <meta name="description" content="CardScan reconnaît vos cartes Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana avec l'appareil photo du téléphone et affiche leur prix Cardmarket en direct. Démo en ligne.">
 <meta name="theme-color" content="#14161c">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="stylesheet" href="fonts/archivo.css">
 <style>
 :root {
   --ink: #14161c; --ink-2: #1d2029; --line: #323745;
@@ -45,7 +45,8 @@ nav.top .wrap { display: flex; align-items: center; justify-content: space-betwe
 nav.top .links { display: flex; align-items: center; gap: 22px; font-size: 15px; }
 nav.top .links a:not(.btn) { text-decoration: none; color: #c9cdd8; }
 nav.top .links a:not(.btn):hover { color: #fff; }
-nav.top .btn { min-height: 40px; padding: 8px 16px; }
+nav.top .btn { min-height: 40px; padding: 8px 16px; white-space: nowrap; }
+@media (max-width: 360px) { nav.top .btn { padding: 8px 12px; font-size: 14px; } .brand { font-size: 18px; } }
 @media (max-width: 760px) { nav.top .links a:not(.btn) { display: none; } }
 
 /* Hero */
@@ -151,6 +152,7 @@ section { padding: 88px 0; }
 footer { background: var(--ink); color: #9aa1b2; padding: 40px 0; font-size: 14px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 40px; justify-content: space-between; }
 footer p { max-width: 60em; }
+footer .foot-brand { color: #fff; }
 </style>
 </head>
 <body>
@@ -162,6 +164,7 @@ footer p { max-width: 60em; }
       <a href="#comment">Comment ça marche</a>
       <a href="#demo">Démo</a>
       <a href="#offres">Offres</a>
+      <a href="support.html">Support 3D</a>
       <a class="btn gold" href="./">Ouvrir l'app</a>
     </div>
   </div>
@@ -180,7 +183,7 @@ footer p { max-width: 60em; }
     </div>
     <div>
       <div class="phone">
-        <iframe src="./?demo&amp;game=pokemon#demo" title="Démo en direct de CardScan : reconnaissance de cartes Pokémon" loading="eager"></iframe>
+        <iframe src="./?demo&amp;game=pokemon#demo" title="Démo en direct de CardScan : reconnaissance de cartes Pokémon" loading="eager" allow="camera 'none'"></iframe>
       </div>
       <p class="phone-cap">Démo en direct : la vraie application, sur une table virtuelle.</p>
     </div>
@@ -248,7 +251,7 @@ footer p { max-width: 60em; }
     </div>
     <div>
       <div class="phone">
-        <iframe id="demo-frame" src="about:blank" data-src="./?demo&amp;game=pokemon#demo" title="Démo interactive de CardScan" loading="lazy"></iframe>
+        <iframe id="demo-frame" src="about:blank" data-src="./?demo&amp;game=pokemon#demo" title="Démo interactive de CardScan" loading="lazy" allow="camera 'none'"></iframe>
       </div>
     </div>
   </div>
@@ -265,8 +268,9 @@ footer p { max-width: 60em; }
       <article><span class="tag now">Disponible</span><h3>Toutes les éditions</h3><p>Une même illustration réimprimée ? Un geste pour comparer les éditions et leurs prix.</p></article>
       <article><span class="tag now">Disponible</span><h3>Privé par conception</h3><p>La reconnaissance tourne sur le téléphone : aucune photo n'est envoyée sur un serveur.</p></article>
       <article><span class="tag soon">Bientôt</span><h3>Alertes de prix</h3><p>Soyez prévenu quand une carte de votre liste passe sous un prix ou s'envole.</p></article>
-      <article><span class="tag soon">Bientôt</span><h3>Scan en rafale</h3><p>Une page de classeur entière d'un coup : toutes les cartes visibles reconnues ensemble.</p></article>
-      <article><span class="tag now">Disponible</span><h3>Cinq jeux</h3><p>Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana, avec recherche par nom (en français pour Pokémon, Magic et Yu-Gi-Oh!) ou par code de carte.</p></article>
+      <article><span class="tag now">Disponible</span><h3>Scan en rafale</h3><p>Mode support : posez le téléphone sur le <a href="support.html">CardScan Dock</a> imprimé en 3D, glissez les cartes une à une, la pile et sa valeur se remplissent seules.</p></article>
+      <article><span class="tag soon">Bientôt</span><h3>Page de classeur</h3><p>Une page de classeur entière d'un coup : toutes les cartes visibles reconnues ensemble.</p></article>
+      <article><span class="tag now">Disponible</span><h3>Cinq jeux</h3><p>Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana, avec recherche par nom (aussi en français pour Magic et Yu-Gi-Oh!) ou par code de carte (One Piece).</p></article>
       <article><span class="tag soon">Bientôt</span><h3>Plus de jeux</h3><p>Star Wars: Unlimited, Digimon, Dragon Ball Super, avec la même reconnaissance par l'image.</p></article>
       <article><span class="tag soon">Bientôt</span><h3>Synchro et export</h3><p>Votre collection sur tous vos appareils, et un export CSV pour vendre ou assurer vos cartes.</p></article>
     </div>
@@ -281,7 +285,7 @@ footer p { max-width: 60em; }
       <li><div class="when">Aujourd'hui<small>Fait</small></div><div><h3>Reconnaissance par l'image et cote Cardmarket</h3><p>Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana, détection des bords, scan automatique, collection locale, application installable sur l'écran d'accueil.</p></div></li>
       <li><div class="when">Étape 2<small>Fiabilité</small></div><div><h3>Éditions et cas difficiles</h3><p>Lecture du symbole et du code d'extension pour départager les réimpressions (et donner un prix par édition pour Yu-Gi-Oh!), meilleure tenue des cartes « full art » sombres et des reflets.</p></div></li>
       <li><div class="when">Étape 3<small>Compte</small></div><div><h3>Synchro, alertes, export</h3><p>Collection partagée entre appareils, alertes de prix, export CSV, mise à jour automatique de la base à chaque nouvelle extension.</p></div></li>
-      <li><div class="when">Étape 4<small>Catalogue</small></div><div><h3>Nouveaux jeux et scan en rafale</h3><p>Star Wars: Unlimited, Digimon ; reconnaissance de plusieurs cartes à la fois ; applications iPhone et Android dans les stores.</p></div></li>
+      <li><div class="when">Étape 4<small>Catalogue</small></div><div><h3>Nouveaux jeux et pages de classeur</h3><p>Star Wars: Unlimited, Digimon ; plusieurs cartes reconnues dans la même image (page de classeur) ; applications iPhone et Android dans les stores.</p></div></li>
     </ol>
   </div>
 </section>
@@ -347,25 +351,11 @@ footer p { max-width: 60em; }
 
 <footer>
   <div class="wrap">
-    <p><strong style="color:#fff">CardScan</strong> — projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall, pokemontcg.io et YGOPRODeck. Données de cartes One Piece et Lorcana : optcgapi.com et Lorcast.</p>
+    <p><strong class="foot-brand">CardScan</strong> — projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall, pokemontcg.io et YGOPRODeck. Données de cartes One Piece et Lorcana : optcgapi.com et Lorcast.</p>
     <p><a href="./">Ouvrir l'application</a></p>
   </div>
 </footer>
 
-<script>
-{
-  const frame = document.getElementById('demo-frame');
-  const load = (game) => { frame.src = `./?demo&game=${game}#demo`; };
-  // la démo de la section ne démarre que lorsqu'elle devient visible
-  const io = new IntersectionObserver((entries) => {
-    if (entries.some((e) => e.isIntersecting) && frame.src === 'about:blank') { load('pokemon'); io.disconnect(); }
-  }, { rootMargin: '200px' });
-  io.observe(frame);
-  document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
-    document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    load(b.dataset.game);
-  }));
-}
-</script>
+<script src="js/decouvrir.js"></script>
 </body>
 </html>

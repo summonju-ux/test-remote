@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://images.pokemontcg.io https://images.scrydex.com https://cards.scryfall.io; connect-src 'self' https://api.scryfall.com https://api.pokemontcg.io https://db.ygoprodeck.com; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <script src="js/frame-guard.js"></script>
   <meta name="theme-color" content="#14161c">
   <meta name="description" content="Scannez vos cartes à collectionner et suivez leur cote Cardmarket.">
   <title>CardScan – cote Cardmarket</title>
@@ -37,18 +40,36 @@
           <button type="button" class="btn primary" id="btn-start-cam">Activer la caméra</button>
           <button type="button" class="btn" id="btn-demo">Voir la démo (sans caméra)</button>
           <label class="btn ghost file-btn">Importer une photo
-            <input type="file" id="file-input" accept="image/*" capture="environment" hidden>
+            <input type="file" id="file-input" class="visually-hidden" accept="image/*" capture="environment">
           </label>
         </div>
       </div>
 
       <div class="scan-actions">
+        <button type="button" class="pill" id="btn-support" aria-pressed="false" title="Scan en rafale, téléphone posé sur un support">Mode support</button>
         <button type="button" class="shutter" id="btn-scan" aria-label="Scanner la carte" disabled></button>
+        <button type="button" class="pill" id="btn-torch" aria-pressed="false" hidden>Lampe</button>
       </div>
       <p class="status" id="scan-status" role="status" aria-live="polite"></p>
 
+      <section class="batch" id="batch" aria-label="Rafale" hidden>
+        <div class="batch-head">
+          <div>
+            <p class="label">Rafale</p>
+            <p class="total" id="batch-total">0,00 €</p>
+            <p class="sub" id="batch-count">0 carte</p>
+          </div>
+          <div class="batch-actions">
+            <button type="button" class="btn primary" id="btn-batch-add">Tout ajouter à la collection</button>
+            <button type="button" class="btn ghost" id="btn-batch-clear">Vider</button>
+          </div>
+        </div>
+        <div id="batch-list" class="results"></div>
+        <p class="batch-note">Un support à imprimer en 3D existe pour poser le téléphone : <a href="support.html">CardScan Dock</a>.</p>
+      </section>
+
       <form class="search" id="search-form" autocomplete="off">
-        <input type="search" id="search-input" placeholder="…ou tapez le nom de la carte" aria-label="Nom de la carte">
+        <input type="search" id="search-input" maxlength="80" placeholder="…ou tapez le nom de la carte" aria-label="Nom de la carte">
         <button type="submit" class="btn primary">Chercher</button>
       </form>
 
@@ -75,7 +96,7 @@
   </nav>
 
   <!-- Fiche détaillée -->
-  <dialog id="detail" class="sheet">
+  <dialog id="detail" class="sheet" aria-label="Fiche de la carte">
     <div id="detail-body"></div>
   </dialog>
 

@@ -11,6 +11,34 @@ const SCRYFALL = 'https://api.scryfall.com';
 const POKEMON = 'https://api.pokemontcg.io/v2';
 const YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
 
+/* ---------------- Liens et images sûrs ---------------- */
+// Les URL viennent d'API tierces (et de la collection enregistrée) : on n'accepte que du https
+// vers Cardmarket pour les liens, et des hôtes connus (ou les miniatures du site) pour les images.
+
+const CM_PATH = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana' };
+const IMG_HOSTS = ['images.pokemontcg.io', 'images.scrydex.com', 'cards.scryfall.io'];
+
+export const cmSearchUrl = (game, q) =>
+  `https://www.cardmarket.com/fr/${CM_PATH[game] || 'Pokemon'}/Products/Search?searchString=${encodeURIComponent(q || '')}`;
+
+export function safeUrl(url, card) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' && (u.hostname === 'cardmarket.com' || u.hostname.endsWith('.cardmarket.com'))) return u.href;
+  } catch { /* URL invalide */ }
+  return cmSearchUrl(card?.game, card?.name);
+}
+
+export function safeImage(src) {
+  if (typeof src !== 'string' || !src) return null;
+  if (/^(data|demo)\/[\w\-/.]+\.(webp|jpg)$/.test(src) && !src.includes('..')) return src;
+  try {
+    const u = new URL(src);
+    if (u.protocol === 'https:' && IMG_HOSTS.includes(u.hostname)) return u.href;
+  } catch { /* URL invalide */ }
+  return null;
+}
+
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 
 async function getJSON(url, retries = 3) {
@@ -42,8 +70,7 @@ function normalizeMagic(c) {
   const prices = [];
   if (eur !== null) prices.push({ label: 'Prix tendance', value: eur, main: true });
   if (foil !== null) prices.push({ label: 'Prix tendance foil', value: foil, main: eur === null });
-  const cmUrl = c.purchase_uris?.cardmarket
-    || `https://www.cardmarket.com/fr/Magic/Products/Search?searchString=${encodeURIComponent(c.name)}`;
+  const cmUrl = safeUrl(c.purchase_uris?.cardmarket, { game: 'magic', name: c.name });
   return {
     id: c.id,
     game: 'magic',
@@ -65,7 +92,7 @@ function normalizeMagic(c) {
 async function searchMagic(text) {
   let printsUrl = null;
   const named = await getJSON(`${SCRYFALL}/cards/named?fuzzy=${encodeURIComponent(text)}`);
-  if (named?.object === 'card') {
+  if (named?.object === 'card' && String(named.prints_search_uri).startsWith(`${SCRYFALL}/`)) {
     printsUrl = named.prints_search_uri;
   } else {
     // Nom en français (ou autre langue) : recherche multilingue puis retour au nom anglais
@@ -118,8 +145,7 @@ function normalizePokemon(c) {
     released: c.set?.releaseDate,
     image: c.images?.small || null,
     imageLarge: c.images?.large || c.images?.small || null,
-    cardmarketUrl: c.cardmarket?.url
-      || `https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=${encodeURIComponent(c.name)}`,
+    cardmarketUrl: safeUrl(c.cardmarket?.url, { game: 'pokemon', name: c.name }),
     updatedAt: c.cardmarket?.updatedAt,
     prices,
     mainPrice: main,
@@ -136,7 +162,9 @@ async function pokemonQuery(q) {
 }
 
 async function searchPokemon(text) {
-  const clean = text.replace(/"/g, '').trim();
+  // la syntaxe de recherche de pokemontcg.io refuse certains caractères (\\, ", :, etc.)
+  const clean = text.replace(/[^\p{L}\p{N} '.\-&]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
   let cards = await pokemonQuery(`name:"${clean}"`);
   if (!cards.length) {
     // Repli : le mot le plus long avec un joker (gère les erreurs d'OCR en fin de nom)
@@ -199,6 +227,7 @@ async function searchYugioh(text) {
 // relié carte par carte lors de la construction (tools/build-index.mjs).
 
 const LOCAL = { onepiece: 'OnePiece', lorcana: 'Lorcana' };
+const isLocal = (game) => Object.hasOwn(LOCAL, game);
 const localData = {};
 
 function loadLocal(game) {
@@ -269,15 +298,16 @@ async function searchLocal(game, text) {
 /* ---------------- API publique ---------------- */
 
 export async function searchCards(game, text) {
-  if (!text || text.trim().length < 2) return [];
+  if (!text || text.trim().length < 2) throw new Error('Tapez au moins 2 caractères.');
+  text = text.slice(0, 80);
   if (game === 'yugioh') return searchYugioh(text.trim());
-  if (LOCAL[game]) return searchLocal(game, text.trim());
+  if (isLocal(game)) return searchLocal(game, text.trim());
   return game === 'magic' ? searchMagic(text.trim()) : searchPokemon(text.trim());
 }
 
 /** Fiche à jour d'une carte. imageId : illustration à garder (Yu-Gi-Oh!, illustrations alternatives). */
 export async function fetchCard(game, id, imageId) {
-  if (LOCAL[game]) {
+  if (isLocal(game)) {
     const data = await loadLocal(game);
     const r = data.rows.find((x) => x.id === id);
     return r ? normalizeLocal(game, r, data) : null;

@@ -284,7 +284,18 @@ async function main() {
   const THUMBS = path.join(DATA, game);
   const HOSTED = ['yugioh', 'onepiece', 'lorcana'].includes(game); // miniatures hébergées avec l'appli
   if (HOSTED) fs.mkdirSync(THUMBS, { recursive: true });
-  const thumbPath = (c) => path.join(THUMBS, `${c.thumb}.webp`);
+  // les identifiants viennent d'API tierces : on refuse tout ce qui pourrait sortir du dossier
+  const thumbPath = (c) => {
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(c.thumb))) throw new Error(`Identifiant de miniature refusé : ${c.thumb}`);
+    const p = path.resolve(THUMBS, `${c.thumb}.webp`);
+    if (!p.startsWith(path.resolve(THUMBS) + path.sep)) throw new Error(`Chemin refusé : ${p}`);
+    return p;
+  };
+  const invalid = cards.filter((c) => c.thumb && !/^[A-Za-z0-9_-]{1,80}$/.test(String(c.thumb)));
+  if (invalid.length) {
+    console.warn(`  ${invalid.length} carte(s) ignorée(s) : identifiant non sûr (${invalid.slice(0, 3).map((c) => c.thumb).join(', ')})`);
+    cards = cards.filter((c) => !invalid.includes(c));
+  }
   const CONC = HOSTED ? 8 : CONCURRENCY; // rester poli avec les petits hébergeurs d'images
 
   let next = 0, done = 0, failed = 0;

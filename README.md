@@ -50,11 +50,29 @@ Cas encore difficiles : cartes « full art » sombres à liseré fin sur un fond
 
 Limite connue : une même illustration réimprimée dans plusieurs éditions donne la même empreinte. Le bouton « Toutes les éditions » permet alors de choisir la bonne.
 
+### Mode support et CardScan Dock (scan en rafale)
+
+Le bouton **Mode support** (ou `?support`) sert à scanner une pile de cartes sans toucher au téléphone :
+
+- chaque carte reconnue rejoint la pile **Rafale** (prix, quantités, total) au lieu d'ouvrir sa fiche, et le scan continue ;
+- la même carte n'est comptée qu'une fois tant qu'elle reste sous l'objectif : il faut la retirer pour compter un second exemplaire ;
+- après la première carte, la **zone de la carte est mémorisée** (contour doré en pointillés) : ses empreintes s'ajoutent à celles des bords détectés. Sur 200 scènes de support simulées (5 jeux, bac bleu), toutes les cartes sont reconnues ;
+- bouton **Lampe** si le téléphone le permet ; « Tout ajouter à la collection » vide la rafale dans la collection.
+
+Le dossier [`support/`](support/) contient un support à imprimer en 3D, le **CardScan Dock** (présentation : [`support.html`](support.html)) :
+
+- `cardscan-support.scad` : modèle paramétrable OpenSCAD (distance objectif–carte, format de carte, pochette, inclinaison, plateau) ;
+- `cardscan-support-base.stl` (socle, bac incliné de 10° pour renvoyer les reflets hors de l'objectif, parois) et `cardscan-support-shelf.stl` (plateau du téléphone, fenêtre de 46 mm, emboîté sur 4 tétons) ; deux pièces sans supports ;
+- par défaut : 93 × 117 mm au sol, ≈ 156 mm de haut, carte à 140 mm de l'objectif (à augmenter si l'image est floue) ;
+- socle de couleur vive et mate (bleu, vert) : il contraste avec les bordures noires, blanches et jaunes des cartes.
+
+Régénérer les STL : `openscad -D 'part="base"' -o support/cardscan-support-base.stl support/cardscan-support.scad` (idem avec `part="shelf"`).
+
 ### Mettre à jour la base (nouvelles extensions)
 
 ```
 cd tools
-npm install
+npm ci
 node build-index.mjs pokemon
 node build-index.mjs magic
 node build-index.mjs yugioh
@@ -73,6 +91,20 @@ Les empreintes déjà calculées sont gardées en cache (`data/.cache-*.jsonl`) 
 - Leurs images ne doivent pas être affichées directement depuis leur site : l'outil génère des miniatures (`data/yugioh/<id>.webp`, 100 px) hébergées avec l'appli, et les images de la démo sont dans `demo/`. Même choix pour One Piece et Lorcana (`data/onepiece/`, `data/lorcana/`).
 - 20 requêtes par seconde au maximum : l'appli ne les interroge que pour la carte scannée ou cherchée.
 - Le prix fourni est le **moins cher de toutes les rééditions** d'une carte (pas de prix par édition) : l'appli l'affiche comme « à partir de » et liste les éditions.
+
+## Sécurité
+
+Un audit a été mené (XSS, stockage, service worker, intégration en iframe, outils de construction). En place :
+
+- tout texte venant des API, de l'URL ou du stockage est échappé avant affichage ; liens limités au https de cardmarket.com, images limitées aux hôtes connus et aux miniatures du site ;
+- Content-Security-Policy stricte (aucun script en ligne, origines des API listées) ; l'appli refuse de s'afficher dans le cadre d'un autre site (anti-clickjacking) ;
+- paramètres `?game=` et valeurs du stockage validés ; une collection abîmée ou un stockage plein ne bloquent pas l'appli ;
+- la caméra est coupée en mode démo et quand l'appli passe en arrière-plan ;
+- le service worker ne met en cache que des réponses complètes et réussies du site ;
+- police Archivo hébergée avec le site (aucune requête vers Google) ;
+- outils : identifiants de cartes vérifiés avant d'écrire un fichier, dépendances verrouillées (`package-lock.json`, sharp à jour, `npm audit` sans alerte).
+
+Limite connue : sur `github.io`, tous les sites d'un même compte partagent la même origine (stockage local, cache). Pour isoler complètement l'appli, la servir sur un domaine à elle.
 
 ## Lancer l'application
 
@@ -100,10 +132,14 @@ js/hash.js            empreinte visuelle d'une carte (partagé avec l'outil de c
 js/detect.js          détection des bords de la carte et redressement (sans OpenCV)
 js/recognizer.js      chargement de la base et recherche de la carte filmée
 js/demo.js            mode démo (table virtuelle, sans caméra)
+js/frame-guard.js     refuse l'affichage dans le cadre d'un autre site
+js/decouvrir.js       script de la page de présentation
 data/                 base d'empreintes (<jeu>.bin/.json), prix One Piece/Lorcana (<jeu>-prices.json), miniatures
 demo/                 images des cartes de la démo hébergées avec l'appli
 tools/build-index.mjs construction de la base (Node + sharp)
 tools/build-prices.mjs mise à jour des seuls prix One Piece / Lorcana
+support/              CardScan Dock : modèle OpenSCAD et fichiers STL
+fonts/                police Archivo hébergée avec le site
 js/api.js             recherche de cartes et prix Cardmarket
 sw.js                 service worker (lancement hors ligne de l'interface)
 manifest.webmanifest  installation sur l'écran d'accueil

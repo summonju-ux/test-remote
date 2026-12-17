@@ -5,7 +5,7 @@ import { detectCard, warpCard, flip180 } from './detect.js';
 const bases = {}; // jeu -> Promise<{ db, cards, built }>
 
 async function fetchWithProgress(url, onProgress, label) {
-  const res = await fetch(url);
+  const res = await fetch(url).catch(() => { throw new Error('Pas de connexion : la base de cartes n\'a pas pu être téléchargée. Réessayez une fois en ligne.'); });
   if (!res.ok) throw new Error(`Base de cartes introuvable (${res.status}).`);
   const total = Number(res.headers.get('Content-Length')) || 0;
   if (!res.body || !onProgress) return new Uint8Array(await res.arrayBuffer());
@@ -30,7 +30,7 @@ function expandCard(game, sets, [id, name, set, number, img]) {
   else if (typeof img === 'string') image = img;
   else if (img === 1) image = `https://images.scrydex.com/pokemon/${id}/small`;
   else if (game === 'magic') image = `https://cards.scryfall.io/small/front/${id[0]}/${id[1]}/${id}.jpg`;
-  else { const cut = id.lastIndexOf('-'); image = `https://images.pokemontcg.io/${id.slice(0, cut)}/${id.slice(cut + 1)}.png`; }
+  else { const cut = id.lastIndexOf('-'); image = `https://images.pokemontcg.io/${id.slice(0, cut)}/${encodeURIComponent(id.slice(cut + 1))}.png`; }
   return [id, name, sets[set], number, image];
 }
 
@@ -40,7 +40,7 @@ export function loadBase(game, onProgress) {
     bases[game] = (async () => {
       const [bin, json] = await Promise.all([
         fetchWithProgress(`data/${game}.bin`, onProgress, 'Téléchargement de la base de cartes…'),
-        fetch(`data/${game}.json`).then((r) => { if (!r.ok) throw new Error('Base de cartes introuvable.'); return r.json(); }),
+        fetch(`data/${game}.json`).catch(() => { throw new Error('Pas de connexion : la base de cartes n\'a pas pu être téléchargée.'); }).then((r) => { if (!r.ok) throw new Error('Base de cartes introuvable.'); return r.json(); }),
       ]);
       const db = new Uint32Array(bin.buffer, bin.byteOffset, bin.byteLength / 4);
       if (db.length !== json.cards.length * WORDS) throw new Error('Base de cartes incohérente.');
@@ -96,10 +96,12 @@ const grow = (c, f) => {
 /**
  * Analyse une image (vidéo ou photo) de taille sw×sh :
  * cherche les bords de la carte n'importe où dans l'image, la redresse et calcule ses empreintes.
- * Sans carte détectée, on se rabat sur la zone `fallback` (cadre de visée).
- * Renvoie { hashes, quad } — quad : coins de la carte en coordonnées de la source, ou null.
+ * Sans carte détectée, on se rabat sur `zone` (coins mémorisés en mode support : la carte est
+ * toujours au même endroit), sinon sur la zone `fallback` (cadre de visée).
+ * Renvoie { hashes, quad, zone } — quad : coins détectés en coordonnées de la source, ou null ;
+ * zone : vrai si les empreintes viennent de la zone mémorisée.
  */
-export function analyze(source, sw, sh, fallback) {
+export function analyze(source, sw, sh, fallback, zone) {
   const k = Math.min(1, WORK_MAX / Math.max(sw, sh));
   const W = Math.round(sw * k), H = Math.round(sh * k);
   if (work.width !== W || work.height !== H) { work.width = W; work.height = H; }
@@ -109,16 +111,23 @@ export function analyze(source, sw, sh, fallback) {
   if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
   sctx.drawImage(work, 0, 0, w, h);
   const det = detectCard(sctx.getImageData(0, 0, w, h).data, w, h);
+  const full = det || zone ? wctx.getImageData(0, 0, W, H).data : null;
+  // Zone mémorisée (mode support) : la carte est toujours au même endroit, ses empreintes sont
+  // ajoutées à celles des bords détectés (le meilleur score l'emporte). Sur des scènes de support
+  // simulées, la zone seule reconnaît plus de cartes que les bords seuls.
+  const zoneHashes = zone
+    ? [1, 1.03, 0.97].map((g) => cardHash(warpCard(full, W, H, grow(zone.map(([x, y]) => [x * k, y * k]), g), CARD_W, CARD_H)))
+    : [];
   if (det) {
-    const full = wctx.getImageData(0, 0, W, H).data;
     const c = det.corners.map(([x, y]) => [x / f, y / f]);
     const hashes = [];
     for (const q of [c, grow(c, 1.03), grow(c, 0.97)]) {
       hashes.push(cardHash(warpCard(full, W, H, q, CARD_W, CARD_H)));
       hashes.push(cardHash(warpCard(full, W, H, flip180(q), CARD_W, CARD_H))); // carte à l'envers
     }
-    return { hashes, quad: c.map(([x, y]) => [x / k, y / k]) };
+    return { hashes: hashes.concat(zoneHashes), quad: c.map(([x, y]) => [x / k, y / k]) };
   }
+  if (zone) return { hashes: zoneHashes, quad: null, zone: true };
   return { hashes: fallback ? hashesOf(source, ...fallback) : [], quad: null };
 }
 
