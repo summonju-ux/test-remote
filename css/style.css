@@ -22,9 +22,14 @@ img { display: block; max-width: 100%; }
   gap: 12px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: rgba(20,22,28,.92);
   backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
 .topbar h1 { margin: 0; font-size: 1.15rem; letter-spacing: .02em; }
-.game-switch { display: flex; background: var(--surface); border-radius: 999px; padding: 3px; }
+.topbar { flex-wrap: wrap; row-gap: 8px; }
+.game-switch { display: flex; background: var(--surface); border-radius: 999px; padding: 3px; max-width: 100%;
+  overflow-x: auto; scrollbar-width: none; }
+.game-switch::-webkit-scrollbar { display: none; }
 .game-switch button { border: 0; background: none; padding: 6px 11px; white-space: nowrap; border-radius: 999px; cursor: pointer; color: var(--muted); font-size: .9rem; }
 .game-switch button.active { background: var(--accent); color: #1a1406; font-weight: 600; }
+/* Cinq jeux : sur téléphone, le sélecteur passe sous le titre et tient sur une ligne */
+@media (max-width: 560px) { .game-switch { flex: 1 0 100%; } .game-switch button { flex: 1 0 auto; padding: 6px 5px; font-size: .8rem; } }
 
 main { padding: 12px 16px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
 .view { display: none; }

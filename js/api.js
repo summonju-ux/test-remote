@@ -4,7 +4,8 @@
 //  - Magic : Scryfall (prices.eur / eur_foil viennent de Cardmarket)
 //  - Pokémon : pokemontcg.io (champ cardmarket.prices)
 //  - Yu-Gi-Oh! : YGOPRODeck (card_prices.cardmarket_price : le plus bas toutes éditions confondues)
-// Les deux renvoient aussi le lien direct vers la fiche Cardmarket.
+//  - One Piece et Lorcana : « price guide » quotidien publié par Cardmarket, servi avec l'appli
+// Les trois API renvoient aussi le lien direct vers la fiche Cardmarket.
 
 const SCRYFALL = 'https://api.scryfall.com';
 const POKEMON = 'https://api.pokemontcg.io/v2';
@@ -192,16 +193,95 @@ async function searchYugioh(text) {
   return cards.map((c) => normalizeYugioh(c));
 }
 
+/* ---------------- One Piece et Lorcana (base locale + price guide Cardmarket) ---------------- */
+// Aucune API publique ne republie ces prix avec CORS : on sert avec l'appli la liste des cartes
+// (data/<jeu>.json) et le « price guide » quotidien publié par Cardmarket (data/<jeu>-prices.json),
+// relié carte par carte lors de la construction (tools/build-index.mjs).
+
+const LOCAL = { onepiece: 'OnePiece', lorcana: 'Lorcana' };
+const localData = {};
+
+function loadLocal(game) {
+  if (!localData[game]) {
+    localData[game] = Promise.all([
+      fetch(`data/${game}.json`).then((r) => { if (!r.ok) throw new Error('Base de cartes introuvable.'); return r.json(); }),
+      fetch(`data/${game}-prices.json`).then((r) => (r.ok ? r.json() : { prices: {} })).catch(() => ({ prices: {} })),
+    ]).then(([base, prices]) => ({
+      date: prices.date,
+      prices: prices.prices || {},
+      rows: base.cards.map(([id, name, set, number, idProduct]) => ({ id, name, set: base.sets[set], number, idProduct })),
+    })).catch((e) => { delete localData[game]; throw e; });
+  }
+  return localData[game];
+}
+
+const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const frDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '');
+
+function normalizeLocal(game, r, data) {
+  // [moyenne, plus bas, tendance, moy. 1 j, moy. 7 j, moy. 30 j, tendance foil]
+  const p = (r.idProduct && data.prices[r.idProduct]) || [];
+  const [avg, low, trendP, avg1, avg7, avg30, foil] = p.map(num);
+  const prices = [];
+  const add = (label, v, main) => { if (v !== null && v !== undefined && (v > 0 || main)) prices.push({ label, value: v, main: !!main }); };
+  add('Prix tendance', trendP, true);
+  add('Prix de vente moyen', avg);
+  add('Prix le plus bas', low);
+  add('Moyenne 1 jour', avg1);
+  add('Moyenne 7 jours', avg7);
+  add('Moyenne 30 jours', avg30);
+  add('Tendance foil', foil);
+  const trend = [['−30 j', avg30], ['−7 j', avg7], ['−1 j', avg1], ['Tendance', trendP]]
+    .filter(([, v]) => v > 0).map(([label, v]) => ({ label, v }));
+  const image = `data/${game}/${r.id}.webp`;
+  // One Piece : le code (OP01-077) identifie la carte dans la recherche Cardmarket
+  const q = game === 'onepiece' ? r.number.split(' ')[0] : r.name;
+  return {
+    id: r.id, game, name: r.name, set: r.set, setCode: '', number: r.number, rarity: '',
+    image, imageLarge: image,
+    cardmarketUrl: `https://www.cardmarket.com/fr/${LOCAL[game]}/Products/Search?searchString=${encodeURIComponent(q)}`,
+    updatedAt: frDate(data.date) || undefined,
+    prices,
+    mainPrice: trendP || avg7 || avg || null,
+    trend,
+  };
+}
+
+async function searchLocal(game, text) {
+  const data = await loadLocal(game);
+  const q = fold(text);
+  const words = q.split(' ').filter(Boolean);
+  const code = text.trim().toUpperCase();
+  const scored = [];
+  for (const r of data.rows) {
+    const name = fold(r.name);
+    const byCode = r.number.toUpperCase().startsWith(code);
+    // tous les mots tapés doivent apparaître (« mickey tailor », « luffy », « OP01-120 »)
+    if (!byCode && !words.every((w) => name.includes(w))) continue;
+    const s = byCode || name === q ? 0 : name.startsWith(q) ? 1
+      : words.every((w) => (' ' + name).includes(' ' + w)) ? 2 : 3;
+    scored.push([s + (/parall/.test(r.number) ? 0.5 : 0), r]); // version de base avant les parallèles
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length);
+  return scored.slice(0, 60).map(([, r]) => normalizeLocal(game, r, data));
+}
+
 /* ---------------- API publique ---------------- */
 
 export async function searchCards(game, text) {
   if (!text || text.trim().length < 2) return [];
   if (game === 'yugioh') return searchYugioh(text.trim());
+  if (LOCAL[game]) return searchLocal(game, text.trim());
   return game === 'magic' ? searchMagic(text.trim()) : searchPokemon(text.trim());
 }
 
 /** Fiche à jour d'une carte. imageId : illustration à garder (Yu-Gi-Oh!, illustrations alternatives). */
 export async function fetchCard(game, id, imageId) {
+  if (LOCAL[game]) {
+    const data = await loadLocal(game);
+    const r = data.rows.find((x) => x.id === id);
+    return r ? normalizeLocal(game, r, data) : null;
+  }
   if (game === 'yugioh') {
     const [c] = await ygoQuery(`id=${encodeURIComponent(id)}`);
     return c ? normalizeYugioh(c, imageId) : null;

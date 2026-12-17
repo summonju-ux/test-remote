@@ -20,6 +20,16 @@ export const DEMO_CARDS = {
     'demo/yugioh-89631139.jpg', // Dragon Blanc aux Yeux Bleus
     'demo/yugioh-33396948.jpg', // Exodia le Maudit
   ],
+  onepiece: [
+    'demo/onepiece-OP01-120.jpg', // Shanks
+    'demo/onepiece-OP05-119.jpg', // Monkey.D.Luffy
+    'demo/onepiece-OP01-025.jpg', // Roronoa Zoro
+  ],
+  lorcana: [
+    'demo/lorcana-crd_e74ef94562b9440e8dd95ada098728d6.jpg', // Mickey Mouse - Brave Little Tailor
+    'demo/lorcana-crd_04bca46a8e2d4e9ba0fbdbfc6c99e51e.jpg', // Elsa - Spirit of Winter
+    'demo/lorcana-crd_c32945ecfd3d44859d3af3841977a737.jpg', // Stitch - Rock Star
+  ],
 };
 
 const W = 720, H = 960; // « capteur » portrait

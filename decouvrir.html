@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CardScan — la cote de vos cartes en un scan</title>
-<meta name="description" content="CardScan reconnaît vos cartes Pokémon, Magic et Yu-Gi-Oh! avec l'appareil photo du téléphone et affiche leur prix Cardmarket en direct. Démo en ligne.">
+<meta name="description" content="CardScan reconnaît vos cartes Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana avec l'appareil photo du téléphone et affiche leur prix Cardmarket en direct. Démo en ligne.">
 <meta name="theme-color" content="#14161c">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -91,6 +91,8 @@ section { padding: 88px 0; }
 .seg { display: inline-flex; background: var(--ink-2); border-radius: 999px; padding: 4px; margin-top: 26px; border: 1px solid var(--line); }
 .seg button { border: 0; background: none; color: #c9cdd8; font: inherit; font-weight: 700; padding: 10px 20px; border-radius: 999px; cursor: pointer; min-height: 44px; }
 .seg button[aria-pressed="true"] { background: var(--gold); color: var(--gold-ink); }
+.seg { flex-wrap: wrap; justify-content: center; max-width: 100%; border-radius: 26px; }
+@media (max-width: 640px) { .seg button { padding: 10px 12px; font-size: .92rem; } }
 .demo ul { margin: 26px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 .demo li { display: grid; grid-template-columns: 22px 1fr; gap: 12px; color: #dfe2ea; }
 .demo li::before { content: ""; width: 12px; height: 12px; margin-top: 8px; border-radius: 3px; background: var(--mint); }
@@ -169,7 +171,7 @@ footer p { max-width: 60em; }
   <div class="wrap">
     <div>
       <h1>Scannez une carte.<br><em>Connaissez sa cote.</em></h1>
-      <p class="lead">Pointez votre téléphone sur une carte Pokémon, Magic ou Yu-Gi-Oh! : CardScan la reconnaît parmi plus de 86 000 cartes et affiche son prix Cardmarket en direct.</p>
+      <p class="lead">Pointez votre téléphone sur une carte Pokémon, Magic, Yu-Gi-Oh!, One Piece ou Lorcana : CardScan la reconnaît parmi près de 95 000 cartes et affiche son prix Cardmarket en direct.</p>
       <div class="cta">
         <a class="btn gold" href="./">Scanner mes cartes</a>
         <a class="btn line" href="#demo">Voir la démo</a>
@@ -187,9 +189,9 @@ footer p { max-width: 60em; }
 
 <div class="figures" role="region" aria-label="Chiffres clés">
   <div class="wrap">
-    <div class="fig"><b>86 931</b><span>cartes et illustrations reconnues : 20 724 Pokémon, 51 433 Magic, 14 774 Yu-Gi-Oh!</span></div>
+    <div class="fig"><b>94 889</b><span>cartes et illustrations reconnues dans 5 jeux : 51 433 Magic, 20 724 Pokémon, 14 774 Yu-Gi-Oh!, 4 443 One Piece, 3 515 Lorcana</span></div>
     <div class="fig"><b>≈ 2 s</b><span>pour reconnaître une carte et afficher son prix</span></div>
-    <div class="fig"><b>9 sur 10</b><span>cartes reconnues du premier coup, même posées de travers (Magic 98 %, Yu-Gi-Oh! 90 %, Pokémon 86 %)</span></div>
+    <div class="fig"><b>9 sur 10</b><span>cartes reconnues du premier coup, même posées de travers (Magic et Lorcana 98 %, Yu-Gi-Oh! et One Piece 90 %, Pokémon 86 %)</span></div>
     <div class="fig"><b>0 €</b><span>pour scanner, consulter les cotes et gérer sa collection</span></div>
   </div>
 </div>
@@ -232,6 +234,8 @@ footer p { max-width: 60em; }
         <button type="button" data-game="pokemon" aria-pressed="true">Pokémon</button>
         <button type="button" data-game="magic" aria-pressed="false">Magic</button>
         <button type="button" data-game="yugioh" aria-pressed="false">Yu-Gi-Oh!</button>
+        <button type="button" data-game="onepiece" aria-pressed="false">One Piece</button>
+        <button type="button" data-game="lorcana" aria-pressed="false">Lorcana</button>
       </div>
       <ul>
         <li>Le contour vert apparaît dès que la carte est repérée.</li>
@@ -262,8 +266,8 @@ footer p { max-width: 60em; }
       <article><span class="tag now">Disponible</span><h3>Privé par conception</h3><p>La reconnaissance tourne sur le téléphone : aucune photo n'est envoyée sur un serveur.</p></article>
       <article><span class="tag soon">Bientôt</span><h3>Alertes de prix</h3><p>Soyez prévenu quand une carte de votre liste passe sous un prix ou s'envole.</p></article>
       <article><span class="tag soon">Bientôt</span><h3>Scan en rafale</h3><p>Une page de classeur entière d'un coup : toutes les cartes visibles reconnues ensemble.</p></article>
-      <article><span class="tag now">Disponible</span><h3>Trois jeux</h3><p>Pokémon, Magic et Yu-Gi-Oh!, avec recherche par nom en français ou en anglais.</p></article>
-      <article><span class="tag soon">Bientôt</span><h3>Plus de jeux</h3><p>One Piece et Lorcana, avec la même reconnaissance par l'image.</p></article>
+      <article><span class="tag now">Disponible</span><h3>Cinq jeux</h3><p>Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana, avec recherche par nom (en français pour Pokémon, Magic et Yu-Gi-Oh!) ou par code de carte.</p></article>
+      <article><span class="tag soon">Bientôt</span><h3>Plus de jeux</h3><p>Star Wars: Unlimited, Digimon, Dragon Ball Super, avec la même reconnaissance par l'image.</p></article>
       <article><span class="tag soon">Bientôt</span><h3>Synchro et export</h3><p>Votre collection sur tous vos appareils, et un export CSV pour vendre ou assurer vos cartes.</p></article>
     </div>
   </div>
@@ -274,10 +278,10 @@ footer p { max-width: 60em; }
     <h2>Où va le projet</h2>
     <p class="kicker">Ce qui est déjà construit, et les étapes vers la version finie. Calendrier indicatif.</p>
     <ol>
-      <li><div class="when">Aujourd'hui<small>Fait</small></div><div><h3>Reconnaissance par l'image et cote Cardmarket</h3><p>Pokémon, Magic et Yu-Gi-Oh!, détection des bords, scan automatique, collection locale, application installable sur l'écran d'accueil.</p></div></li>
+      <li><div class="when">Aujourd'hui<small>Fait</small></div><div><h3>Reconnaissance par l'image et cote Cardmarket</h3><p>Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana, détection des bords, scan automatique, collection locale, application installable sur l'écran d'accueil.</p></div></li>
       <li><div class="when">Étape 2<small>Fiabilité</small></div><div><h3>Éditions et cas difficiles</h3><p>Lecture du symbole et du code d'extension pour départager les réimpressions (et donner un prix par édition pour Yu-Gi-Oh!), meilleure tenue des cartes « full art » sombres et des reflets.</p></div></li>
       <li><div class="when">Étape 3<small>Compte</small></div><div><h3>Synchro, alertes, export</h3><p>Collection partagée entre appareils, alertes de prix, export CSV, mise à jour automatique de la base à chaque nouvelle extension.</p></div></li>
-      <li><div class="when">Étape 4<small>Catalogue</small></div><div><h3>Nouveaux jeux et scan en rafale</h3><p>One Piece, Lorcana ; reconnaissance de plusieurs cartes à la fois ; applications iPhone et Android dans les stores.</p></div></li>
+      <li><div class="when">Étape 4<small>Catalogue</small></div><div><h3>Nouveaux jeux et scan en rafale</h3><p>Star Wars: Unlimited, Digimon ; reconnaissance de plusieurs cartes à la fois ; applications iPhone et Android dans les stores.</p></div></li>
     </ol>
   </div>
 </section>
@@ -292,7 +296,7 @@ footer p { max-width: 60em; }
         <p class="price">0 €</p>
         <p class="sub">Pour tous les collectionneurs</p>
         <ul>
-          <li>Scans illimités, Pokémon, Magic et Yu-Gi-Oh!</li>
+          <li>Scans illimités, les 5 jeux</li>
           <li>Cote Cardmarket en direct</li>
           <li>Collection et valeur totale sur le téléphone</li>
           <li>Aucun compte, aucune publicité</li>
@@ -321,8 +325,8 @@ footer p { max-width: 60em; }
   <div class="wrap">
     <h2>Questions fréquentes</h2>
     <div class="faq">
-      <details><summary>D'où viennent les prix ?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic, pokemontcg.io pour Pokémon et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère). Ils sont récupérés au moment du scan. Chaque fiche renvoie vers l'offre correspondante sur Cardmarket pour vérifier l'édition, la langue et l'état.</p></details>
-      <details><summary>Mes photos sont-elles envoyées quelque part ?</summary><p>Non. La détection et la reconnaissance se font sur le téléphone, à partir d'une base d'empreintes téléchargée une fois (1,5 Mo pour Pokémon, 5 Mo pour Magic, 1,2 Mo pour Yu-Gi-Oh!). Seul l'identifiant de la carte reconnue sert à demander son prix.</p></details>
+      <details><summary>D'où viennent les prix ?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic, pokemontcg.io pour Pokémon et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère) et récupérés au moment du scan. Pour One Piece et Lorcana, c'est le « price guide » que Cardmarket publie chaque jour, mis à jour avec l'appli. Chaque fiche renvoie vers l'offre correspondante sur Cardmarket pour vérifier l'édition, la langue et l'état.</p></details>
+      <details><summary>Mes photos sont-elles envoyées quelque part ?</summary><p>Non. La détection et la reconnaissance se font sur le téléphone, à partir d'une base d'empreintes téléchargée une fois (1,5 Mo pour Pokémon, 5 Mo pour Magic, 1,2 Mo pour Yu-Gi-Oh!, moins de 0,5 Mo pour One Piece et Lorcana). Seul l'identifiant de la carte reconnue sert à demander son prix.</p></details>
       <details><summary>Faut-il installer une application ?</summary><p>Non : CardScan fonctionne dans le navigateur du téléphone. Vous pouvez l'ajouter à l'écran d'accueil pour l'ouvrir comme une application.</p></details>
       <details><summary>Et si ma carte n'est pas reconnue ?</summary><p>Posez-la sur un fond uni, sans reflet, avec toute la carte visible. Les cartes sombres « full art » sur un fond sombre restent le cas le plus difficile. Vous pouvez toujours chercher la carte par son nom.</p></details>
       <details><summary>Les cartes en français sont-elles reconnues ?</summary><p>La reconnaissance se fait par l'illustration, qui est la même quelle que soit la langue. Les prix affichés sont ceux de l'édition de référence ; la langue et l'état se vérifient sur Cardmarket.</p></details>
@@ -343,7 +347,7 @@ footer p { max-width: 60em; }
 
 <footer>
   <div class="wrap">
-    <p><strong style="color:#fff">CardScan</strong> — projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast ou Konami. Pokémon, Magic: The Gathering et Yu-Gi-Oh! sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket via Scryfall, pokemontcg.io et YGOPRODeck.</p>
+    <p><strong style="color:#fff">CardScan</strong> — projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall, pokemontcg.io et YGOPRODeck. Données de cartes One Piece et Lorcana : optcgapi.com et Lorcast.</p>
     <p><a href="./">Ouvrir l'application</a></p>
   </div>
 </footer>

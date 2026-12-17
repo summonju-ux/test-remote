@@ -2,30 +2,33 @@
 
 Application web installable sur téléphone (PWA). Elle sert à :
 
-1. **scanner une carte** avec l'appareil photo : elle est **reconnue par son image** parmi toutes les cartes existantes (≈ 20 700 cartes Pokémon, ≈ 51 400 illustrations Magic, ≈ 14 800 illustrations Yu-Gi-Oh!), directement sur le téléphone ;
+1. **scanner une carte** avec l'appareil photo : elle est **reconnue par son image** parmi toutes les cartes existantes (≈ 20 700 cartes Pokémon, ≈ 51 400 illustrations Magic, ≈ 14 800 illustrations Yu-Gi-Oh!, ≈ 4 400 One Piece, ≈ 3 500 Lorcana), directement sur le téléphone ;
 2. **voir son prix Cardmarket** (tendance, moyennes 1/7/30 jours, prix le plus bas…) avec une courbe du cours ;
 3. **ouvrir la fiche Cardmarket** de la carte d'un seul geste ;
 4. **gérer une collection** (stockée sur le téléphone), avec la valeur totale et un suivi de l'évolution à chaque actualisation des cotes.
 
-Jeux pris en charge : **Pokémon**, **Magic: The Gathering** et **Yu-Gi-Oh!**.
+Jeux pris en charge : **Pokémon**, **Magic: The Gathering**, **Yu-Gi-Oh!**, **One Piece Card Game** et **Disney Lorcana**.
 
 ## D'où viennent les prix ?
 
-Cardmarket ne délivre plus de clés d'API aux nouveaux développeurs. L'application passe donc par deux API publiques gratuites qui republient les prix Cardmarket en euros :
+Cardmarket ne délivre plus de clés d'API aux nouveaux développeurs. L'application passe donc par des API publiques gratuites qui republient les prix Cardmarket en euros, et par le « price guide » public de Cardmarket :
 
 | Jeu | Source | Données Cardmarket |
 |---|---|---|
 | Pokémon | [pokemontcg.io](https://pokemontcg.io) | tendance, vente moyenne, prix bas, moyennes 1/7/30 j, reverse holo, lien produit |
 | Magic | [Scryfall](https://scryfall.com/docs/api) | prix tendance normal et foil, lien produit |
 | Yu-Gi-Oh! | [YGOPRODeck](https://ygoprodeck.com/api-guide/) | prix Cardmarket le plus bas toutes éditions confondues, liste des éditions |
+| One Piece, Lorcana | [price guide Cardmarket](https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_18.json) (fichier quotidien), cartes via [optcgapi.com](https://optcgapi.com) et [Lorcast](https://lorcast.com) | tendance, vente moyenne, prix bas, moyennes 1/7/30 j, tendance foil, par version (normale, parallèle, Enchanted…) |
 
 Aucune clé ni aucun serveur ne sont nécessaires : tout tourne dans le navigateur.
 
+Le price guide de Cardmarket n'est pas lisible depuis un navigateur (pas d'en-têtes CORS) : pour One Piece et Lorcana, les prix sont donc copiés dans `data/<jeu>-prices.json` lors de la mise à jour (voir plus bas) et datés dans la fiche. Chaque carte est reliée à son produit Cardmarket par son code (One Piece) ou son nom complet (Lorcana) ; quand une carte existe en plusieurs versions, elles sont associées par rang de prix, et un lien dont le prix s'écarte trop de la cote américaine de la source est retiré (mieux vaut « pas de prix » qu'un prix faux). Environ 90 % des cartes One Piece et 96 % des cartes Lorcana ont un prix.
+
 ## Comment marche la reconnaissance
 
-1. **Base de cartes** (`data/`) : pour chaque carte existante, on a téléchargé son image et calculé une *empreinte visuelle* (hash perceptuel DCT de 256 bits sur l'illustration et de 256 bits sur la carte entière). La base contient seulement ces empreintes et le nom, l'extension et le numéro de chaque carte : environ 1,5 Mo pour Pokémon, 5 Mo pour Magic et 1,2 Mo pour Yu-Gi-Oh!, téléchargés une seule fois.
+1. **Base de cartes** (`data/`) : pour chaque carte existante, on a téléchargé son image et calculé une *empreinte visuelle* (hash perceptuel DCT de 256 bits sur l'illustration et de 256 bits sur la carte entière). La base contient seulement ces empreintes et le nom, l'extension et le numéro de chaque carte : environ 1,5 Mo pour Pokémon, 5 Mo pour Magic et 1,2 Mo pour Yu-Gi-Oh!, moins de 0,5 Mo pour One Piece et Lorcana, téléchargés une seule fois.
 2. **Au scan** : plusieurs fois par seconde, l'application **détecte les bords de la carte** n'importe où dans l'image (contours de Sobel, droites de Hough, recherche du quadrilatère aux proportions d'une carte, affinage sur le bord extérieur), la **redresse** (correction de perspective), calcule son empreinte et la compare à toute la base. Sans bords détectés, elle se rabat sur le cadre de visée. Quand la même carte ressort avec un score sûr, sa fiche s'ouvre toute seule.
-3. **Prix** : récupérés en direct pour la carte reconnue (Scryfall / pokemontcg.io, qui republient les prix Cardmarket).
+3. **Prix** : récupérés en direct pour la carte reconnue (Scryfall / pokemontcg.io / YGOPRODeck, qui republient les prix Cardmarket), ou lus dans le price guide servi avec l'appli (One Piece, Lorcana).
 
 Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, reflet, compression) :
 
@@ -34,8 +37,10 @@ Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, re
 | Pokémon (20 724 cartes) | 98 % au 1er essai, 100 % dans le top 5 | 90 % au 1er essai, 96 % dans le top 5 |
 | Magic (51 433 illustrations) | 100 % au 1er essai | 81 % au 1er essai |
 | Yu-Gi-Oh! (14 774 illustrations) | 98 % au 1er essai | 90 % au 1er essai |
+| One Piece (4 443 cartes) | 93 % au 1er essai, 100 % dans le top 5 | 83 % au 1er essai, 92 % dans le top 5 |
+| Lorcana (3 515 cartes) | 97 % au 1er essai, 100 % dans le top 5 | 88 % au 1er essai, 97 % dans le top 5 |
 
-Avec détection des bords, sur des scènes où la carte est posée n'importe où, tournée jusqu'à 35°, en perspective, sur fonds variés (uni, bois, papier, bruit, tapis illustré) : bords justes dans 88 % (Pokémon) et 92 % (Magic) des cas, carte reconnue au 1er essai dans **86 %** (Pokémon), **98 %** (Magic) et **90 %** (Yu-Gi-Oh!) des cas ; détection en ~50 ms par image (ordinateur).
+Avec détection des bords, sur des scènes où la carte est posée n'importe où, tournée jusqu'à 35°, en perspective, sur fonds variés (uni, bois, papier, bruit, tapis illustré) : bords justes dans 88 % (Pokémon) et 92 % (Magic) des cas, carte reconnue au 1er essai dans **86 %** (Pokémon), **98 %** (Magic), **90 %** (Yu-Gi-Oh! et One Piece) et **98 %** (Lorcana) des cas ; détection en ~50 ms par image (ordinateur).
 
 Cas encore difficiles : cartes « full art » sombres à liseré fin sur un fond sombre.
 
@@ -53,13 +58,19 @@ npm install
 node build-index.mjs pokemon
 node build-index.mjs magic
 node build-index.mjs yugioh
+node build-index.mjs onepiece
+node build-index.mjs lorcana
+
+# prix One Piece / Lorcana seuls (rapide, à lancer chaque jour par exemple)
+node build-prices.mjs onepiece
+node build-prices.mjs lorcana
 ```
 
 Les empreintes déjà calculées sont gardées en cache (`data/.cache-*.jsonl`) : une mise à jour ne télécharge que les nouvelles cartes.
 
 ### Yu-Gi-Oh! : règles de YGOPRODeck
 
-- Leurs images ne doivent pas être affichées directement depuis leur site : l'outil génère des miniatures (`data/yugioh/<id>.webp`, 100 px) hébergées avec l'appli, et les images de la démo sont dans `demo/`.
+- Leurs images ne doivent pas être affichées directement depuis leur site : l'outil génère des miniatures (`data/yugioh/<id>.webp`, 100 px) hébergées avec l'appli, et les images de la démo sont dans `demo/`. Même choix pour One Piece et Lorcana (`data/onepiece/`, `data/lorcana/`).
 - 20 requêtes par seconde au maximum : l'appli ne les interroge que pour la carte scannée ou cherchée.
 - Le prix fourni est le **moins cher de toutes les rééditions** d'une carte (pas de prix par édition) : l'appli l'affiche comme « à partir de » et liste les éditions.
 
@@ -89,9 +100,11 @@ js/hash.js            empreinte visuelle d'une carte (partagé avec l'outil de c
 js/detect.js          détection des bords de la carte et redressement (sans OpenCV)
 js/recognizer.js      chargement de la base et recherche de la carte filmée
 js/demo.js            mode démo (table virtuelle, sans caméra)
-data/                 base d'empreintes (pokemon.*, magic.*)
+data/                 base d'empreintes (<jeu>.bin/.json), prix One Piece/Lorcana (<jeu>-prices.json), miniatures
+demo/                 images des cartes de la démo hébergées avec l'appli
 tools/build-index.mjs construction de la base (Node + sharp)
-js/api.js             recherche de cartes et prix Cardmarket (Scryfall / pokemontcg.io)
+tools/build-prices.mjs mise à jour des seuls prix One Piece / Lorcana
+js/api.js             recherche de cartes et prix Cardmarket
 sw.js                 service worker (lancement hors ligne de l'interface)
 manifest.webmanifest  installation sur l'écran d'accueil
 ```
@@ -101,4 +114,5 @@ manifest.webmanifest  installation sur l'écran d'accueil
 - Distinguer les éditions d'une même illustration (symbole d'extension, numéro).
 - Synchronisation de la collection entre appareils (compte utilisateur + base de données).
 - Alertes de prix (notification quand une carte dépasse un seuil).
-- Autres jeux : Yu-Gi-Oh! (YGOPRODeck fournit aussi des prix Cardmarket), One Piece, Lorcana.
+- Autres jeux : Star Wars: Unlimited, Digimon, Dragon Ball Super (même méthode que One Piece et Lorcana).
+- Mise à jour quotidienne automatique des prix One Piece / Lorcana (GitHub Actions + `build-prices.mjs`).

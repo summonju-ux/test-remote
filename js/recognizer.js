@@ -26,6 +26,7 @@ async function fetchWithProgress(url, onProgress, label) {
 function expandCard(game, sets, [id, name, set, number, img]) {
   let image;
   if (game === 'yugioh') image = `data/yugioh/${img || id}.webp`; // miniatures hébergées avec l'appli
+  else if (game === 'onepiece' || game === 'lorcana') image = `data/${game}/${id}.webp`; // img = idProduct Cardmarket
   else if (typeof img === 'string') image = img;
   else if (img === 1) image = `https://images.scrydex.com/pokemon/${id}/small`;
   else if (game === 'magic') image = `https://cards.scryfall.io/small/front/${id[0]}/${id[1]}/${id}.jpg`;

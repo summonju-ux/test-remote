@@ -5,9 +5,9 @@ import { startDemo } from './demo.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (v) => (v === null || v === undefined ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(v));
-const GAME_LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!' };
-const CM_GAME = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh' };
-const PRICE_SOURCE = { pokemon: 'pokemontcg.io', magic: 'Scryfall', yugioh: 'YGOPRODeck' };
+const GAME_LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece', lorcana: 'Lorcana' };
+const CM_GAME = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana' };
+const PRICE_SOURCE = { pokemon: 'pokemontcg.io', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le price guide Cardmarket', lorcana: 'le price guide Cardmarket' };
 const STORE_KEY = 'cardscan.collection.v1';
 
 const state = {

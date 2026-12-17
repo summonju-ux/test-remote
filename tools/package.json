@@ -6,7 +6,10 @@
   "scripts": {
     "build:pokemon": "node build-index.mjs pokemon",
     "build:magic": "node build-index.mjs magic",
-    "build:yugioh": "node build-index.mjs yugioh"
+    "build:yugioh": "node build-index.mjs yugioh",
+    "build:onepiece": "node build-index.mjs onepiece",
+    "build:lorcana": "node build-index.mjs lorcana",
+    "prices": "node build-prices.mjs onepiece && node build-prices.mjs lorcana"
   },
   "dependencies": { "sharp": "0.33.5" }
 }

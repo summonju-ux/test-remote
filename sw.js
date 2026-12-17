@@ -1,6 +1,6 @@
 // Service worker : met en cache l'interface pour un lancement rapide / hors ligne.
 // Les prix passent toujours par le réseau.
-const CACHE = 'cardscan-v6';
+const CACHE = 'cardscan-v7';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/hash.js', 'js/recognizer.js', 'js/detect.js', 'js/demo.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {

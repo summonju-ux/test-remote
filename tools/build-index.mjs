@@ -92,6 +92,137 @@ async function listYugioh() {
   return cards;
 }
 
+/* ---------- One Piece et Lorcana : cartes + prix du « price guide » public de Cardmarket ---------- */
+
+const CM = 'https://downloads.s3.cardmarket.com/productCatalog';
+const CM_GAME = { onepiece: 18, lorcana: 19 };
+const sleepy = () => sleep(120); // rester poli avec les API
+
+/**
+ * Relie chaque carte (illustration) à son produit Cardmarket.
+ * cards : [{ key, set, order }] — key : identifiant commun (code One Piece, « Nom - Version » Lorcana)
+ * products : [{ idProduct, key, idExpansion }]
+ * 1) chaque extension source est associée à l'extension Cardmarket qui partage le plus de cartes ;
+ * 2) dans une extension, mêmes clés triées (variante / numéro) ↔ produits triés par ordre d'ajout.
+ * Quand le nombre de versions diffère, on ne relie que la version de base (jamais un prix douteux).
+ */
+function linkProducts(cards, products) {
+  const byExp = new Map();
+  for (const p of products) {
+    if (!byExp.has(p.idExpansion)) byExp.set(p.idExpansion, new Map());
+    const m = byExp.get(p.idExpansion);
+    if (!m.has(p.key)) m.set(p.key, []);
+    m.get(p.key).push(p);
+  }
+  for (const m of byExp.values()) for (const list of m.values()) list.sort((a, b) => a.idProduct - b.idProduct);
+  const bySet = new Map();
+  for (const c of cards) {
+    if (!bySet.has(c.set)) bySet.set(c.set, []);
+    bySet.get(c.set).push(c);
+  }
+  const stats = { cartes: cards.length, reliees: 0, ambigues: 0, sansProduit: 0, retirees: 0 };
+  for (const [set, list] of bySet) {
+    const keys = new Set(list.map((c) => c.key));
+    let bestExp = null, bestN = 0;
+    for (const [exp, m] of byExp) {
+      let n = 0;
+      for (const k of keys) if (m.has(k)) n++;
+      if (n > bestN) { bestN = n; bestExp = exp; }
+    }
+    if (!bestExp || bestN < Math.min(3, keys.size)) { stats.sansProduit += list.length; continue; }
+    const m = byExp.get(bestExp);
+    const groups = new Map();
+    for (const c of list) { if (!groups.has(c.key)) groups.set(c.key, []); groups.get(c.key).push(c); }
+    for (const [k, g] of groups) {
+      const prods = m.get(k);
+      if (!prods) { stats.sansProduit += g.length; continue; }
+      g.sort((a, b) => a.order - b.order);
+      // Plusieurs versions (normale, Enchanted, parallèle…) : l'ordre des produits Cardmarket ne suit pas
+      // toujours le numéro de collection. Si chaque version a une cote (USD côté source, € côté Cardmarket),
+      // on les associe par rang de prix : la moins chère avec la moins chère, etc.
+      const byPrice = g.length > 1 && g.every((c) => c.usd > 0) && prods.every((p) => p.price > 0);
+      const gs = byPrice ? [...g].sort((a, b) => a.usd - b.usd) : g;
+      const ps = byPrice ? [...prods].sort((a, b) => a.price - b.price) : prods;
+      if (g.length === prods.length) gs.forEach((c, i) => { c.idProduct = ps[i].idProduct; stats.reliees++; });
+      else { g[0].idProduct = prods[0].idProduct; stats.reliees++; stats.ambigues += g.length - 1; }
+    }
+    // Contrôle avec la cote US de la source : mieux vaut pas de prix qu'un prix d'une autre version.
+    // Écart aberrant sur une carte -> lien retiré ; sur plus d'un tiers du set -> set entier retiré.
+    const priceOf = new Map(); for (const ps of m.values()) for (const p of ps) priceOf.set(p.idProduct, p.price);
+    const bad = (c) => { const e = priceOf.get(c.idProduct); return e > 0 && (e / c.usd > 8 || c.usd / e > 8); };
+    const checkable = list.filter((c) => c.idProduct && c.usd >= 1);
+    const nBad = checkable.filter(bad).length;
+    const dropSet = checkable.length >= 3 && nBad / checkable.length > 1 / 3;
+    for (const c of list) {
+      if (c.idProduct && (dropSet || (c.usd >= 1 && bad(c)))) { delete c.idProduct; stats.reliees--; stats.retirees++; }
+    }
+  }
+  console.log('Appariement Cardmarket :', JSON.stringify(stats));
+}
+
+async function cmProducts(game, keyOf) {
+  const { products } = await get(`${CM}/productList/products_singles_${CM_GAME[game]}.json`);
+  const { priceGuides } = await get(`${CM}/priceGuide/price_guide_${CM_GAME[game]}.json`);
+  const price = new Map(priceGuides.map((p) => [p.idProduct, p.trend || p.avg || p['trend-foil'] || 0]));
+  return products.map((p) => ({ idProduct: p.idProduct, idExpansion: p.idExpansion, key: keyOf(p.name), price: price.get(p.idProduct) }))
+    .filter((p) => p.key);
+}
+
+export async function listOnePiece() {
+  const all = [];
+  for (const ep of ['allSetCards', 'allSTCards']) { all.push(...(await get(`https://optcgapi.com/api/${ep}/`)) || []); await sleepy(); }
+  const seen = new Set();
+  const cards = [];
+  for (const c of all) {
+    if (!c.card_image || seen.has(c.card_image_id)) continue;
+    seen.add(c.card_image_id);
+    const v = /_p(\d+)$/.exec(c.card_image_id);
+    const name = c.card_name.replace(/\s*\([^)]*\)/g, '').trim();
+    cards.push({
+      id: c.card_image_id, key: c.card_set_id, set: c.set_id, order: v ? Number(v[1]) : 0,
+      name, setName: c.set_name, number: c.card_set_id + (v ? ' (parallèle)' : ''),
+      img: c.card_image, thumb: c.card_image_id, usd: c.market_price,
+    });
+  }
+  // « Roronoa Zoro (OP01-001) » -> OP01-001
+  linkProducts(cards, await cmProducts('onepiece', (n) => /\(([A-Z0-9]+-[A-Z0-9]+)\)\s*$/.exec(n)?.[1]));
+  return cards.map((c) => ({ ...c, meta: [c.id, c.name, c.setName, c.number, null, c.idProduct || null] }));
+}
+
+export async function listLorcana() {
+  const { results: sets } = await get('https://api.lorcast.com/v0/sets');
+  const cards = [];
+  for (const s of sets) {
+    const list = (await get(`https://api.lorcast.com/v0/sets/${encodeURIComponent(s.code)}/cards`)) || [];
+    await sleepy();
+    for (const c of list) {
+      const img = c.image_uris?.digital?.small;
+      if (!img) continue;
+      const full = c.version ? `${c.name} - ${c.version}` : c.name;
+      cards.push({
+        id: c.id, key: full.toLowerCase(), set: s.code, order: parseInt(c.collector_number, 10) || 0,
+        name: full, setName: s.name, number: c.collector_number, img, thumb: c.id, usd: Number(c.prices?.usd) || Number(c.prices?.usd_foil) || null,
+      });
+    }
+  }
+  linkProducts(cards, await cmProducts('lorcana', (n) => n.toLowerCase()));
+  return cards.map((c) => ({ ...c, meta: [c.id, c.name, c.setName, c.number, null, c.idProduct || null] }));
+}
+
+/** Prix Cardmarket du jour pour les produits reliés (fichier séparé, rafraîchissable seul). */
+export async function writePrices(game, ids) {
+  const { createdAt, priceGuides } = await get(`${CM}/priceGuide/price_guide_${CM_GAME[game]}.json`);
+  const want = new Set(ids);
+  const prices = {};
+  for (const p of priceGuides) {
+    if (!want.has(p.idProduct)) continue;
+    // [moyenne, plus bas, tendance, moy. 1 j, moy. 7 j, moy. 30 j, tendance foil]
+    prices[p.idProduct] = [p.avg, p.low, p.trend, p.avg1, p.avg7, p.avg30, p['trend-foil'] || null];
+  }
+  fs.writeFileSync(path.join(DATA, `${game}-prices.json`), JSON.stringify({ date: createdAt.slice(0, 10), prices }));
+  console.log(`Prix Cardmarket du ${createdAt.slice(0, 10)} : ${Object.keys(prices).length} produits`);
+}
+
 /* ---------- Empreintes ---------- */
 
 async function hashImage(buf) {
@@ -110,12 +241,14 @@ async function hashImage(buf) {
  *   cards : [id, nom, indexExtension, numéro, image?]
  *   image : absente = déduite de l'id ; 1 = images.scrydex.com ; sinon URL complète
  *           (Yu-Gi-Oh! : id de l'illustration alternative ; miniature dans data/yugioh/<id>.webp)
+ *   One Piece / Lorcana : [id, nom, ext, numéro, idProduit Cardmarket?] ; prix dans data/<jeu>-prices.json
  */
 function compact(metas) {
   const sets = [], setIdx = new Map();
-  const cards = metas.map(([id, name, set, number, img]) => {
+  const cards = metas.map(([id, name, set, number, img, idProduct]) => {
     if (!setIdx.has(set)) { setIdx.set(set, sets.length); sets.push(set); }
     const row = [id, name, setIdx.get(set), number];
+    if (CM_GAME[game]) { if (idProduct) row.push(idProduct); return row; } // miniature : data/<jeu>/<id>.webp
     if (game === 'yugioh') { if (img) row.push(img); return row; } // img = id d'illustration alternative
     const cut = id.lastIndexOf('-');
     const derived = game === 'magic'
@@ -128,10 +261,11 @@ function compact(metas) {
 }
 
 async function main() {
-  if (!['pokemon', 'magic', 'yugioh'].includes(game)) throw new Error('Usage : node build-index.mjs pokemon|magic|yugioh [--limit N]');
+  if (!['pokemon', 'magic', 'yugioh', 'onepiece', 'lorcana'].includes(game)) throw new Error('Usage : node build-index.mjs pokemon|magic|yugioh|onepiece|lorcana [--limit N]');
   fs.mkdirSync(DATA, { recursive: true });
   console.log(`Liste des cartes ${game}…`);
-  let cards = game === 'pokemon' ? await listPokemon() : game === 'magic' ? await listMagic() : await listYugioh();
+  const lists = { pokemon: listPokemon, magic: listMagic, yugioh: listYugioh, onepiece: listOnePiece, lorcana: listLorcana };
+  let cards = await lists[game]();
   cards = cards.slice(0, LIMIT);
   console.log(`${cards.length} cartes à indexer`);
 
@@ -148,9 +282,10 @@ async function main() {
 
   // Yu-Gi-Oh! : YGOPRODeck interdit l'affichage direct de ses images ; on héberge de petites miniatures
   const THUMBS = path.join(DATA, game);
-  if (game === 'yugioh') fs.mkdirSync(THUMBS, { recursive: true });
+  const HOSTED = ['yugioh', 'onepiece', 'lorcana'].includes(game); // miniatures hébergées avec l'appli
+  if (HOSTED) fs.mkdirSync(THUMBS, { recursive: true });
   const thumbPath = (c) => path.join(THUMBS, `${c.thumb}.webp`);
-  const CONC = game === 'yugioh' ? 8 : CONCURRENCY; // rester poli avec images.ygoprodeck.com
+  const CONC = HOSTED ? 8 : CONCURRENCY; // rester poli avec les petits hébergeurs d'images
 
   let next = 0, done = 0, failed = 0;
   const t0 = Date.now();
@@ -181,7 +316,8 @@ async function main() {
   ok.forEach((c, i) => bin.set(c.hash, i * WORDS));
   fs.writeFileSync(path.join(DATA, `${game}.bin`), Buffer.from(bin.buffer)); // little-endian (x86/arm)
   fs.writeFileSync(path.join(DATA, `${game}.json`), JSON.stringify(compact(ok.map((c) => c.meta))));
+  if (CM_GAME[game]) await writePrices(game, ok.map((c) => c.idProduct).filter(Boolean));
   console.log(`Terminé : ${ok.length} cartes indexées, ${failed} échecs.`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch((e) => { console.error(e); process.exit(1); });
