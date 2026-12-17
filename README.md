@@ -33,7 +33,13 @@ Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, re
 | Pokémon (20 724 cartes) | 98 % au 1er essai, 100 % dans le top 5 | 90 % au 1er essai, 96 % dans le top 5 |
 | Magic (51 433 illustrations) | 100 % au 1er essai | 81 % au 1er essai |
 
-Avec détection des bords, sur des scènes où la carte est posée n'importe où, tournée jusqu'à 35°, en perspective, sur fonds variés (uni, bois, papier, bruit, tapis illustré) : carte reconnue au 1er essai dans **82 %** des cas (Pokémon) et **92 %** (Magic), détection en ~30 ms par image.
+Avec détection des bords, sur des scènes où la carte est posée n'importe où, tournée jusqu'à 35°, en perspective, sur fonds variés (uni, bois, papier, bruit, tapis illustré) : bords justes dans 88 % (Pokémon) et 92 % (Magic) des cas, carte reconnue au 1er essai dans **86 %** (Pokémon) et **98 %** (Magic) des cas ; détection en ~50 ms par image (ordinateur).
+
+Cas encore difficiles : cartes « full art » sombres à liseré fin sur un fond sombre.
+
+### Mode démo
+
+`?demo` (ou `#demo`) remplace la caméra par une table virtuelle où défilent de vraies cartes posées de travers : l'appli les détecte, les reconnaît et affiche leurs prix avec son vrai moteur. `?game=magic` choisit le jeu.
 
 Limite connue : une même illustration réimprimée dans plusieurs éditions donne la même empreinte. Le bouton « Toutes les éditions » permet alors de choisir la bonne.
 
@@ -58,6 +64,7 @@ La caméra n'est accessible qu'en **HTTPS** (ou sur `localhost`).
 ## Conseils de scan
 
 - Montrez **toute la carte** à la caméra, même de travers : un contour vert indique qu'elle est détectée.
+- Un **fond clair et uni** aide beaucoup, surtout pour les cartes sombres (sur une table sombre, leurs bords se confondent avec le fond).
 - Évitez les reflets (surtout sur les holos et les cartes sous sleeve).
 - Si la carte n'est pas reconnue, tapez son nom dans le champ de recherche.
 - Pokémon : la base de pokemontcg.io est en anglais, donc tapez le nom anglais pour les cartes françaises dont le nom diffère (ex. « Dracaufeu » → « Charizard »). Magic : les noms français sont reconnus.
@@ -71,6 +78,7 @@ js/app.js             caméra, scan, affichage, collection
 js/hash.js            empreinte visuelle d'une carte (partagé avec l'outil de construction)
 js/detect.js          détection des bords de la carte et redressement (sans OpenCV)
 js/recognizer.js      chargement de la base et recherche de la carte filmée
+js/demo.js            mode démo (table virtuelle, sans caméra)
 data/                 base d'empreintes (pokemon.*, magic.*)
 tools/build-index.mjs construction de la base (Node + sharp)
 js/api.js             recherche de cartes et prix Cardmarket (Scryfall / pokemontcg.io)

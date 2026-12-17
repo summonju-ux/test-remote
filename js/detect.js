@@ -9,7 +9,7 @@ const CARD_RATIO = 88 / 63; // ≈ 1,397
 
 /* ---------- Pré-traitement : niveaux de gris, flou, gradients ---------- */
 
-function grayBlur(rgba, w, h, passes = 2) {
+export function grayBlur(rgba, w, h, passes = 2) {
   const g = new Float32Array(w * h);
   for (let i = 0, p = 0; i < w * h; i++, p += 4) g[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
   // flou gaussien 5 points [1 4 6 4 1]/16, séparable
@@ -35,7 +35,7 @@ function blur5(g, w, h, k) {
 }
 
 /** Contours fins (Sobel + suppression des non-maxima). Renvoie la carte des contours et les gradients. */
-function edges(g, w, h) {
+export function edges(g, w, h) {
   const gx = new Float32Array(w * h), gy = new Float32Array(w * h), mag = new Float32Array(w * h);
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x;
@@ -63,12 +63,15 @@ function edges(g, w, h) {
   const edge = new Uint8Array(w * h);
   const ang = new Uint8Array(w * h); // direction de la normale, 0..179°
   const weight = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) if (thin[i] >= thr) {
-    edge[i] = 1;
-    ang[i] = ((Math.round((Math.atan2(gy[i], gx[i]) * 180) / Math.PI) % 180) + 180) % 180;
-    weight[i] = Math.min(thin[i] / thr, 4);
+  const weak = new Uint8Array(w * h); // contours plus faibles, pour vérifier les côtés (reflets, faible contraste)
+  for (let i = 0; i < w * h; i++) {
+    if (thin[i] >= 0.4 * thr) {
+      weak[i] = 1;
+      ang[i] = ((Math.round((Math.atan2(gy[i], gx[i]) * 180) / Math.PI) % 180) + 180) % 180;
+    }
+    if (thin[i] >= thr) { edge[i] = 1; weight[i] = Math.min(thin[i] / thr, 4); }
   }
-  const near = { edge, ang };
+  const near = { edge: weak, ang, mag: thin };
   return { edge, near, gx, gy, weight };
 }
 
@@ -77,7 +80,7 @@ function edges(g, w, h) {
 const COS = new Float32Array(180), SIN = new Float32Array(180);
 for (let t = 0; t < 180; t++) { COS[t] = Math.cos((t * Math.PI) / 180); SIN[t] = Math.sin((t * Math.PI) / 180); }
 
-function houghLines(edge, gx, gy, weight, w, h, maxLines = 40) {
+export function houghLines(edge, gx, gy, weight, w, h, maxLines = 60) {
   const diag = Math.ceil(Math.hypot(w, h));
   const R = 2 * diag + 1;
   const acc = new Float32Array(180 * R);
@@ -104,8 +107,8 @@ function houghLines(edge, gx, gy, weight, w, h, maxLines = 40) {
     // suppression des quasi-doublons (y compris à travers 0°/180°, où rho change de signe)
     const dup = lines.some((l) => {
       const dt = Math.abs(l.t - t);
-      if (dt <= 4) return Math.abs(l.rho - rho) <= 10;
-      if (dt >= 176) return Math.abs(l.rho + rho) <= 10;
+      if (dt <= 3) return Math.abs(l.rho - rho) <= 5;
+      if (dt >= 177) return Math.abs(l.rho + rho) <= 5;
       return false;
     });
     if (!dup) lines.push({ t, rho, v });
@@ -125,22 +128,26 @@ const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const angDiff = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
 
 /** Part d'un segment qui longe un contour orienté comme lui (0..1). */
-function support(near, w, h, p, q) {
-  const { edge, ang } = near;
+function support(near, w, h, p, q, withMag = false) {
+  const { edge, ang, mag } = near;
   const n = Math.max(8, Math.round(dist(p, q) / 2));
   // direction de la normale du segment
   const normal = ((Math.round((Math.atan2(q[0] - p[0], -(q[1] - p[1])) * 180) / Math.PI) % 180) + 180) % 180;
-  let hit = 0, tot = 0;
+  // tolérance de ±2 px perpendiculairement au côté (l'angle des droites n'est connu qu'au degré près)
+  const L = dist(p, q) || 1, ux = -(q[1] - p[1]) / L, uy = (q[0] - p[0]) / L;
+  const offs = [0, -1, 1, -2, 2];
+  let hit = 0, tot = 0, sum = 0;
   for (let k = 1; k < n; k++) {
-    const x = Math.round(p[0] + ((q[0] - p[0]) * k) / n), y = Math.round(p[1] + ((q[1] - p[1]) * k) / n);
-    if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue;
+    const fx = p[0] + ((q[0] - p[0]) * k) / n, fy = p[1] + ((q[1] - p[1]) * k) / n;
+    if (fx < 2 || fy < 2 || fx >= w - 2 || fy >= h - 2) continue;
     tot++;
-    search: for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const i = (y + dy) * w + x + dx;
-      if (edge[i] && angDiff(ang[i], normal) <= 20) { hit++; break search; }
+    for (const o of offs) {
+      const i = Math.round(fy + uy * o) * w + Math.round(fx + ux * o);
+      if (edge[i] && angDiff(ang[i], normal) <= 20) { hit++; sum += mag[i]; break; }
     }
   }
-  return tot ? hit / tot : 0;
+  const frac = tot ? hit / tot : 0;
+  return withMag ? [frac, hit ? sum / hit : 0] : frac;
 }
 
 export function detectCard(rgba, w, h) {
@@ -160,7 +167,7 @@ export function detectCard(rgba, w, h) {
   }
 
   let best = null;
-  const margin = 0.03 * minDim;
+  const margin = 0.06 * minDim; // une carte peut dépasser un peu du bord de l'image
   for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
     const [a1, a2, ta] = pairs[i], [b1, b2, tb] = pairs[j];
     if (angDiff(ta, tb) < 65) continue; // les deux familles doivent être ~perpendiculaires
@@ -176,14 +183,21 @@ export function detectCard(rgba, w, h) {
     for (let k = 0; k < 4; k++) { const p = c[k], q = c[(k + 1) % 4]; area += p[0] * q[1] - q[0] * p[1]; }
     area = Math.abs(area) / 2;
     if (area < 0.06 * w * h) continue;
-    const sup = [0, 1, 2, 3].map((k) => support(near, w, h, c[k], c[(k + 1) % 4]));
-    const mean = (sup[0] + sup[1] + sup[2] + sup[3]) / 4;
-    if (Math.min(...sup) < 0.4 || mean < 0.55) continue;
     // on préfère le plus grand rectangle bien soutenu (le bord de la carte, pas le cadre de l'illustration)
     // … et le plus proche du centre de l'image (c'est la carte que l'on vise)
     const mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, my = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
     const off = Math.hypot(mx - w / 2, my - h / 2) / Math.hypot(w / 2, h / 2);
-    const score = area * mean * mean * (1 - Math.abs(ratio - CARD_RATIO)) * (1 - 0.7 * off);
+    const bound = area * (1 - Math.abs(ratio - CARD_RATIO)) * (1 - 0.7 * off);
+    if (best && bound <= best.score) continue; // ne peut pas faire mieux, même avec des bords parfaits
+    const sup = [];
+    for (let k = 0; k < 4; k++) {
+      sup.push(support(near, w, h, c[k], c[(k + 1) % 4]));
+      if (sup[k] < 0.4) break;
+    }
+    if (sup.length < 4 || sup[3] < 0.4) continue;
+    const mean = (sup[0] + sup[1] + sup[2] + sup[3]) / 4;
+    if (mean < 0.55) continue;
+    const score = bound * mean * mean;
     if (!best || score > best.score) best = { corners: c, score, support: mean, sides: s };
   }
   if (!best) return null;
@@ -206,10 +220,12 @@ function refine(near, w, h, c) {
     if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
     // on raccourcit un peu le segment pour ne pas mesurer les coins arrondis
     const a = [p[0] + dx * 0.1 * L, p[1] + dy * 0.1 * L], b = [q[0] - dx * 0.1 * L, q[1] - dy * 0.1 * L];
+    const [, baseMag] = support(near, w, h, a, b, true);
     let bestD = 0;
     for (let d = 2; d <= maxD; d++) {
-      const sup = support(near, w, h, [a[0] + nx * d, a[1] + ny * d], [b[0] + nx * d, b[1] + ny * d]);
-      if (sup >= 0.55) bestD = d; // le plus extérieur des contours nets
+      const [sup, m] = support(near, w, h, [a[0] + nx * d, a[1] + ny * d], [b[0] + nx * d, b[1] + ny * d], true);
+      // le plus extérieur des contours nets (une ombre portée, floue, est ignorée)
+      if (sup >= 0.55 && m >= 0.5 * baseMag) bestD = d;
     }
     return { p: [p[0] + nx * bestD, p[1] + ny * bestD], d: [dx, dy] };
   });

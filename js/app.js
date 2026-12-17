@@ -1,5 +1,6 @@
 import { searchCards, fetchCard } from './api.js';
 import { loadBase, analyze, recognize, SURE, MAYBE } from './recognizer.js';
+import { startDemo } from './demo.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -206,7 +207,18 @@ async function runSearch(text) {
 
 /* ---------------- Caméra & scan ---------------- */
 
+function startDemoMode() {
+  state.demoCtl?.stop();
+  state.demo = true;
+  state.demoCtl = startDemo($('#demo-canvas'), state.game);
+  $('.camera').classList.add('live', 'demo');
+  $('#btn-scan').disabled = false;
+  scan.shownId = null;
+  prepareBase().then(startAutoScan);
+}
+
 async function startCamera() {
+  state.demoCtl?.stop(); state.demo = false; $('.camera').classList.remove('demo');
   if (!navigator.mediaDevices?.getUserMedia) {
     setStatus("La caméra n'est pas disponible ici (il faut une page en HTTPS). Importez une photo à la place.");
     return;
@@ -229,11 +241,16 @@ async function startCamera() {
   }
 }
 
-/** Zone du cadre de visée en coordonnées de la vidéo (gestion de object-fit: cover). */
-function frameInVideo(video) {
-  const vr = video.getBoundingClientRect();
+/** Source d'image active : la caméra, ou la table virtuelle du mode démo. */
+function source() {
+  if (state.demo) { const c = $('#demo-canvas'); return { el: c, w: c.width, h: c.height }; }
+  const v = $('#video'); return { el: v, w: v.videoWidth, h: v.videoHeight };
+}
+
+/** Zone du cadre de visée en coordonnées de la source (gestion de object-fit: cover). */
+function frameInVideo({ el, w: vw, h: vh }) {
+  const vr = el.getBoundingClientRect();
   const fr = $('#frame').getBoundingClientRect();
-  const vw = video.videoWidth, vh = video.videoHeight;
   const scale = Math.max(vr.width / vw, vr.height / vh);
   const ox = (vr.width - vw * scale) / 2, oy = (vr.height - vh * scale) / 2;
   return [(fr.left - vr.left - ox) / scale, (fr.top - vr.top - oy) / scale, fr.width / scale, fr.height / scale];
@@ -241,16 +258,16 @@ function frameInVideo(video) {
 
 /** Dessine le contour de la carte détectée par-dessus la vidéo. */
 function drawQuad(quad) {
-  const video = $('#video'), cv = $('#overlay');
-  const r = video.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const src = source(), cv = $('#overlay');
+  const r = src.el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
   const ctx = cv.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, r.width, r.height);
   $('.camera').classList.toggle('found', !!quad);
   if (!quad) return;
-  const scale = Math.max(r.width / video.videoWidth, r.height / video.videoHeight);
-  const ox = (r.width - video.videoWidth * scale) / 2, oy = (r.height - video.videoHeight * scale) / 2;
+  const scale = Math.max(r.width / src.w, r.height / src.h);
+  const ox = (r.width - src.w * scale) / 2, oy = (r.height - src.h * scale) / 2;
   ctx.beginPath();
   quad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](ox + x * scale, oy + y * scale));
   ctx.closePath();
@@ -267,6 +284,7 @@ function cardFromMeta(game, [id, name, set, number, image]) {
     cardmarketUrl: `https://www.cardmarket.com/fr/${game === 'magic' ? 'Magic' : 'Pokemon'}/Products/Search?searchString=${encodeURIComponent(name)}` };
 }
 
+const DEBUG = new URLSearchParams(location.search).has('debug');
 const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: null, misses: 0 };
 
 /** Affiche les candidats et va chercher leurs prix. */
@@ -296,19 +314,21 @@ async function showMatches(matches, { auto } = {}) {
   if (sure && auto && seq === state.searchSeq && !$('#detail').open) {
     navigator.vibrate?.(60);
     openDetail(state.results[0]);
+    if (state.demo) setTimeout(() => $('#detail').open && $('#detail').close(), 2600); // la démo enchaîne seule
   }
 }
 
 async function scanOnce({ auto = false } = {}) {
-  const video = $('#video');
-  if (scan.busy || !video.videoWidth) return;
+  const src = source();
+  if (scan.busy || !src.w) return;
   scan.busy = true;
   try {
     await loadBase(state.game);
-    const { hashes, quad } = analyze(video, video.videoWidth, video.videoHeight, frameInVideo(video));
+    const { hashes, quad } = analyze(src.el, src.w, src.h, frameInVideo(src));
     drawQuad(quad);
     const matches = await recognize(state.game, hashes);
     const best = matches[0];
+    if (DEBUG) console.log('[scan]', quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'affichée:', scan.shownId, 'ratés:', scan.misses);
     if (auto) {
       // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
       if (!best || best.score > SURE) { if (++scan.misses >= 2) scan.shownId = null; }
@@ -366,7 +386,7 @@ function scanFile(file) {
 async function prepareBase() {
   try {
     await loadBase(state.game, setStatus);
-    if (state.stream) setStatus('Montrez une carte : ses bords sont détectés et elle est reconnue automatiquement.');
+    if (state.stream || state.demo) setStatus(state.demo ? 'Démo : les cartes sont détectées et reconnues en direct.' : 'Montrez une carte : ses bords sont détectés et elle est reconnue automatiquement.');
     else setStatus('');
   } catch (e) { setStatus(`Erreur : ${e.message}`); }
 }
@@ -406,7 +426,8 @@ function setGame(game) {
   state.results = [];
   renderResults('');
   $('#search-input').value = '';
-  if (state.stream) prepareBase();
+  if (state.stream || state.demo) prepareBase();
+  if (state.demo) startDemoMode(); // relance la table virtuelle avec les cartes du jeu choisi
 }
 
 function showView(name) {
@@ -417,11 +438,12 @@ function showView(name) {
 document.querySelectorAll('[data-game]').forEach((b) => b.addEventListener('click', () => setGame(b.dataset.game)));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
 $('#btn-start-cam').addEventListener('click', startCamera);
+$('#btn-demo').addEventListener('click', startDemoMode);
 $('#btn-scan').addEventListener('click', scanVideo);
 $('#file-input').addEventListener('change', (e) => scanFile(e.target.files[0]));
 $('#search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch($('#search-input').value); });
 $('#btn-refresh').addEventListener('click', refreshPrices);
-$('#detail').addEventListener('close', () => { if (state.stream && scan.paused) setTimeout(startAutoScan, 1200); });
+$('#detail').addEventListener('close', () => { if ((state.stream || state.demo) && scan.paused) setTimeout(startAutoScan, state.demo ? 400 : 1200); });
 $('#results').addEventListener('click', (e) => {
   const row = e.target.closest('.card-row');
   const card = row && state.results.find((c) => keyOf(c) === row.dataset.key);
@@ -433,8 +455,11 @@ $('#collection-list').addEventListener('click', (e) => {
   if (item) openDetail(item.card);
 });
 
+const params = new URLSearchParams(location.search);
+if (params.get('game') === 'magic' || params.get('game') === 'pokemon') state.game = params.get('game');
 setGame(state.game);
 renderCollection();
+if (location.hash === '#demo' || params.has('demo')) startDemoMode();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
