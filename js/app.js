@@ -12,6 +12,7 @@ const state = {
   results: [],
   collection: JSON.parse(localStorage.getItem(STORE_KEY) || '[]'),
   stream: null,
+  searchSeq: 0, // seule la dernière recherche lancée a le droit d'afficher ses résultats
 };
 
 /* ---------------- Collection (stockée sur le téléphone) ---------------- */
@@ -115,7 +116,7 @@ function openDetail(card) {
   const item = findItem(card);
   const priceRows = card.prices.length
     ? card.prices.map((p) => `<tr class="${p.main ? 'main' : ''}"><td>${esc(p.label)}</td><td>${eur(p.value)}</td></tr>`).join('')
-    : '<tr><td colspan="2">Pas de prix Cardmarket disponible pour cette version.</td></tr>';
+    : '<tr><td class="none" colspan="2">Pas encore de prix Cardmarket pour cette version (souvent le cas des sorties très récentes). Ouvrez la fiche Cardmarket pour voir les offres.</td></tr>';
 
   const histPts = (item?.history || []).map((h) => ({ label: new Date(h.d).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }), v: h.v }));
   const charts = [
@@ -170,13 +171,17 @@ async function runSearch(text) {
   text = text.trim();
   if (!text) return;
   $('#search-input').value = text;
+  const seq = ++state.searchSeq;
   setStatus(`Recherche des prix pour « ${text} »…`);
   try {
-    state.results = await searchCards(state.game, text);
+    const results = await searchCards(state.game, text);
+    if (seq !== state.searchSeq) return; // une recherche plus récente a été lancée
+    state.results = results;
     setStatus(state.results.length ? 'Touchez la bonne version pour voir son cours.' : '');
     renderResults(text);
     if (state.results.length === 1) openDetail(state.results[0]);
   } catch (e) {
+    if (seq !== state.searchSeq) return;
     console.error(e);
     state.results = [];
     renderResults('');
@@ -290,6 +295,7 @@ async function refreshPrices() {
 /* ---------------- Navigation & évènements ---------------- */
 
 function setGame(game) {
+  if (game === state.game && state.results.length) return;
   state.game = game;
   localStorage.setItem('cardscan.game', game);
   document.querySelectorAll('[data-game]').forEach((b) => {

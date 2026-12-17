@@ -10,8 +10,19 @@ const POKEMON = 'https://api.pokemontcg.io/v2';
 
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 
-async function getJSON(url) {
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+async function getJSON(url, retries = 3) {
+  let res;
+  try {
+    res = await fetch(url, { headers: { Accept: 'application/json' } });
+  } catch (e) {
+    // Erreur réseau (ou 5xx sans en-têtes CORS, que le navigateur masque) : on retente
+    if (retries > 0) { await new Promise((r) => setTimeout(r, 900)); return getJSON(url, retries - 1); }
+    throw new Error('Service de prix injoignable. Vérifiez la connexion et réessayez.');
+  }
+  if (res.status >= 500 && retries > 0) {
+    await new Promise((r) => setTimeout(r, 900));
+    return getJSON(url, retries - 1);
+  }
   if (res.status === 404) return null;
   if (res.status === 429) throw new Error('Trop de requêtes, réessayez dans quelques secondes.');
   if (!res.ok) throw new Error(`Le service de prix a répondu ${res.status}.`);

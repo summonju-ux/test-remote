@@ -73,7 +73,7 @@ main { padding: 12px 16px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bott
 .card-row .meta { min-width: 0; }
 .card-row .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-row .set { color: var(--muted); font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-row .price { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.card-row .price { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .card-row .price small { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
 .empty { color: var(--muted); text-align: center; padding: 24px 8px; }
 .qty { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--surface-2); font-size: .75rem; color: var(--muted); }
@@ -110,6 +110,7 @@ main { padding: 12px 16px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bott
 .prices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .92rem; }
 .prices td { padding: 5px 0; border-bottom: 1px solid var(--line); }
 .prices td:last-child { text-align: right; font-weight: 600; }
+.prices td.none { text-align: left; font-weight: 400; color: var(--muted); }
 .prices tr.main td { font-size: 1.05rem; color: var(--accent); }
 .chart-wrap { margin-top: 16px; }
 .chart-wrap h3 { margin: 0 0 6px; font-size: .85rem; color: var(--muted); font-weight: 600; }
