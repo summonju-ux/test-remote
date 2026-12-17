@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161c">
+  <meta name="description" content="Scannez vos cartes à collectionner et suivez leur cote Cardmarket.">
+  <title>CardScan – cote Cardmarket</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>CardScan</h1>
+    <div class="game-switch" role="radiogroup" aria-label="Jeu">
+      <button type="button" data-game="pokemon" role="radio" aria-checked="true" class="active">Pokémon</button>
+      <button type="button" data-game="magic" role="radio" aria-checked="false">Magic</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Vue Scanner -->
+    <section id="view-scan" class="view active" aria-label="Scanner">
+      <div class="camera">
+        <video id="video" playsinline muted autoplay></video>
+        <div class="frame" id="frame" aria-hidden="true">
+          <div class="name-band"></div>
+          <span class="hint">Le nom de la carte dans la bande pointillée</span>
+        </div>
+        <div class="camera-off" id="camera-off">
+          <p>La caméra n'est pas activée.</p>
+          <button type="button" class="btn primary" id="btn-start-cam">Activer la caméra</button>
+          <label class="btn ghost file-btn">Importer une photo
+            <input type="file" id="file-input" accept="image/*" capture="environment" hidden>
+          </label>
+        </div>
+      </div>
+
+      <div class="scan-actions">
+        <button type="button" class="shutter" id="btn-scan" aria-label="Scanner la carte" disabled></button>
+      </div>
+      <p class="status" id="scan-status" role="status" aria-live="polite"></p>
+
+      <form class="search" id="search-form" autocomplete="off">
+        <input type="search" id="search-input" placeholder="…ou tapez le nom de la carte" aria-label="Nom de la carte">
+        <button type="submit" class="btn primary">Chercher</button>
+      </form>
+
+      <div id="results" class="results"></div>
+    </section>
+
+    <!-- Vue Collection -->
+    <section id="view-collection" class="view" aria-label="Ma collection">
+      <div class="collection-head">
+        <div>
+          <p class="label">Valeur totale (tendance)</p>
+          <p class="total" id="collection-total">0,00 €</p>
+          <p class="sub" id="collection-count">0 carte</p>
+        </div>
+        <button type="button" class="btn ghost" id="btn-refresh">Actualiser les cotes</button>
+      </div>
+      <div id="collection-list" class="results"></div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button type="button" data-view="scan" class="active">Scanner</button>
+    <button type="button" data-view="collection">Collection <span class="badge" id="badge"></span></button>
+  </nav>
+
+  <!-- Fiche détaillée -->
+  <dialog id="detail" class="sheet">
+    <div id="detail-body"></div>
+  </dialog>
+
+  <canvas id="canvas" hidden></canvas>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
