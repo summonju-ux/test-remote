@@ -2,7 +2,7 @@
 
 Application web installable sur téléphone (PWA). Elle sert à :
 
-1. **scanner une carte** avec l'appareil photo : le nom est lu par OCR (Tesseract.js) ;
+1. **scanner une carte** avec l'appareil photo : elle est **reconnue par son image** parmi toutes les cartes existantes (≈ 20 700 cartes Pokémon, ≈ 51 400 illustrations Magic), directement sur le téléphone ;
 2. **voir son prix Cardmarket** (tendance, moyennes 1/7/30 jours, prix le plus bas…) avec une courbe du cours ;
 3. **ouvrir la fiche Cardmarket** de la carte d'un seul geste ;
 4. **gérer une collection** (stockée sur le téléphone), avec la valeur totale et un suivi de l'évolution à chaque actualisation des cotes.
@@ -20,6 +20,32 @@ Cardmarket ne délivre plus de clés d'API aux nouveaux développeurs. L'applica
 
 Aucune clé ni aucun serveur ne sont nécessaires : tout tourne dans le navigateur.
 
+## Comment marche la reconnaissance
+
+1. **Base de cartes** (`data/`) : pour chaque carte existante, on a téléchargé son image et calculé une *empreinte visuelle* (hash perceptuel DCT de 256 bits sur l'illustration et de 256 bits sur la carte entière). La base contient seulement ces empreintes et le nom, l'extension et le numéro de chaque carte : environ 1,5 Mo pour Pokémon et 5 Mo pour Magic, téléchargés une seule fois.
+2. **Au scan** : plusieurs fois par seconde, l'application calcule l'empreinte de ce qui se trouve dans le cadre de visée (sous 9 cadrages légèrement différents, pour tolérer un cadrage imparfait) et la compare à toute la base. Quand la même carte ressort avec un score sûr, sa fiche s'ouvre toute seule.
+3. **Prix** : récupérés en direct pour la carte reconnue (Scryfall / pokemontcg.io, qui republient les prix Cardmarket).
+
+Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, reflet, compression) :
+
+| | Photo correcte | Photo difficile |
+|---|---|---|
+| Pokémon (20 724 cartes) | 98 % au 1er essai, 100 % dans le top 5 | 90 % au 1er essai, 96 % dans le top 5 |
+| Magic (51 433 illustrations) | 100 % au 1er essai | 81 % au 1er essai |
+
+Limite connue : une même illustration réimprimée dans plusieurs éditions donne la même empreinte. Le bouton « Toutes les éditions » permet alors de choisir la bonne.
+
+### Mettre à jour la base (nouvelles extensions)
+
+```
+cd tools
+npm install
+node build-index.mjs pokemon
+node build-index.mjs magic
+```
+
+Les empreintes déjà calculées sont gardées en cache (`data/.cache-*.jsonl`) : une mise à jour ne télécharge que les nouvelles cartes.
+
 ## Lancer l'application
 
 La caméra n'est accessible qu'en **HTTPS** (ou sur `localhost`).
@@ -29,10 +55,10 @@ La caméra n'est accessible qu'en **HTTPS** (ou sur `localhost`).
 
 ## Conseils de scan
 
-- Placez le **nom de la carte dans la bande pointillée** en haut du cadre.
+- Cadrez **toute la carte** dans le cadre, bien à plat, en remplissant le cadre.
 - Évitez les reflets (surtout sur les holos et les cartes sous sleeve).
-- Si le nom est mal lu, corrigez-le dans le champ de recherche.
-- Plusieurs éditions existent souvent : choisissez la bonne grâce à l'image, au set et au numéro.
+- Pour une photo importée, recadrez-la d'abord sur la carte.
+- Si la carte n'est pas reconnue, tapez son nom dans le champ de recherche.
 - Pokémon : la base de pokemontcg.io est en anglais, donc tapez le nom anglais pour les cartes françaises dont le nom diffère (ex. « Dracaufeu » → « Charizard »). Magic : les noms français sont reconnus.
 
 ## Structure
@@ -41,7 +67,10 @@ La caméra n'est accessible qu'en **HTTPS** (ou sur `localhost`).
 index.html            interface
 css/style.css         styles (mobile d'abord, thème sombre)
 js/app.js             caméra, scan, affichage, collection
-js/ocr.js             lecture du nom (Tesseract.js chargé à la demande)
+js/hash.js            empreinte visuelle d'une carte (partagé avec l'outil de construction)
+js/recognizer.js      chargement de la base et recherche de la carte filmée
+data/                 base d'empreintes (pokemon.*, magic.*)
+tools/build-index.mjs construction de la base (Node + sharp)
 js/api.js             recherche de cartes et prix Cardmarket (Scryfall / pokemontcg.io)
 sw.js                 service worker (lancement hors ligne de l'interface)
 manifest.webmanifest  installation sur l'écran d'accueil
@@ -49,7 +78,8 @@ manifest.webmanifest  installation sur l'écran d'accueil
 
 ## Pistes d'évolution
 
-- Reconnaissance par l'image (embedding visuel) plutôt que par le nom, pour identifier directement l'édition.
+- Détection automatique des bords de la carte (pour ne plus avoir à bien la cadrer).
+- Distinguer les éditions d'une même illustration (symbole d'extension, numéro).
 - Synchronisation de la collection entre appareils (compte utilisateur + base de données).
 - Alertes de prix (notification quand une carte dépasse un seuil).
 - Autres jeux : Yu-Gi-Oh! (YGOPRODeck fournit aussi des prix Cardmarket), One Piece, Lorcana.

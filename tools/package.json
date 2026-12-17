@@ -1,0 +1,11 @@
+{
+  "name": "cardscan-tools",
+  "private": true,
+  "type": "module",
+  "description": "Construit la base d'empreintes visuelles des cartes (data/*.bin, data/*.json)",
+  "scripts": {
+    "build:pokemon": "node build-index.mjs pokemon",
+    "build:magic": "node build-index.mjs magic"
+  },
+  "dependencies": { "sharp": "0.33.5" }
+}

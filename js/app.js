@@ -1,5 +1,5 @@
 import { searchCards, fetchCard } from './api.js';
-import { cropForOcr, readName, getWorker } from './ocr.js';
+import { loadBase, hashesOf, recognize, SURE, MAYBE } from './recognizer.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,13 +60,13 @@ function cardRow(card, { qty, delta } = {}) {
   </button>`;
 }
 
-function renderResults(query) {
+function renderResults(query, heading) {
   const box = $('#results');
   if (!state.results.length) {
     box.innerHTML = query ? `<p class="empty">Aucune carte trouvée pour « ${esc(query)} ».<br>Corrigez le nom ci-dessus ou changez de jeu.</p>` : '';
     return;
   }
-  box.innerHTML = `<h2>${state.results.length} version${state.results.length > 1 ? 's' : ''} de « ${esc(query)} »</h2>`
+  box.innerHTML = `<h2>${heading ? esc(heading) : `${state.results.length} version${state.results.length > 1 ? 's' : ''} de « ${esc(query)} »`}</h2>`
     + state.results.map((c) => cardRow(c)).join('');
 }
 
@@ -114,7 +114,9 @@ function lineChart(points) {
 
 function openDetail(card) {
   const item = findItem(card);
-  const priceRows = card.prices.length
+  const priceRows = card.light
+    ? '<tr><td class="none" colspan="2">Prix pas encore chargés (service de prix lent ou indisponible). <button type="button" class="btn" data-retry>Réessayer</button></td></tr>'
+    : card.prices.length
     ? card.prices.map((p) => `<tr class="${p.main ? 'main' : ''}"><td>${esc(p.label)}</td><td>${eur(p.value)}</td></tr>`).join('')
     : '<tr><td class="none" colspan="2">Pas encore de prix Cardmarket pour cette version (souvent le cas des sorties très récentes). Ouvrez la fiche Cardmarket pour voir les offres.</td></tr>';
 
@@ -143,6 +145,7 @@ function openDetail(card) {
     <div class="sheet-actions">
       <a class="btn" href="${esc(card.cardmarketUrl)}" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a>
       ${item ? '' : '<button type="button" class="btn primary" data-add>Ajouter à ma collection</button>'}
+      <button type="button" class="btn ghost" data-editions>Toutes les éditions</button>
     </div>
     <p class="note">Prix Cardmarket en euros${card.updatedAt ? `, mis à jour le ${esc(card.updatedAt)}` : ''}, via ${card.game === 'magic' ? 'Scryfall' : 'pokemontcg.io'}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
   </div>`;
@@ -151,6 +154,18 @@ function openDetail(card) {
   dlg.onclick = (e) => {
     if (e.target === dlg || e.target.closest('[data-close]')) return dlg.close();
     if (e.target.closest('[data-add]')) { addToCollection(card); openDetail(card); return; }
+    const retry = e.target.closest('[data-retry]');
+    if (retry) {
+      retry.disabled = true; retry.textContent = 'Chargement…';
+      fetchCard(card.game, card.id).then((full) => {
+        if (!full) throw new Error('introuvable');
+        const i = state.results.indexOf(card);
+        if (i >= 0) { state.results[i] = full; renderResults($('#search-input').value, 'Carte reconnue'); }
+        openDetail(full);
+      }).catch(() => { retry.disabled = false; retry.textContent = 'Réessayer'; });
+      return;
+    }
+    if (e.target.closest('[data-editions]')) { dlg.close(); showView('scan'); if (card.game !== state.game) setGame(card.game); runSearch(card.name.replace(/ \(.*\)$/, '')); return; }
     const q = e.target.closest('[data-qty]');
     if (q) {
       const it = findItem(card);
@@ -206,69 +221,124 @@ async function startCamera() {
     await video.play();
     $('.camera').classList.add('live');
     $('#btn-scan').disabled = false;
-    setStatus('Cadrez la carte puis appuyez sur le bouton.');
-    getWorker().catch(() => {}); // préchargement du moteur OCR
+    await prepareBase();
+    startAutoScan();
   } catch (e) {
     console.error(e);
     setStatus("Accès à la caméra refusé. Autorisez-le dans le navigateur, ou importez une photo.");
   }
 }
 
-/** Zone de la bande « nom » en coordonnées de la vidéo (gestion de object-fit: cover). */
-function nameBandInVideo(video) {
+/** Zone du cadre de visée en coordonnées de la vidéo (gestion de object-fit: cover). */
+function frameInVideo(video) {
   const vr = video.getBoundingClientRect();
   const fr = $('#frame').getBoundingClientRect();
   const vw = video.videoWidth, vh = video.videoHeight;
   const scale = Math.max(vr.width / vw, vr.height / vh);
   const ox = (vr.width - vw * scale) / 2, oy = (vr.height - vh * scale) / 2;
-  const toV = (px, py) => [(px - vr.left - ox) / scale, (py - vr.top - oy) / scale];
-  const [x0, y0] = toV(fr.left + fr.width * 0.03, fr.top + fr.height * 0.015);
-  const [x1, y1] = toV(fr.left + fr.width * 0.82, fr.top + fr.height * 0.125);
-  const sx = Math.max(0, x0), sy = Math.max(0, y0);
-  return [sx, sy, Math.min(vw, x1) - sx, Math.min(vh, y1) - sy];
+  return [(fr.left - vr.left - ox) / scale, (fr.top - vr.top - oy) / scale, fr.width / scale, fr.height / scale];
 }
 
-function ocrProgress(m) {
-  if (m.status === 'recognizing text') setStatus(`Lecture du nom… ${Math.round(m.progress * 100)} %`);
-  else if (/load|initializ/.test(m.status)) setStatus('Chargement du moteur de lecture (première fois seulement)…');
+/** Carte « légère » issue de la base, complétée ensuite par les prix. */
+function cardFromMeta(game, [id, name, set, number, image]) {
+  return { id, game, name, set, number, image, imageLarge: image, prices: [], mainPrice: null, trend: [], light: true,
+    cardmarketUrl: `https://www.cardmarket.com/fr/${game === 'magic' ? 'Magic' : 'Pokemon'}/Products/Search?searchString=${encodeURIComponent(name)}` };
 }
 
-async function scanFrom(source, region, singleLine) {
-  const btn = $('#btn-scan');
-  btn.classList.add('busy');
+const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: null, misses: 0 };
+
+/** Affiche les candidats et va chercher leurs prix. */
+async function showMatches(matches, { auto } = {}) {
+  const game = state.game;
+  // on ne garde que les candidats crédibles et proches du meilleur
+  const good = matches.filter((m) => m.score <= MAYBE && m.score <= matches[0].score + 35);
+  if (!good.length) {
+    setStatus("Carte non reconnue. Cadrez toute la carte, à plat, sans reflet — ou tapez son nom.");
+    return;
+  }
+  // une même illustration peut exister dans plusieurs extensions : on garde l'ordre des scores
+  const seq = ++state.searchSeq;
+  state.results = good.map((m) => cardFromMeta(game, m.meta));
+  const sure = good[0].score <= SURE;
+  setStatus(sure ? `Reconnu : ${good[0].meta[1]}` : 'Plusieurs cartes possibles : touchez la bonne.');
+  $('#search-input').value = good[0].meta[1];
+  renderResults(good[0].meta[1], sure ? 'Carte reconnue' : 'Cartes possibles');
+  // prix (en parallèle, pour les premières)
+  const top = state.results.slice(0, 4);
+  await Promise.all(top.map(async (c, i) => {
+    try {
+      const full = await fetchCard(game, c.id);
+      if (full && seq === state.searchSeq) { state.results[i] = full; renderResults(good[0].meta[1], sure ? 'Carte reconnue' : 'Cartes possibles'); }
+    } catch (e) { console.warn(e); }
+  }));
+  if (sure && auto && seq === state.searchSeq && !$('#detail').open) {
+    navigator.vibrate?.(60);
+    openDetail(state.results[0]);
+  }
+}
+
+async function scanOnce({ auto = false } = {}) {
+  const video = $('#video');
+  if (scan.busy || !video.videoWidth) return;
+  scan.busy = true;
   try {
-    setStatus('Lecture du nom…');
-    const canvas = cropForOcr(source, ...region, $('#canvas'));
-    const { name, raw } = await readName(canvas, { singleLine, onProgress: ocrProgress });
-    if (!name) {
-      setStatus("Nom illisible. Rapprochez la carte, évitez les reflets, ou tapez le nom.");
-      console.info('OCR brut :', raw);
-      return;
+    const matches = await recognize(state.game, hashesOf(video, ...frameInVideo(video)));
+    const best = matches[0];
+    if (auto) {
+      // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
+      if (!best || best.score > SURE) { if (++scan.misses >= 2) scan.shownId = null; }
+      else scan.misses = 0;
+      if (best && best.meta[0] === scan.shownId) return;
+      // en continu : on n'ouvre que si la même carte est vue deux fois de suite (ou très sûre)
+      const stable = best && best.score <= SURE && (best.meta[0] === scan.lastId || best.score <= SURE - 30);
+      scan.lastId = best && best.score <= SURE ? best.meta[0] : null;
+      if (!stable) return;
+      scan.lastId = null;
+      scan.shownId = best.meta[0];
+      pauseAutoScan();
     }
-    await runSearch(name);
+    await showMatches(matches, { auto });
   } catch (e) {
     console.error(e);
     setStatus(`Erreur : ${e.message}`);
   } finally {
-    btn.classList.remove('busy');
+    scan.busy = false;
   }
 }
 
+function startAutoScan() {
+  clearInterval(scan.timer);
+  scan.paused = false;
+  scan.timer = setInterval(() => { if (!$('#detail').open && document.visibilityState === 'visible' && $('#view-scan').classList.contains('active')) scanOnce({ auto: true }); }, 700);
+}
+function pauseAutoScan() { clearInterval(scan.timer); scan.paused = true; }
+
 function scanVideo() {
-  const video = $('#video');
-  if (!video.videoWidth) return;
-  scanFrom(video, nameBandInVideo(video), true);
+  $('#btn-scan').classList.add('busy');
+  scanOnce().finally(() => $('#btn-scan').classList.remove('busy'));
 }
 
 function scanFile(file) {
   if (!file) return;
   const img = new Image();
-  img.onload = () => {
-    // Photo importée : on suppose la carte à peu près plein cadre ; on lit le haut de l'image.
-    const w = img.naturalWidth, h = img.naturalHeight;
-    scanFrom(img, [0, 0, w, Math.round(h * 0.18)], false).finally(() => URL.revokeObjectURL(img.src));
+  img.onload = async () => {
+    // Photo importée : on suppose la carte à peu près plein cadre
+    try {
+      setStatus('Analyse de la photo…');
+      await loadBase(state.game, setStatus);
+      await showMatches(await recognize(state.game, hashesOf(img, 0, 0, img.naturalWidth, img.naturalHeight)));
+    } catch (e) { setStatus(`Erreur : ${e.message}`); }
+    URL.revokeObjectURL(img.src);
   };
   img.src = URL.createObjectURL(file);
+}
+
+async function prepareBase() {
+  try {
+    await loadBase(state.game, setStatus);
+    if (state.stream) setStatus('Cadrez toute la carte : elle sera reconnue automatiquement.');
+    else setStatus('');
+  } catch (e) { setStatus(`Erreur : ${e.message}`); }
 }
 
 /* ---------------- Actualisation des cotes ---------------- */
@@ -303,10 +373,10 @@ function setGame(game) {
     b.classList.toggle('active', on);
     b.setAttribute('aria-checked', String(on));
   });
-  const q = $('#search-input').value.trim();
   state.results = [];
   renderResults('');
-  if (q) runSearch(q);
+  $('#search-input').value = '';
+  if (state.stream) prepareBase();
 }
 
 function showView(name) {
@@ -321,6 +391,7 @@ $('#btn-scan').addEventListener('click', scanVideo);
 $('#file-input').addEventListener('change', (e) => scanFile(e.target.files[0]));
 $('#search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch($('#search-input').value); });
 $('#btn-refresh').addEventListener('click', refreshPrices);
+$('#detail').addEventListener('close', () => { if (state.stream && scan.paused) setTimeout(startAutoScan, 1200); });
 $('#results').addEventListener('click', (e) => {
   const row = e.target.closest('.card-row');
   const card = row && state.results.find((c) => keyOf(c) === row.dataset.key);
