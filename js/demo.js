@@ -14,6 +14,12 @@ export const DEMO_CARDS = {
     'https://cards.scryfall.io/normal/front/d/5/d5806e68-1054-458e-866d-1f2470f682b2.jpg', // The One Ring, LTR
     'https://cards.scryfall.io/normal/front/a/9/a9738cda-adb1-47fb-9f4c-ecd930228c4d.jpg', // Ragavan, MH2
   ],
+  // images hébergées avec l'appli (YGOPRODeck interdit l'affichage direct des siennes)
+  yugioh: [
+    'demo/yugioh-46986414.jpg', // Magicien Sombre
+    'demo/yugioh-89631139.jpg', // Dragon Blanc aux Yeux Bleus
+    'demo/yugioh-33396948.jpg', // Exodia le Maudit
+  ],
 };
 
 const W = 720, H = 960; // « capteur » portrait

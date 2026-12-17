@@ -5,7 +5,8 @@
   "description": "Construit la base d'empreintes visuelles des cartes (data/*.bin, data/*.json)",
   "scripts": {
     "build:pokemon": "node build-index.mjs pokemon",
-    "build:magic": "node build-index.mjs magic"
+    "build:magic": "node build-index.mjs magic",
+    "build:yugioh": "node build-index.mjs yugioh"
   },
   "dependencies": { "sharp": "0.33.5" }
 }

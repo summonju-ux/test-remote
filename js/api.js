@@ -3,10 +3,12 @@
 // API publiques gratuites qui republient les prix Cardmarket (en euros) :
 //  - Magic : Scryfall (prices.eur / eur_foil viennent de Cardmarket)
 //  - Pokémon : pokemontcg.io (champ cardmarket.prices)
+//  - Yu-Gi-Oh! : YGOPRODeck (card_prices.cardmarket_price : le plus bas toutes éditions confondues)
 // Les deux renvoient aussi le lien direct vers la fiche Cardmarket.
 
 const SCRYFALL = 'https://api.scryfall.com';
 const POKEMON = 'https://api.pokemontcg.io/v2';
+const YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
 
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 
@@ -143,14 +145,67 @@ async function searchPokemon(text) {
   return cards.map(normalizePokemon);
 }
 
+/* ---------------- Yu-Gi-Oh! (YGOPRODeck) ---------------- */
+// Règles YGOPRODeck : pas d'affichage direct de leurs images (miniatures hébergées dans data/yugioh/),
+// 20 requêtes/s au maximum : on ne les appelle que pour la carte scannée ou cherchée.
+
+export const ygoImage = (imageId) => `data/yugioh/${imageId}.webp`;
+
+function normalizeYugioh(c, imageId) {
+  const cm = num(c.card_prices?.[0]?.cardmarket_price);
+  const sets = c.card_sets || [];
+  const img = imageId || c.card_images?.[0]?.id || c.id;
+  return {
+    id: String(c.id),
+    game: 'yugioh',
+    name: c.name,
+    // le prix vaut pour la réédition la moins chère : on n'affiche donc pas une édition précise
+    set: c.type,
+    setCode: '',
+    number: sets.length ? `${sets.length} édition${sets.length > 1 ? 's' : ''}` : '',
+    rarity: '',
+    priceFrom: true,
+    image: ygoImage(img),
+    imageLarge: ygoImage(img),
+    imageId: String(img),
+    cardmarketUrl: `https://www.cardmarket.com/fr/YuGiOh/Products/Search?searchString=${encodeURIComponent(c.name)}`,
+    prices: cm ? [{ label: 'Cardmarket, à partir de (toutes éditions)', value: cm, main: true }] : [],
+    mainPrice: cm || null,
+    trend: [],
+    editions: sets.map((e) => ({ name: e.set_name, code: e.set_code, rarity: e.set_rarity })),
+  };
+}
+
+async function ygoQuery(params) {
+  // YGOPRODeck répond 400 quand aucune carte ne correspond
+  const res = await fetch(`${YGO}?${params}`, { headers: { Accept: 'application/json' } }).catch(() => null);
+  if (!res) throw new Error('Service de prix injoignable. Vérifiez la connexion et réessayez.');
+  if (res.status === 400) return [];
+  if (!res.ok) throw new Error(`Le service de prix a répondu ${res.status}.`);
+  return (await res.json()).data || [];
+}
+
+async function searchYugioh(text) {
+  const q = encodeURIComponent(text);
+  let cards = await ygoQuery(`fname=${q}&num=60&offset=0`);
+  if (!cards.length) cards = await ygoQuery(`fname=${q}&language=fr&num=60&offset=0`); // nom français
+  return cards.map((c) => normalizeYugioh(c));
+}
+
 /* ---------------- API publique ---------------- */
 
 export async function searchCards(game, text) {
   if (!text || text.trim().length < 2) return [];
+  if (game === 'yugioh') return searchYugioh(text.trim());
   return game === 'magic' ? searchMagic(text.trim()) : searchPokemon(text.trim());
 }
 
-export async function fetchCard(game, id) {
+/** Fiche à jour d'une carte. imageId : illustration à garder (Yu-Gi-Oh!, illustrations alternatives). */
+export async function fetchCard(game, id, imageId) {
+  if (game === 'yugioh') {
+    const [c] = await ygoQuery(`id=${encodeURIComponent(id)}`);
+    return c ? normalizeYugioh(c, imageId) : null;
+  }
   if (game === 'magic') {
     const c = await getJSON(`${SCRYFALL}/cards/${encodeURIComponent(id)}`);
     return c ? normalizeMagic(c) : null;

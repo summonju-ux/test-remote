@@ -25,7 +25,8 @@ async function fetchWithProgress(url, onProgress, label) {
 /** Ligne compacte de la base -> [id, nom, extension, numéro, image] (voir tools/build-index.mjs). */
 function expandCard(game, sets, [id, name, set, number, img]) {
   let image;
-  if (typeof img === 'string') image = img;
+  if (game === 'yugioh') image = `data/yugioh/${img || id}.webp`; // miniatures hébergées avec l'appli
+  else if (typeof img === 'string') image = img;
   else if (img === 1) image = `https://images.scrydex.com/pokemon/${id}/small`;
   else if (game === 'magic') image = `https://cards.scryfall.io/small/front/${id[0]}/${id[1]}/${id}.jpg`;
   else { const cut = id.lastIndexOf('-'); image = `https://images.pokemontcg.io/${id.slice(0, cut)}/${id.slice(cut + 1)}.png`; }

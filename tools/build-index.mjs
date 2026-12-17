@@ -73,6 +73,25 @@ async function listMagic() {
   return cards;
 }
 
+async function listYugioh() {
+  // YGOPRODeck : toutes les cartes en une requête (à garder en local, cf. leurs règles d'usage)
+  const { data } = await get('https://db.ygoprodeck.com/api/v7/cardinfo.php');
+  const cards = [];
+  for (const c of data) {
+    if (c.frameType === 'skill' || c.name === '???') continue; // « Skill » du Speed Duel, cartes pas encore révélées
+    const firstSet = c.card_sets?.[0];
+    for (const im of c.card_images || []) {
+      cards.push({
+        id: String(im.id),
+        meta: [String(c.id), c.name, c.type, firstSet?.set_code || '', im.id === c.id ? null : String(im.id)],
+        img: im.image_url_small,
+        thumb: String(im.id),
+      });
+    }
+  }
+  return cards;
+}
+
 /* ---------- Empreintes ---------- */
 
 async function hashImage(buf) {
@@ -90,12 +109,14 @@ async function hashImage(buf) {
  *   sets  : noms d'extensions, référencés par index
  *   cards : [id, nom, indexExtension, numéro, image?]
  *   image : absente = déduite de l'id ; 1 = images.scrydex.com ; sinon URL complète
+ *           (Yu-Gi-Oh! : id de l'illustration alternative ; miniature dans data/yugioh/<id>.webp)
  */
 function compact(metas) {
   const sets = [], setIdx = new Map();
   const cards = metas.map(([id, name, set, number, img]) => {
     if (!setIdx.has(set)) { setIdx.set(set, sets.length); sets.push(set); }
     const row = [id, name, setIdx.get(set), number];
+    if (game === 'yugioh') { if (img) row.push(img); return row; } // img = id d'illustration alternative
     const cut = id.lastIndexOf('-');
     const derived = game === 'magic'
       ? `https://cards.scryfall.io/small/front/${id[0]}/${id[1]}/${id}.jpg`
@@ -107,10 +128,10 @@ function compact(metas) {
 }
 
 async function main() {
-  if (!['pokemon', 'magic'].includes(game)) throw new Error('Usage : node build-index.mjs pokemon|magic [--limit N]');
+  if (!['pokemon', 'magic', 'yugioh'].includes(game)) throw new Error('Usage : node build-index.mjs pokemon|magic|yugioh [--limit N]');
   fs.mkdirSync(DATA, { recursive: true });
   console.log(`Liste des cartes ${game}…`);
-  let cards = game === 'pokemon' ? await listPokemon() : await listMagic();
+  let cards = game === 'pokemon' ? await listPokemon() : game === 'magic' ? await listMagic() : await listYugioh();
   cards = cards.slice(0, LIMIT);
   console.log(`${cards.length} cartes à indexer`);
 
@@ -125,18 +146,25 @@ async function main() {
   }
   const out = fs.createWriteStream(cacheFile, { flags: 'a' });
 
+  // Yu-Gi-Oh! : YGOPRODeck interdit l'affichage direct de ses images ; on héberge de petites miniatures
+  const THUMBS = path.join(DATA, game);
+  if (game === 'yugioh') fs.mkdirSync(THUMBS, { recursive: true });
+  const thumbPath = (c) => path.join(THUMBS, `${c.thumb}.webp`);
+  const CONC = game === 'yugioh' ? 8 : CONCURRENCY; // rester poli avec images.ygoprodeck.com
+
   let next = 0, done = 0, failed = 0;
   const t0 = Date.now();
   async function worker() {
     while (next < cards.length) {
       const c = cards[next++];
       const hit = cache.get(c.id);
-      if (hit && hit.img === c.img) { c.hash = hit.h; done++; continue; }
+      if (hit && hit.img === c.img && (!c.thumb || fs.existsSync(thumbPath(c)))) { c.hash = hit.h; done++; continue; }
       try {
         const buf = await get(c.img, 'buffer');
         if (buf) {
           c.hash = await hashImage(buf);
           out.write(JSON.stringify([c.id, c.img, c.hash]) + '\n');
+          if (c.thumb) await sharp(buf).resize(100).webp({ quality: 45 }).toFile(thumbPath(c));
         }
       } catch (e) { failed++; console.warn(`  échec ${c.id}: ${e.message}`); }
       if (++done % 500 === 0) {
@@ -145,7 +173,7 @@ async function main() {
       }
     }
   }
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  await Promise.all(Array.from({ length: CONC }, worker));
   await new Promise((r) => out.end(r));
 
   const ok = cards.filter((c) => c.hash);

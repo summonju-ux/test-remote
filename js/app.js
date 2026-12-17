@@ -5,7 +5,9 @@ import { startDemo } from './demo.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (v) => (v === null || v === undefined ? '—' : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(v));
-const GAME_LABEL = { pokemon: 'Pokémon', magic: 'Magic' };
+const GAME_LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!' };
+const CM_GAME = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh' };
+const PRICE_SOURCE = { pokemon: 'pokemontcg.io', magic: 'Scryfall', yugioh: 'YGOPRODeck' };
 const STORE_KEY = 'cardscan.collection.v1';
 
 const state = {
@@ -57,7 +59,7 @@ function cardRow(card, { qty, delta } = {}) {
       <span class="name">${esc(card.name)}${qty > 1 ? `<span class="qty">×${qty}</span>` : ''}</span>
       <span class="set">${esc(card.set || '')}${card.number ? ' · ' + esc(card.number) : ''}${card.rarity ? ' · ' + esc(card.rarity) : ''}</span>
     </span>
-    <span class="price">${eur(card.mainPrice)}${deltaHtml}</span>
+    <span class="price">${card.priceFrom && card.mainPrice !== null ? '<small class="from">dès</small>' : ''}${eur(card.mainPrice)}${deltaHtml}</span>
   </button>`;
 }
 
@@ -131,7 +133,7 @@ function openDetail(card) {
     <div class="sheet-top">
       <div>
         <h2>${esc(card.name)}</h2>
-        <p>${esc(card.set || '')}${card.setCode ? ` (${esc(card.setCode)})` : ''}${card.number ? ' · n° ' + esc(card.number) : ''}${card.rarity ? ' · ' + esc(card.rarity) : ''}</p>
+        <p>${esc(card.set || '')}${card.setCode ? ` (${esc(card.setCode)})` : ''}${card.number ? (card.priceFrom ? ' · ' : ' · n° ') + esc(card.number) : ''}${card.rarity ? ' · ' + esc(card.rarity) : ''}</p>
       </div>
       <button type="button" class="close" data-close aria-label="Fermer">✕</button>
     </div>
@@ -142,13 +144,15 @@ function openDetail(card) {
         ${item ? `<p class="note">Dans votre collection : <span class="qty-ctrl"><button type="button" data-qty="-1" aria-label="Retirer un exemplaire">−</button><strong>${item.qty}</strong><button type="button" data-qty="1" aria-label="Ajouter un exemplaire">+</button></span></p>` : ''}
       </div>
     </div>
+    ${card.editions?.length ? `<details class="editions"><summary>${card.editions.length} édition${card.editions.length > 1 ? 's' : ''}</summary><ul>${card.editions.slice(0, 40).map((e) => `<li><span>${esc(e.name)}</span><span>${esc(e.code)} · ${esc(e.rarity)}</span></li>`).join('')}</ul></details>` : ''}
     ${charts}
     <div class="sheet-actions">
       <a class="btn" href="${esc(card.cardmarketUrl)}" target="_blank" rel="noopener">Voir sur Cardmarket ↗</a>
       ${item ? '' : '<button type="button" class="btn primary" data-add>Ajouter à ma collection</button>'}
-      <button type="button" class="btn ghost" data-editions>Toutes les éditions</button>
+      ${card.editions ? '' : '<button type="button" class="btn ghost" data-editions>Toutes les éditions</button>'}
     </div>
-    <p class="note">Prix Cardmarket en euros${card.updatedAt ? `, mis à jour le ${esc(card.updatedAt)}` : ''}, via ${card.game === 'magic' ? 'Scryfall' : 'pokemontcg.io'}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
+    ${card.priceFrom ? '<p class="note">Yu-Gi-Oh! : prix de la réédition la moins chère sur Cardmarket. Une édition rare peut valoir bien plus : vérifiez le code d\'édition imprimé sur votre carte.</p>' : ''}
+    <p class="note">Prix Cardmarket en euros${card.updatedAt ? `, mis à jour le ${esc(card.updatedAt)}` : ''}, via ${PRICE_SOURCE[card.game]}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
   </div>`;
 
   const dlg = $('#detail');
@@ -163,7 +167,7 @@ function openDetail(card) {
     const retry = e.target.closest('[data-retry]');
     if (retry) {
       retry.disabled = true; retry.textContent = 'Chargement…';
-      fetchCard(card.game, card.id).then((full) => {
+      fetchCard(card.game, card.id, card.imageId).then((full) => {
         if (!full) throw new Error('introuvable');
         const i = state.results.indexOf(card);
         if (i >= 0) { state.results[i] = full; renderResults($('#search-input').value, 'Carte reconnue'); }
@@ -285,8 +289,10 @@ function drawQuad(quad) {
 
 /** Carte « légère » issue de la base, complétée ensuite par les prix. */
 function cardFromMeta(game, [id, name, set, number, image]) {
-  return { id, game, name, set, number, image, imageLarge: image, prices: [], mainPrice: null, trend: [], light: true,
-    cardmarketUrl: `https://www.cardmarket.com/fr/${game === 'magic' ? 'Magic' : 'Pokemon'}/Products/Search?searchString=${encodeURIComponent(name)}` };
+  const imageId = game === 'yugioh' ? image.match(/(\d+)\.webp$/)?.[1] : undefined;
+  if (game === 'yugioh') number = ''; // l'édition exacte n'est pas identifiable (même illustration)
+  return { id, game, name, set, number, image, imageLarge: image, imageId, prices: [], mainPrice: null, trend: [], light: true,
+    cardmarketUrl: `https://www.cardmarket.com/fr/${CM_GAME[game]}/Products/Search?searchString=${encodeURIComponent(name)}` };
 }
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -312,7 +318,7 @@ async function showMatches(matches, { auto } = {}) {
   const top = state.results.slice(0, 4);
   await Promise.all(top.map(async (c, i) => {
     try {
-      const full = await fetchCard(game, c.id);
+      const full = await fetchCard(game, c.id, c.imageId);
       if (full && seq === state.searchSeq) { state.results[i] = full; renderResults(good[0].meta[1], sure ? 'Carte reconnue' : 'Cartes possibles'); }
     } catch (e) { console.warn(e); }
   }));
@@ -406,7 +412,7 @@ async function refreshPrices() {
   for (const item of state.collection) {
     btn.textContent = `Actualisation ${++done}/${state.collection.length}…`;
     try {
-      const fresh = await fetchCard(item.card.game, item.card.id);
+      const fresh = await fetchCard(item.card.game, item.card.id, item.card.imageId);
       if (fresh) { item.card = fresh; pushHistory(item, fresh.mainPrice); }
     } catch { failed++; }
     await new Promise((r) => setTimeout(r, 120)); // politesse envers les API
@@ -461,7 +467,7 @@ $('#collection-list').addEventListener('click', (e) => {
 });
 
 const params = new URLSearchParams(location.search);
-if (params.get('game') === 'magic' || params.get('game') === 'pokemon') state.game = params.get('game');
+if (GAME_LABEL[params.get('game')]) state.game = params.get('game');
 setGame(state.game);
 renderCollection();
 if (location.hash === '#demo' || params.has('demo')) startDemoMode();

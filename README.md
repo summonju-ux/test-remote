@@ -2,12 +2,12 @@
 
 Application web installable sur téléphone (PWA). Elle sert à :
 
-1. **scanner une carte** avec l'appareil photo : elle est **reconnue par son image** parmi toutes les cartes existantes (≈ 20 700 cartes Pokémon, ≈ 51 400 illustrations Magic), directement sur le téléphone ;
+1. **scanner une carte** avec l'appareil photo : elle est **reconnue par son image** parmi toutes les cartes existantes (≈ 20 700 cartes Pokémon, ≈ 51 400 illustrations Magic, ≈ 14 800 illustrations Yu-Gi-Oh!), directement sur le téléphone ;
 2. **voir son prix Cardmarket** (tendance, moyennes 1/7/30 jours, prix le plus bas…) avec une courbe du cours ;
 3. **ouvrir la fiche Cardmarket** de la carte d'un seul geste ;
 4. **gérer une collection** (stockée sur le téléphone), avec la valeur totale et un suivi de l'évolution à chaque actualisation des cotes.
 
-Jeux pris en charge : **Pokémon** et **Magic: The Gathering**.
+Jeux pris en charge : **Pokémon**, **Magic: The Gathering** et **Yu-Gi-Oh!**.
 
 ## D'où viennent les prix ?
 
@@ -17,12 +17,13 @@ Cardmarket ne délivre plus de clés d'API aux nouveaux développeurs. L'applica
 |---|---|---|
 | Pokémon | [pokemontcg.io](https://pokemontcg.io) | tendance, vente moyenne, prix bas, moyennes 1/7/30 j, reverse holo, lien produit |
 | Magic | [Scryfall](https://scryfall.com/docs/api) | prix tendance normal et foil, lien produit |
+| Yu-Gi-Oh! | [YGOPRODeck](https://ygoprodeck.com/api-guide/) | prix Cardmarket le plus bas toutes éditions confondues, liste des éditions |
 
 Aucune clé ni aucun serveur ne sont nécessaires : tout tourne dans le navigateur.
 
 ## Comment marche la reconnaissance
 
-1. **Base de cartes** (`data/`) : pour chaque carte existante, on a téléchargé son image et calculé une *empreinte visuelle* (hash perceptuel DCT de 256 bits sur l'illustration et de 256 bits sur la carte entière). La base contient seulement ces empreintes et le nom, l'extension et le numéro de chaque carte : environ 1,5 Mo pour Pokémon et 5 Mo pour Magic, téléchargés une seule fois.
+1. **Base de cartes** (`data/`) : pour chaque carte existante, on a téléchargé son image et calculé une *empreinte visuelle* (hash perceptuel DCT de 256 bits sur l'illustration et de 256 bits sur la carte entière). La base contient seulement ces empreintes et le nom, l'extension et le numéro de chaque carte : environ 1,5 Mo pour Pokémon, 5 Mo pour Magic et 1,2 Mo pour Yu-Gi-Oh!, téléchargés une seule fois.
 2. **Au scan** : plusieurs fois par seconde, l'application **détecte les bords de la carte** n'importe où dans l'image (contours de Sobel, droites de Hough, recherche du quadrilatère aux proportions d'une carte, affinage sur le bord extérieur), la **redresse** (correction de perspective), calcule son empreinte et la compare à toute la base. Sans bords détectés, elle se rabat sur le cadre de visée. Quand la même carte ressort avec un score sûr, sa fiche s'ouvre toute seule.
 3. **Prix** : récupérés en direct pour la carte reconnue (Scryfall / pokemontcg.io, qui republient les prix Cardmarket).
 
@@ -32,8 +33,9 @@ Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, re
 |---|---|---|
 | Pokémon (20 724 cartes) | 98 % au 1er essai, 100 % dans le top 5 | 90 % au 1er essai, 96 % dans le top 5 |
 | Magic (51 433 illustrations) | 100 % au 1er essai | 81 % au 1er essai |
+| Yu-Gi-Oh! (14 774 illustrations) | 98 % au 1er essai | 90 % au 1er essai |
 
-Avec détection des bords, sur des scènes où la carte est posée n'importe où, tournée jusqu'à 35°, en perspective, sur fonds variés (uni, bois, papier, bruit, tapis illustré) : bords justes dans 88 % (Pokémon) et 92 % (Magic) des cas, carte reconnue au 1er essai dans **86 %** (Pokémon) et **98 %** (Magic) des cas ; détection en ~50 ms par image (ordinateur).
+Avec détection des bords, sur des scènes où la carte est posée n'importe où, tournée jusqu'à 35°, en perspective, sur fonds variés (uni, bois, papier, bruit, tapis illustré) : bords justes dans 88 % (Pokémon) et 92 % (Magic) des cas, carte reconnue au 1er essai dans **86 %** (Pokémon), **98 %** (Magic) et **90 %** (Yu-Gi-Oh!) des cas ; détection en ~50 ms par image (ordinateur).
 
 Cas encore difficiles : cartes « full art » sombres à liseré fin sur un fond sombre.
 
@@ -50,9 +52,16 @@ cd tools
 npm install
 node build-index.mjs pokemon
 node build-index.mjs magic
+node build-index.mjs yugioh
 ```
 
 Les empreintes déjà calculées sont gardées en cache (`data/.cache-*.jsonl`) : une mise à jour ne télécharge que les nouvelles cartes.
+
+### Yu-Gi-Oh! : règles de YGOPRODeck
+
+- Leurs images ne doivent pas être affichées directement depuis leur site : l'outil génère des miniatures (`data/yugioh/<id>.webp`, 100 px) hébergées avec l'appli, et les images de la démo sont dans `demo/`.
+- 20 requêtes par seconde au maximum : l'appli ne les interroge que pour la carte scannée ou cherchée.
+- Le prix fourni est le **moins cher de toutes les rééditions** d'une carte (pas de prix par édition) : l'appli l'affiche comme « à partir de » et liste les éditions.
 
 ## Lancer l'application
 
