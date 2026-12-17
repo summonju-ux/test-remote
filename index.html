@@ -25,9 +25,9 @@
     <section id="view-scan" class="view active" aria-label="Scanner">
       <div class="camera">
         <video id="video" playsinline muted autoplay></video>
-        <div class="frame" id="frame" aria-hidden="true">
-          <span class="hint">Cadrez toute la carte, bien à plat</span>
-        </div>
+        <div class="frame" id="frame" aria-hidden="true"></div>
+        <canvas class="overlay" id="overlay" aria-hidden="true"></canvas>
+        <span class="hint">Montrez la carte, même de travers : ses bords sont détectés</span>
         <div class="camera-off" id="camera-off">
           <p>La caméra n'est pas activée.</p>
           <button type="button" class="btn primary" id="btn-start-cam">Activer la caméra</button>

@@ -1,5 +1,5 @@
 import { searchCards, fetchCard } from './api.js';
-import { loadBase, hashesOf, recognize, SURE, MAYBE } from './recognizer.js';
+import { loadBase, analyze, recognize, SURE, MAYBE } from './recognizer.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -239,6 +239,28 @@ function frameInVideo(video) {
   return [(fr.left - vr.left - ox) / scale, (fr.top - vr.top - oy) / scale, fr.width / scale, fr.height / scale];
 }
 
+/** Dessine le contour de la carte détectée par-dessus la vidéo. */
+function drawQuad(quad) {
+  const video = $('#video'), cv = $('#overlay');
+  const r = video.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, r.width, r.height);
+  $('.camera').classList.toggle('found', !!quad);
+  if (!quad) return;
+  const scale = Math.max(r.width / video.videoWidth, r.height / video.videoHeight);
+  const ox = (r.width - video.videoWidth * scale) / 2, oy = (r.height - video.videoHeight * scale) / 2;
+  ctx.beginPath();
+  quad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](ox + x * scale, oy + y * scale));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(92, 200, 160, 0.18)';
+  ctx.strokeStyle = '#5cc8a0';
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.fill(); ctx.stroke();
+}
+
 /** Carte « légère » issue de la base, complétée ensuite par les prix. */
 function cardFromMeta(game, [id, name, set, number, image]) {
   return { id, game, name, set, number, image, imageLarge: image, prices: [], mainPrice: null, trend: [], light: true,
@@ -282,7 +304,10 @@ async function scanOnce({ auto = false } = {}) {
   if (scan.busy || !video.videoWidth) return;
   scan.busy = true;
   try {
-    const matches = await recognize(state.game, hashesOf(video, ...frameInVideo(video)));
+    await loadBase(state.game);
+    const { hashes, quad } = analyze(video, video.videoWidth, video.videoHeight, frameInVideo(video));
+    drawQuad(quad);
+    const matches = await recognize(state.game, hashes);
     const best = matches[0];
     if (auto) {
       // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
@@ -309,6 +334,7 @@ async function scanOnce({ auto = false } = {}) {
 function startAutoScan() {
   clearInterval(scan.timer);
   scan.paused = false;
+  drawQuad(null);
   scan.timer = setInterval(() => { if (!$('#detail').open && document.visibilityState === 'visible' && $('#view-scan').classList.contains('active')) scanOnce({ auto: true }); }, 700);
 }
 function pauseAutoScan() { clearInterval(scan.timer); scan.paused = true; }
@@ -326,7 +352,11 @@ function scanFile(file) {
     try {
       setStatus('Analyse de la photo…');
       await loadBase(state.game, setStatus);
-      await showMatches(await recognize(state.game, hashesOf(img, 0, 0, img.naturalWidth, img.naturalHeight)));
+      const w = img.naturalWidth, h = img.naturalHeight;
+      // bords détectés automatiquement ; sinon on suppose la carte plein cadre
+      const { hashes, quad } = analyze(img, w, h, [0, 0, w, h]);
+      if (!quad) setStatus('Bords de la carte non détectés : analyse de la photo entière…');
+      await showMatches(await recognize(state.game, hashes));
     } catch (e) { setStatus(`Erreur : ${e.message}`); }
     URL.revokeObjectURL(img.src);
   };
@@ -336,7 +366,7 @@ function scanFile(file) {
 async function prepareBase() {
   try {
     await loadBase(state.game, setStatus);
-    if (state.stream) setStatus('Cadrez toute la carte : elle sera reconnue automatiquement.');
+    if (state.stream) setStatus('Montrez une carte : ses bords sont détectés et elle est reconnue automatiquement.');
     else setStatus('');
   } catch (e) { setStatus(`Erreur : ${e.message}`); }
 }

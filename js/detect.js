@@ -1,0 +1,289 @@
+// Détection automatique des bords d'une carte dans une image, et redressement (perspective).
+// Pur JavaScript (pas d'OpenCV) : fonctionne dans le navigateur et dans Node (tests).
+//
+//   detectCard(rgba, w, h)            -> { corners: [[x,y]×4], score } | null
+//       coins dans l'ordre haut-gauche, haut-droite, bas-droite, bas-gauche (carte en portrait)
+//   warpCard(rgba, w, h, corners, W, H) -> RGBA W×H de la carte redressée
+
+const CARD_RATIO = 88 / 63; // ≈ 1,397
+
+/* ---------- Pré-traitement : niveaux de gris, flou, gradients ---------- */
+
+function grayBlur(rgba, w, h, passes = 2) {
+  const g = new Float32Array(w * h);
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) g[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+  // flou gaussien 5 points [1 4 6 4 1]/16, séparable
+  const k = [1, 4, 6, 4, 1];
+  let out = g;
+  for (let pass = 0; pass < passes; pass++) out = blur5(out, w, h, k);
+  return out;
+}
+
+function blur5(g, w, h, k) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let i = -2; i <= 2; i++) s += k[i + 2] * g[y * w + Math.min(w - 1, Math.max(0, x + i))];
+    tmp[y * w + x] = s / 16;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let i = -2; i <= 2; i++) s += k[i + 2] * tmp[Math.min(h - 1, Math.max(0, y + i)) * w + x];
+    out[y * w + x] = s / 16;
+  }
+  return out;
+}
+
+/** Contours fins (Sobel + suppression des non-maxima). Renvoie la carte des contours et les gradients. */
+function edges(g, w, h) {
+  const gx = new Float32Array(w * h), gy = new Float32Array(w * h), mag = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    const a = g[i - w - 1], b = g[i - w], c = g[i - w + 1], d = g[i - 1], f = g[i + 1], p = g[i + w - 1], q = g[i + w], r = g[i + w + 1];
+    const sx = c + 2 * f + r - a - 2 * d - p, sy = p + 2 * q + r - a - 2 * b - c;
+    gx[i] = sx; gy[i] = sy; mag[i] = Math.hypot(sx, sy);
+  }
+  const thin = new Float32Array(w * h);
+  const kept = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, m = mag[i];
+    if (m < 8) continue;
+    const ang = (Math.atan2(gy[i], gx[i]) * 180) / Math.PI;
+    const a = ((ang % 180) + 180) % 180;
+    let n1, n2;
+    if (a < 22.5 || a >= 157.5) { n1 = i - 1; n2 = i + 1; }
+    else if (a < 67.5) { n1 = i - w - 1; n2 = i + w + 1; }
+    else if (a < 112.5) { n1 = i - w; n2 = i + w; }
+    else { n1 = i - w + 1; n2 = i + w - 1; }
+    if (m >= mag[n1] && m >= mag[n2]) { thin[i] = m; kept.push(m); }
+  }
+  // seuil adaptatif bas : on garde beaucoup de contours, le vote de Hough fera le tri
+  kept.sort((a, b) => a - b);
+  const thr = Math.max(12, kept.length ? kept[Math.floor(kept.length * 0.5)] : 12);
+  const edge = new Uint8Array(w * h);
+  const ang = new Uint8Array(w * h); // direction de la normale, 0..179°
+  const weight = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) if (thin[i] >= thr) {
+    edge[i] = 1;
+    ang[i] = ((Math.round((Math.atan2(gy[i], gx[i]) * 180) / Math.PI) % 180) + 180) % 180;
+    weight[i] = Math.min(thin[i] / thr, 4);
+  }
+  const near = { edge, ang };
+  return { edge, near, gx, gy, weight };
+}
+
+/* ---------- Transformée de Hough : droites dominantes ---------- */
+
+const COS = new Float32Array(180), SIN = new Float32Array(180);
+for (let t = 0; t < 180; t++) { COS[t] = Math.cos((t * Math.PI) / 180); SIN[t] = Math.sin((t * Math.PI) / 180); }
+
+function houghLines(edge, gx, gy, weight, w, h, maxLines = 40) {
+  const diag = Math.ceil(Math.hypot(w, h));
+  const R = 2 * diag + 1;
+  const acc = new Float32Array(180 * R);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (!edge[i]) continue;
+    // la normale de la droite suit le gradient : on ne vote qu'autour de cette direction
+    const t0 = Math.round((Math.atan2(gy[i], gx[i]) * 180) / Math.PI);
+    for (let dt = -6; dt <= 6; dt++) {
+      const t = (((t0 + dt) % 180) + 180) % 180;
+      const rho = Math.round(x * COS[t] + y * SIN[t]);
+      acc[t * R + rho + diag] += weight[i];
+    }
+  }
+  const minVotes = Math.max(15, 0.1 * Math.min(w, h));
+  const peaks = [];
+  for (let t = 0; t < 180; t++) for (let r = 0; r < R; r++) {
+    const v = acc[t * R + r];
+    if (v >= minVotes) peaks.push([v, t, r - diag]);
+  }
+  peaks.sort((a, b) => b[0] - a[0]);
+  const lines = [];
+  for (const [v, t, rho] of peaks) {
+    // suppression des quasi-doublons (y compris à travers 0°/180°, où rho change de signe)
+    const dup = lines.some((l) => {
+      const dt = Math.abs(l.t - t);
+      if (dt <= 4) return Math.abs(l.rho - rho) <= 10;
+      if (dt >= 176) return Math.abs(l.rho + rho) <= 10;
+      return false;
+    });
+    if (!dup) lines.push({ t, rho, v });
+    if (lines.length >= maxLines) break;
+  }
+  return lines;
+}
+
+/* ---------- Recherche du quadrilatère ---------- */
+
+function intersect(a, b) {
+  const det = COS[a.t] * SIN[b.t] - SIN[a.t] * COS[b.t];
+  if (Math.abs(det) < 1e-6) return null;
+  return [(a.rho * SIN[b.t] - b.rho * SIN[a.t]) / det, (COS[a.t] * b.rho - COS[b.t] * a.rho) / det];
+}
+const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+const angDiff = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
+
+/** Part d'un segment qui longe un contour orienté comme lui (0..1). */
+function support(near, w, h, p, q) {
+  const { edge, ang } = near;
+  const n = Math.max(8, Math.round(dist(p, q) / 2));
+  // direction de la normale du segment
+  const normal = ((Math.round((Math.atan2(q[0] - p[0], -(q[1] - p[1])) * 180) / Math.PI) % 180) + 180) % 180;
+  let hit = 0, tot = 0;
+  for (let k = 1; k < n; k++) {
+    const x = Math.round(p[0] + ((q[0] - p[0]) * k) / n), y = Math.round(p[1] + ((q[1] - p[1]) * k) / n);
+    if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue;
+    tot++;
+    search: for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const i = (y + dy) * w + x + dx;
+      if (edge[i] && angDiff(ang[i], normal) <= 20) { hit++; break search; }
+    }
+  }
+  return tot ? hit / tot : 0;
+}
+
+export function detectCard(rgba, w, h) {
+  const g = grayBlur(rgba, w, h);
+  const { edge, near, gx, gy, weight } = edges(g, w, h);
+  const lines = houghLines(edge, gx, gy, weight, w, h);
+  const minDim = Math.min(w, h);
+
+  // paires de droites quasi parallèles et suffisamment écartées
+  const pairs = [];
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+    const a = lines[i], b = lines[j];
+    if (angDiff(a.t, b.t) > 12) continue;
+    const gap = Math.abs(a.t - b.t) > 90 ? Math.abs(a.rho + b.rho) : Math.abs(a.rho - b.rho);
+    if (gap < 0.15 * minDim) continue;
+    pairs.push([a, b, (a.t + (Math.abs(a.t - b.t) > 90 ? b.t + 180 : b.t)) / 2 % 180]);
+  }
+
+  let best = null;
+  const margin = 0.03 * minDim;
+  for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
+    const [a1, a2, ta] = pairs[i], [b1, b2, tb] = pairs[j];
+    if (angDiff(ta, tb) < 65) continue; // les deux familles doivent être ~perpendiculaires
+    const c = [intersect(a1, b1), intersect(a1, b2), intersect(a2, b2), intersect(a2, b1)];
+    if (c.some((p) => !p || p[0] < -margin || p[1] < -margin || p[0] > w + margin || p[1] > h + margin)) continue;
+    const s = [dist(c[0], c[1]), dist(c[1], c[2]), dist(c[2], c[3]), dist(c[3], c[0])];
+    // côtés opposés de longueurs proches (perspective modérée)
+    if (Math.min(s[0], s[2]) / Math.max(s[0], s[2]) < 0.7 || Math.min(s[1], s[3]) / Math.max(s[1], s[3]) < 0.7) continue;
+    const A = (s[0] + s[2]) / 2, B = (s[1] + s[3]) / 2;
+    const ratio = Math.max(A, B) / Math.min(A, B);
+    if (ratio < 1.2 || ratio > 1.65) continue; // proportions d'une carte
+    let area = 0;
+    for (let k = 0; k < 4; k++) { const p = c[k], q = c[(k + 1) % 4]; area += p[0] * q[1] - q[0] * p[1]; }
+    area = Math.abs(area) / 2;
+    if (area < 0.06 * w * h) continue;
+    const sup = [0, 1, 2, 3].map((k) => support(near, w, h, c[k], c[(k + 1) % 4]));
+    const mean = (sup[0] + sup[1] + sup[2] + sup[3]) / 4;
+    if (Math.min(...sup) < 0.4 || mean < 0.55) continue;
+    // on préfère le plus grand rectangle bien soutenu (le bord de la carte, pas le cadre de l'illustration)
+    // … et le plus proche du centre de l'image (c'est la carte que l'on vise)
+    const mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, my = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
+    const off = Math.hypot(mx - w / 2, my - h / 2) / Math.hypot(w / 2, h / 2);
+    const score = area * mean * mean * (1 - Math.abs(ratio - CARD_RATIO)) * (1 - 0.7 * off);
+    if (!best || score > best.score) best = { corners: c, score, support: mean, sides: s };
+  }
+  if (!best) return null;
+  return { corners: orient(refine(near, w, h, best.corners)), score: best.score, support: best.support };
+}
+
+/**
+ * Affinage : un côté s'arrête souvent sur le bord intérieur de la bordure (plus contrasté).
+ * Pour chaque côté, on cherche un contour parallèle un peu plus à l'extérieur et on le prend s'il est net.
+ */
+function refine(near, w, h, c) {
+  const cx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, cy = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
+  const short = Math.min(dist(c[0], c[1]), dist(c[1], c[2]));
+  const maxD = Math.max(3, Math.round(0.1 * short));
+  const sides = [0, 1, 2, 3].map((k) => {
+    const p = c[k], q = c[(k + 1) % 4];
+    const L = dist(p, q), dx = (q[0] - p[0]) / L, dy = (q[1] - p[1]) / L;
+    let nx = -dy, ny = dx; // normale, orientée vers l'extérieur
+    const mx = (p[0] + q[0]) / 2 - cx, my = (p[1] + q[1]) / 2 - cy;
+    if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+    // on raccourcit un peu le segment pour ne pas mesurer les coins arrondis
+    const a = [p[0] + dx * 0.1 * L, p[1] + dy * 0.1 * L], b = [q[0] - dx * 0.1 * L, q[1] - dy * 0.1 * L];
+    let bestD = 0;
+    for (let d = 2; d <= maxD; d++) {
+      const sup = support(near, w, h, [a[0] + nx * d, a[1] + ny * d], [b[0] + nx * d, b[1] + ny * d]);
+      if (sup >= 0.55) bestD = d; // le plus extérieur des contours nets
+    }
+    return { p: [p[0] + nx * bestD, p[1] + ny * bestD], d: [dx, dy] };
+  });
+  // nouveaux coins = intersections des côtés voisins
+  const cross = (s1, s2) => {
+    const det = s1.d[0] * s2.d[1] - s1.d[1] * s2.d[0];
+    if (Math.abs(det) < 1e-9) return null;
+    const t = ((s2.p[0] - s1.p[0]) * s2.d[1] - (s2.p[1] - s1.p[1]) * s2.d[0]) / det;
+    return [s1.p[0] + s1.d[0] * t, s1.p[1] + s1.d[1] * t];
+  };
+  const out = [0, 1, 2, 3].map((k) => cross(sides[(k + 3) % 4], sides[k]));
+  return out.some((p) => !p) ? c : out;
+}
+
+/** Ordonne les coins : haut-gauche, haut-droite, bas-droite, bas-gauche (le petit côté en haut). */
+function orient(c) {
+  // sens horaire à l'écran (y vers le bas)
+  let s = 0;
+  for (let k = 0; k < 4; k++) { const p = c[k], q = c[(k + 1) % 4]; s += p[0] * q[1] - q[0] * p[1]; }
+  if (s < 0) c = [c[0], c[3], c[2], c[1]];
+  const len = (k) => dist(c[k], c[(k + 1) % 4]);
+  // les deux petits côtés : k=0 (0→1, 2→3) ou k=1 (1→2, 3→0)
+  const shortStart = len(0) + len(2) < len(1) + len(3) ? 0 : 1;
+  // le petit côté du haut est celui dont le milieu est le plus haut
+  const midY = (k) => (c[k][1] + c[(k + 1) % 4][1]) / 2;
+  const top = midY(shortStart) <= midY(shortStart + 2) ? shortStart : shortStart + 2;
+  return [0, 1, 2, 3].map((k) => c[(top + k) % 4]);
+}
+
+/* ---------- Redressement par homographie ---------- */
+
+/** Homographie qui envoie (0,0),(W,0),(W,H),(0,H) sur les 4 coins donnés. */
+export function homography(corners, W, H) {
+  const src = [[0, 0], [W, 0], [W, H], [0, H]];
+  const M = [], v = [];
+  for (let k = 0; k < 4; k++) {
+    const [u, vv] = src[k], [x, y] = corners[k];
+    M.push([u, vv, 1, 0, 0, 0, -u * x, -vv * x]); v.push(x);
+    M.push([0, 0, 0, u, vv, 1, -u * y, -vv * y]); v.push(y);
+  }
+  // élimination de Gauss avec pivot partiel
+  for (let i = 0; i < 8; i++) {
+    let p = i;
+    for (let r = i + 1; r < 8; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;
+    [M[i], M[p]] = [M[p], M[i]]; [v[i], v[p]] = [v[p], v[i]];
+    for (let r = 0; r < 8; r++) {
+      if (r === i) continue;
+      const f = M[r][i] / M[i][i];
+      for (let c = i; c < 8; c++) M[r][c] -= f * M[i][c];
+      v[r] -= f * v[i];
+    }
+  }
+  return v.map((x, i) => x / M[i][i]); // h0..h7 (h8 = 1)
+}
+
+export function warpCard(rgba, w, h, corners, W, H) {
+  const m = homography(corners, W, H);
+  const out = new Uint8ClampedArray(W * H * 4);
+  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+    const uu = u + 0.5, vv = v + 0.5;
+    const z = m[6] * uu + m[7] * vv + 1;
+    const x = (m[0] * uu + m[1] * vv + m[2]) / z - 0.5, y = (m[3] * uu + m[4] * vv + m[5]) / z - 0.5;
+    const x0 = Math.max(0, Math.min(w - 2, Math.floor(x))), y0 = Math.max(0, Math.min(h - 2, Math.floor(y)));
+    const fx = Math.max(0, Math.min(1, x - x0)), fy = Math.max(0, Math.min(1, y - y0));
+    const o = (v * W + u) * 4, p = (y0 * w + x0) * 4, q = p + w * 4;
+    for (let ch = 0; ch < 3; ch++) {
+      const top = rgba[p + ch] * (1 - fx) + rgba[p + 4 + ch] * fx;
+      const bot = rgba[q + ch] * (1 - fx) + rgba[q + 4 + ch] * fx;
+      out[o + ch] = top * (1 - fy) + bot * fy;
+    }
+    out[o + 3] = 255;
+  }
+  return out;
+}
+
+/** Fait tourner la liste des coins de 180° (carte tenue à l'envers). */
+export const flip180 = (c) => [c[2], c[3], c[0], c[1]];

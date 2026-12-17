@@ -1,5 +1,6 @@
 // Reconnaissance visuelle : charge la base d'empreintes d'un jeu et cherche la carte filmée.
 import { cardHash, bestMatches, CARD_W, CARD_H, WORDS } from './hash.js';
+import { detectCard, warpCard, flip180 } from './detect.js';
 
 const bases = {}; // jeu -> Promise<{ db, cards, built }>
 
@@ -74,6 +75,49 @@ export function hashesOf(source, sx, sy, sw, sh) {
     out.push(cardHash(ctx.getImageData(0, 0, CARD_W, CARD_H).data));
   }
   return out;
+}
+
+/* ---------- Détection automatique des bords ---------- */
+
+const work = document.createElement('canvas');      // image pleine (pour le redressement)
+const wctx = work.getContext('2d', { willReadFrequently: true });
+const small = document.createElement('canvas');     // image réduite (pour la détection)
+const sctx = small.getContext('2d', { willReadFrequently: true });
+const WORK_MAX = 960, DETECT_MAX = 360;
+
+/** Agrandit un quadrilatère autour de son centre. */
+const grow = (c, f) => {
+  const mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, my = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
+  return c.map(([x, y]) => [mx + (x - mx) * f, my + (y - my) * f]);
+};
+
+/**
+ * Analyse une image (vidéo ou photo) de taille sw×sh :
+ * cherche les bords de la carte n'importe où dans l'image, la redresse et calcule ses empreintes.
+ * Sans carte détectée, on se rabat sur la zone `fallback` (cadre de visée).
+ * Renvoie { hashes, quad } — quad : coins de la carte en coordonnées de la source, ou null.
+ */
+export function analyze(source, sw, sh, fallback) {
+  const k = Math.min(1, WORK_MAX / Math.max(sw, sh));
+  const W = Math.round(sw * k), H = Math.round(sh * k);
+  if (work.width !== W || work.height !== H) { work.width = W; work.height = H; }
+  wctx.drawImage(source, 0, 0, W, H);
+  const f = DETECT_MAX / Math.max(W, H);
+  const w = Math.round(W * f), h = Math.round(H * f);
+  if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
+  sctx.drawImage(work, 0, 0, w, h);
+  const det = detectCard(sctx.getImageData(0, 0, w, h).data, w, h);
+  if (det) {
+    const full = wctx.getImageData(0, 0, W, H).data;
+    const c = det.corners.map(([x, y]) => [x / f, y / f]);
+    const hashes = [];
+    for (const q of [c, grow(c, 1.03), grow(c, 0.97)]) {
+      hashes.push(cardHash(warpCard(full, W, H, q, CARD_W, CARD_H)));
+      hashes.push(cardHash(warpCard(full, W, H, flip180(q), CARD_W, CARD_H))); // carte à l'envers
+    }
+    return { hashes, quad: c.map(([x, y]) => [x / k, y / k]) };
+  }
+  return { hashes: fallback ? hashesOf(source, ...fallback) : [], quad: null };
 }
 
 // Seuils de score (distance de Hamming sur 512 bits ; ~256 = aucun rapport).

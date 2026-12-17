@@ -23,7 +23,7 @@ Aucune clé ni aucun serveur ne sont nécessaires : tout tourne dans le navigate
 ## Comment marche la reconnaissance
 
 1. **Base de cartes** (`data/`) : pour chaque carte existante, on a téléchargé son image et calculé une *empreinte visuelle* (hash perceptuel DCT de 256 bits sur l'illustration et de 256 bits sur la carte entière). La base contient seulement ces empreintes et le nom, l'extension et le numéro de chaque carte : environ 1,5 Mo pour Pokémon et 5 Mo pour Magic, téléchargés une seule fois.
-2. **Au scan** : plusieurs fois par seconde, l'application calcule l'empreinte de ce qui se trouve dans le cadre de visée (sous 9 cadrages légèrement différents, pour tolérer un cadrage imparfait) et la compare à toute la base. Quand la même carte ressort avec un score sûr, sa fiche s'ouvre toute seule.
+2. **Au scan** : plusieurs fois par seconde, l'application **détecte les bords de la carte** n'importe où dans l'image (contours de Sobel, droites de Hough, recherche du quadrilatère aux proportions d'une carte, affinage sur le bord extérieur), la **redresse** (correction de perspective), calcule son empreinte et la compare à toute la base. Sans bords détectés, elle se rabat sur le cadre de visée. Quand la même carte ressort avec un score sûr, sa fiche s'ouvre toute seule.
 3. **Prix** : récupérés en direct pour la carte reconnue (Scryfall / pokemontcg.io, qui republient les prix Cardmarket).
 
 Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, reflet, compression) :
@@ -32,6 +32,8 @@ Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, re
 |---|---|---|
 | Pokémon (20 724 cartes) | 98 % au 1er essai, 100 % dans le top 5 | 90 % au 1er essai, 96 % dans le top 5 |
 | Magic (51 433 illustrations) | 100 % au 1er essai | 81 % au 1er essai |
+
+Avec détection des bords, sur des scènes où la carte est posée n'importe où, tournée jusqu'à 35°, en perspective, sur fonds variés (uni, bois, papier, bruit, tapis illustré) : carte reconnue au 1er essai dans **82 %** des cas (Pokémon) et **92 %** (Magic), détection en ~30 ms par image.
 
 Limite connue : une même illustration réimprimée dans plusieurs éditions donne la même empreinte. Le bouton « Toutes les éditions » permet alors de choisir la bonne.
 
@@ -55,9 +57,8 @@ La caméra n'est accessible qu'en **HTTPS** (ou sur `localhost`).
 
 ## Conseils de scan
 
-- Cadrez **toute la carte** dans le cadre, bien à plat, en remplissant le cadre.
+- Montrez **toute la carte** à la caméra, même de travers : un contour vert indique qu'elle est détectée.
 - Évitez les reflets (surtout sur les holos et les cartes sous sleeve).
-- Pour une photo importée, recadrez-la d'abord sur la carte.
 - Si la carte n'est pas reconnue, tapez son nom dans le champ de recherche.
 - Pokémon : la base de pokemontcg.io est en anglais, donc tapez le nom anglais pour les cartes françaises dont le nom diffère (ex. « Dracaufeu » → « Charizard »). Magic : les noms français sont reconnus.
 
@@ -68,6 +69,7 @@ index.html            interface
 css/style.css         styles (mobile d'abord, thème sombre)
 js/app.js             caméra, scan, affichage, collection
 js/hash.js            empreinte visuelle d'une carte (partagé avec l'outil de construction)
+js/detect.js          détection des bords de la carte et redressement (sans OpenCV)
 js/recognizer.js      chargement de la base et recherche de la carte filmée
 data/                 base d'empreintes (pokemon.*, magic.*)
 tools/build-index.mjs construction de la base (Node + sharp)
@@ -78,7 +80,6 @@ manifest.webmanifest  installation sur l'écran d'accueil
 
 ## Pistes d'évolution
 
-- Détection automatique des bords de la carte (pour ne plus avoir à bien la cadrer).
 - Distinguer les éditions d'une même illustration (symbole d'extension, numéro).
 - Synchronisation de la collection entre appareils (compte utilisateur + base de données).
 - Alertes de prix (notification quand une carte dépasse un seuil).
