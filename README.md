@@ -59,6 +59,7 @@ Les empreintes déjà calculées sont gardées en cache (`data/.cache-*.jsonl`) 
 La caméra n'est accessible qu'en **HTTPS** (ou sur `localhost`).
 
 - **En local** : `python3 -m http.server 8000`, puis ouvrir http://localhost:8000
+- **Page de présentation** : `decouvrir.html` (démo en direct intégrée).
 - **Sur le téléphone** : publier le dossier sur un hébergeur statique en HTTPS (GitHub Pages, Netlify, Vercel…), ouvrir l'URL, puis « Ajouter à l'écran d'accueil ».
 
 ## Conseils de scan

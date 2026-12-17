@@ -152,6 +152,11 @@ function openDetail(card) {
   </div>`;
 
   const dlg = $('#detail');
+  // prix pas chargés (service lent) : on relance tout seul une fois
+  if (card.light && !card.retried) {
+    card.retried = true;
+    setTimeout(() => { if (dlg.open) dlg.querySelector('[data-retry]')?.click(); }, 1200);
+  }
   dlg.onclick = (e) => {
     if (e.target === dlg || e.target.closest('[data-close]')) return dlg.close();
     if (e.target.closest('[data-add]')) { addToCollection(card); openDetail(card); return; }
