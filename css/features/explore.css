@@ -1,0 +1,13 @@
+/* Onglet Explorer (js/features/explore.js) : segments Séries | Scellés.
+   Le jeu se choisit avec le sélecteur global de la barre du haut. */
+.xp-head { position: sticky; top: calc(var(--topbar-h) + var(--safe-t)); z-index: 4;
+  margin: calc(-1 * var(--sp-3)) calc(-1 * var(--gutter)) var(--sp-3); padding: var(--sp-2) var(--gutter); background: var(--bg);
+  box-shadow: 0 1px 0 var(--line); }
+.xp-seg > button { min-height: 38px; font-size: var(--fs-md); }
+.xp-pane[hidden] { display: none; }
+
+/* Champ de recherche commun aux deux segments */
+.xp-search { position: relative; margin: 0; }
+.xp-search svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%);
+  fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.xp-search .input { padding-left: 38px; }

@@ -6,24 +6,34 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://images.pokemontcg.io https://images.scrydex.com https://cards.scryfall.io; connect-src 'self' https://api.scryfall.com https://api.pokemontcg.io https://db.ygoprodeck.com; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <script src="js/frame-guard.js"></script>
-  <meta name="theme-color" content="#14161c">
+  <meta name="theme-color" content="#101114">
   <meta name="description" content="Scannez vos cartes à collectionner et suivez leur cote Cardmarket.">
   <title>CardScan – cote Cardmarket</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/archivo.css">
+  <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/features.css">
+  <link rel="stylesheet" href="css/onboarding.css">
 </head>
-<body>
+<body data-view="scan" data-game="pokemon">
   <header class="topbar">
     <h1>CardScan</h1>
-    <div class="game-switch" role="radiogroup" aria-label="Jeu">
-      <button type="button" data-game="pokemon" role="radio" aria-checked="true" class="active">Pokémon</button>
-      <button type="button" data-game="magic" role="radio" aria-checked="false">Magic</button>
-      <button type="button" data-game="yugioh" role="radio" aria-checked="false">Yu-Gi-Oh!</button>
-      <button type="button" data-game="onepiece" role="radio" aria-checked="false">One Piece</button>
-      <button type="button" data-game="lorcana" role="radio" aria-checked="false">Lorcana</button>
+    <!-- Sélecteur de jeu global (js/core.js : initGamePicker). Visible sur Scanner / Explorer seulement (css/style.css). -->
+    <div class="game-switch game-picker" id="game-picker">
+      <button type="button" class="game-picker__btn" id="game-picker-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="game-picker-list">
+        <span class="visually-hidden">Jeu :</span><span class="game-dot" aria-hidden="true"></span><span class="game-picker__value" id="game-picker-value">Pokémon</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <ul class="game-picker__list" id="game-picker-list" role="listbox" aria-label="Choisir le jeu" tabindex="-1" hidden>
+        <li role="option" id="game-opt-pokemon" data-game="pokemon" aria-selected="true"><span class="game-dot" aria-hidden="true"></span>Pokémon<svg class="check" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></li>
+        <li role="option" id="game-opt-magic" data-game="magic" aria-selected="false"><span class="game-dot" aria-hidden="true"></span>Magic<svg class="check" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></li>
+        <li role="option" id="game-opt-yugioh" data-game="yugioh" aria-selected="false"><span class="game-dot" aria-hidden="true"></span>Yu-Gi-Oh!<svg class="check" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></li>
+        <li role="option" id="game-opt-onepiece" data-game="onepiece" aria-selected="false"><span class="game-dot" aria-hidden="true"></span>One Piece<svg class="check" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></li>
+        <li role="option" id="game-opt-lorcana" data-game="lorcana" aria-selected="false"><span class="game-dot" aria-hidden="true"></span>Lorcana<svg class="check" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></li>
+      </ul>
     </div>
   </header>
 
@@ -35,29 +45,51 @@
         <canvas id="demo-canvas" class="demo-canvas" aria-label="Démo : cartes posées sur une table"></canvas>
         <div class="frame" id="frame" aria-hidden="true"></div>
         <canvas class="overlay" id="overlay" aria-hidden="true"></canvas>
-        <span class="hint">Montrez la carte, même de travers : ses bords sont détectés</span>
+        <span class="hint">Montrez la carte, même de travers</span>
+        <!-- bandeau de la rafale, visible pendant qu'on glisse les cartes -->
+        <div class="batch-hud" id="batch-hud" hidden>
+          <span class="batch-hud__count" id="batch-hud-count">0 carte</span>
+          <span class="batch-hud__total price" id="batch-hud-total">0,00 €</span>
+          <button type="button" class="batch-hud__btn" id="btn-batch-review">Revoir</button>
+        </div>
         <div class="camera-off" id="camera-off">
-          <p>La caméra n'est pas activée.</p>
+          <svg class="camera-off__icon" aria-hidden="true" viewBox="0 0 48 48"><rect x="13" y="6" width="22" height="31" rx="3"/><path d="M5 14V8a3 3 0 0 1 3-3h4M36 5h4a3 3 0 0 1 3 3v6M43 34v6a3 3 0 0 1-3 3h-4M12 43H8a3 3 0 0 1-3-3v-6"/></svg>
+          <p class="camera-off__title">Scannez une carte, voyez sa cote</p>
+          <p class="camera-off__text">La carte est reconnue sur votre téléphone, avec son prix Cardmarket.</p>
           <button type="button" class="btn primary" id="btn-start-cam">Activer la caméra</button>
           <button type="button" class="btn" id="btn-demo">Voir la démo (sans caméra)</button>
-          <label class="btn ghost file-btn">Importer une photo
-            <input type="file" id="file-input" class="visually-hidden" accept="image/*" capture="environment">
-          </label>
+          <div class="camera-off__row">
+            <label class="btn ghost file-btn">Importer une photo
+              <input type="file" id="file-input" class="visually-hidden" accept="image/*" capture="environment">
+            </label>
+            <a class="camera-off__link" href="decouvrir.html">Comment ça marche ?</a>
+          </div>
         </div>
       </div>
 
+      <div class="scan-mode">
+        <div class="seg seg--block" role="radiogroup" aria-label="Mode de scan" id="scan-mode">
+          <button type="button" role="radio" aria-checked="true" id="btn-mode-one">Une carte</button>
+          <button type="button" role="radio" aria-checked="false" id="btn-support" aria-describedby="mode-help">Rafale avec support</button>
+        </div>
+        <p class="scan-mode__help" id="mode-help">Une fiche courte s'affiche pour chaque carte reconnue.</p>
+      </div>
+
       <div class="scan-actions">
-        <button type="button" class="pill" id="btn-support" aria-pressed="false" title="Scan en rafale, téléphone posé sur un support">Mode support</button>
-        <button type="button" class="shutter" id="btn-scan" aria-label="Scanner la carte" disabled></button>
-        <button type="button" class="pill" id="btn-torch" aria-pressed="false" hidden>Lampe</button>
+        <button type="button" class="scan-tool" id="btn-find" aria-controls="search-input"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Chercher</span></button>
+        <button type="button" class="shutter" id="btn-scan" aria-label="Scanner la carte" title="Activez la caméra ou la démo pour scanner" disabled><svg class="shutter__on" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/></svg><svg class="shutter__off" aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 5.5h5l1.5 2h3a1.5 1.5 0 0 1 1.5 1.5v8M17 18.5H5A1.5 1.5 0 0 1 3.5 17V9A1.5 1.5 0 0 1 5 7.5h2"/><path d="M10 10.5a3 3 0 0 0 4 4"/><path d="m3 3 18 18"/></svg></button>
+        <button type="button" class="scan-tool" id="btn-torch" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3h8l-1.5 5h-5zM9.5 8h5v13h-5z"/><path d="M12 12v3"/></svg><span>Lampe</span></button>
       </div>
       <p class="status" id="scan-status" role="status" aria-live="polite"></p>
 
-      <section class="batch" id="batch" aria-label="Rafale" hidden>
+      <!-- Résultat d'un scan (peek non modal, au-dessus de la barre d'onglets) -->
+      <section class="scan-sheet" id="scan-sheet" aria-label="Résultat du scan" aria-live="polite" hidden></section>
+
+      <section class="batch" id="batch" aria-labelledby="batch-title" hidden>
         <div class="batch-head">
           <div>
-            <p class="label">Rafale</p>
-            <p class="total" id="batch-total">0,00 €</p>
+            <h2 class="eyebrow" id="batch-title">Rafale</h2>
+            <p class="total price" id="batch-total">0,00 €</p>
             <p class="sub" id="batch-count">0 carte</p>
           </div>
           <div class="batch-actions">
@@ -65,30 +97,56 @@
             <button type="button" class="btn ghost" id="btn-batch-clear">Vider</button>
           </div>
         </div>
-        <div id="batch-list" class="results"></div>
+        <details class="batch-opts" id="batch-opts">
+          <summary><span>Appliquer à toute la rafale</span><span class="batch-opts__sum" id="batch-opts-sum">État, langue, prix d'achat</span><svg class="dsec__chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <div class="batch-opts__body">
+            <label class="field"><span class="field__label">État</span><select id="batch-condition" aria-describedby="batch-opts-hint"></select></label>
+            <label class="field"><span class="field__label">Langue</span><select id="batch-lang"></select></label>
+            <label class="field"><span class="field__label">Prix d'achat unitaire (€)</span><input id="batch-buy" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 0,50"></label>
+            <p class="batch-opts__hint" id="batch-opts-hint">Appliqué aux cartes ajoutées par « Tout ajouter » (pas à celles déjà dans la collection).</p>
+          </div>
+        </details>
+        <ul id="batch-list" class="batch-list" aria-label="Cartes de la rafale"></ul>
         <p class="batch-note">Un support à imprimer en 3D existe pour poser le téléphone : <a href="support.html">CardScan Dock</a>.</p>
       </section>
 
-      <form class="search" id="search-form" autocomplete="off">
-        <input type="search" id="search-input" maxlength="80" placeholder="…ou tapez le nom de la carte" aria-label="Nom de la carte">
-        <button type="submit" class="btn primary">Chercher</button>
+      <form class="search" id="search-form" role="search" autocomplete="off">
+        <label class="search__label" for="search-input">Chercher une carte par son nom</label>
+        <div class="search__row">
+          <input type="search" id="search-input" maxlength="80" placeholder="Nom de la carte" enterkeyhint="search">
+          <button type="submit" class="btn">Chercher</button>
+        </div>
       </form>
 
-      <div id="results" class="results"></div>
+      <div id="results" class="results" tabindex="-1"></div>
     </section>
 
     <!-- Vue Collection -->
-    <section id="view-collection" class="view" aria-label="Ma collection">
-      <div class="collection-head">
-        <div>
-          <p class="label">Valeur totale (tendance)</p>
-          <p class="total" id="collection-total">0,00 €</p>
-          <p class="sub" id="collection-count">0 carte</p>
+    <section id="view-collection" class="view" aria-labelledby="coll-title">
+      <!-- En-tête compact (js/app.js renderCollection + js/features/portfolio.js : slot « head ») -->
+      <header class="coll-hero" id="coll-hero">
+        <div class="coll-hero__top">
+          <h2 class="visually-hidden" id="coll-title">Ma collection</h2>
+          <p class="coll-hero__meta"><span id="collection-count">0 élément</span><span id="collection-fresh"></span></p>
+          <button type="button" class="icon-btn coll-hero__refresh" id="btn-refresh" aria-label="Actualiser les cotes" title="Actualiser les cotes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20 5v6.5h-6.5"/></svg><span class="coll-hero__progress" id="refresh-progress"></span></button>
+          <button type="button" class="icon-btn" id="btn-coll-menu" aria-haspopup="dialog" aria-controls="coll-sheet" aria-label="Plus : alertes, sauvegarde et export, statistiques" title="Plus d'options"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
         </div>
-        <button type="button" class="btn ghost" id="btn-refresh">Actualiser les cotes</button>
-      </div>
-      <div id="collection-panels" class="panels"></div>
-      <div id="collection-list" class="results"></div>
+        <div class="coll-hero__value">
+          <p class="price price--hero" id="collection-total">0,00 €</p>
+          <div class="coll-hero__trend" id="collection-trend"></div>
+        </div>
+      </header>
+      <div id="collection-banners" class="coll-banners"></div>
+      <div id="collection-toolbar" class="coll-toolbar"></div>
+      <div id="collection-list" class="coll-list" aria-live="off"></div>
+      <!-- Menu « ⋯ » : alertes, sauvegarde / export, évolution, statistiques (panneaux des modules) -->
+      <dialog id="coll-sheet" class="coll-sheet" aria-labelledby="coll-sheet-title">
+        <div class="coll-sheet__head">
+          <h2 class="coll-sheet__title" id="coll-sheet-title">Ma collection : plus d'options</h2>
+          <button type="button" class="icon-btn icon-btn--round" data-sheet-close aria-label="Fermer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div id="collection-panels" class="coll-sheet__body"></div>
+      </dialog>
     </section>
   </main>
 

@@ -44,6 +44,16 @@ const finishes = (list) => list.filter(([, , v]) => Number.isFinite(v) && v > 0)
 
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 
+// Messages d'erreur en langage courant (jamais de code HTTP ni de nom d'API à l'écran)
+export const MSG_DOWN = 'Service des prix indisponible, réessayez dans un instant.';
+export const MSG_OFFLINE = 'Pas de connexion au service des prix. Vérifiez la connexion et réessayez.';
+export const MSG_BUSY = 'Trop de recherches d\'un coup : réessayez dans quelques secondes.';
+
+/** Erreur « service » (5xx, réseau) : les recherches peuvent se replier sur la base locale. */
+class ServiceError extends Error {
+  constructor(message, status) { super(message); this.name = 'ServiceError'; this.status = status; }
+}
+
 async function getJSON(url, retries = 3) {
   let res;
   try {
@@ -51,16 +61,42 @@ async function getJSON(url, retries = 3) {
   } catch (e) {
     // Erreur réseau (ou 5xx sans en-têtes CORS, que le navigateur masque) : on retente
     if (retries > 0) { await new Promise((r) => setTimeout(r, 900)); return getJSON(url, retries - 1); }
-    throw new Error('Service de prix injoignable. Vérifiez la connexion et réessayez.');
+    throw new ServiceError(navigator.onLine === false ? MSG_OFFLINE : MSG_DOWN, 0);
   }
   if (res.status >= 500 && retries > 0) {
     await new Promise((r) => setTimeout(r, 900));
     return getJSON(url, retries - 1);
   }
   if (res.status === 404) return null;
-  if (res.status === 429) throw new Error('Trop de requêtes, réessayez dans quelques secondes.');
-  if (!res.ok) throw new Error(`Le service de prix a répondu ${res.status}.`);
+  if (res.status === 429) throw new ServiceError(MSG_BUSY, 429);
+  if (!res.ok) throw new ServiceError(MSG_DOWN, res.status);
   return res.json();
+}
+
+/* ---------------- Classement des résultats ---------------- */
+
+/** Texte « plié » : sans accents ni casse ni ponctuation (« Tony Tony.Chopper » -> « tony tony chopper »). */
+export const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Proximité d'un nom avec le texte tapé (plus petit = meilleur) :
+ * 0 identique · 1 commence par · 2 tous les mots en début de mot · 3 contient tout · 4 le reste.
+ */
+export function nameRank(name, query) {
+  const n = fold(name), q = fold(query);
+  if (!q) return 4;
+  if (n === q) return 0;
+  if (n.startsWith(q)) return 1;
+  const words = q.split(' ');
+  if (words.every((w) => (' ' + n).includes(' ' + w))) return 2;
+  if (words.every((w) => n.includes(w))) return 3;
+  return 4;
+}
+
+/** Tri stable par proximité du nom (l'ordre d'origine départage). */
+function byName(list, query, nameOf = (x) => x.name, extra = () => 0) {
+  return list.map((x, i) => [nameRank(nameOf(x), query) + extra(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
 }
 
 /* ---------------- Magic (Scryfall) ---------------- */
@@ -94,21 +130,97 @@ function normalizeMagic(c) {
   };
 }
 
+// Impressions « courantes » d'abord : extension ou édition de base, cadre normal, sans promo.
+// (Scryfall classe par date : la 1re ligne était souvent un Secret Lair ou une promo hors de prix.)
+const SET_TIER = {
+  core: 0, expansion: 0,
+  masters: 1, draft_innovation: 1, commander: 1, starter: 1, duel_deck: 1, planechase: 1, archenemy: 1,
+  from_the_vault: 2, spellbook: 2, premium_deck: 2, arsenal: 2, eternal: 2,
+};
+const SPECIAL_FRAME = /showcase|extendedart|inverted|etched|fullart|textless|borderless/;
+const SPECIAL_PROMO = /boosterfun|surgefoil|galaxyfoil|textured|serialized|confettifoil|halofoil|rainbowfoil|poster|convention|stamped|prerelease|datestamped|promopack/;
+
+function magicPrintRank(c) {
+  let r = SET_TIER[c.set_type] ?? 3;
+  if (c.promo || c.variation || c.full_art || c.border_color === 'borderless') r += 1;
+  if ((c.frame_effects || []).some((f) => SPECIAL_FRAME.test(f))) r += 1;
+  if ((c.promo_types || []).some((f) => SPECIAL_PROMO.test(f))) r += 1;
+  if (c.lang && c.lang !== 'en') r += 1;                   // impression étrangère
+  if (c.digital) r += 4;                                     // Arena / MTGO : pas de carte papier
+  if (!c.prices?.eur && !c.prices?.eur_foil) r += 0.5;        // pas de cote Cardmarket
+  return r;
+}
+/** Tri stable : impressions courantes puis le reste, chacun du plus récent au plus ancien. */
+const rankMagicPrints = (list, preferSet) => list.map((c, i) => [
+  (preferSet && c.set === preferSet ? -10 : 0) + magicPrintRank(c), i, c,
+]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
+
+let magicSets = null; // Promise<[{ code, name, set_type, parent_set_code }]>
+function loadMagicSets() {
+  if (!magicSets) {
+    magicSets = getJSON(`${SCRYFALL}/sets`, 1).then((d) => (d?.data || []).map((x) => ({
+      code: String(x.code || '').toLowerCase(), name: String(x.name || ''), type: x.set_type, parent: x.parent_set_code, cards: x.card_count,
+    }))).catch(() => { magicSets = null; return []; });
+  }
+  return magicSets;
+}
+/** Extension Magic désignée par son code (« MH2 ») ou son nom exact (« Modern Horizons 2 »). */
+async function magicSetFor(text) {
+  const t = fold(text);
+  if (!t || t.length > 40) return null;
+  const sets = await loadMagicSets();
+  const code = t.replace(/ /g, '');
+  return sets.find((x) => x.code === code && x.cards > 0)
+    || sets.find((x) => fold(x.name) === t && x.cards > 0) || null;
+}
+
+async function magicSetCards(set) {
+  const q = encodeURIComponent(`e:${set.code}`);
+  const d = await getJSON(`${SCRYFALL}/cards/search?q=${q}&unique=prints&order=set&dir=asc`);
+  const list = d?.data || [];
+  list.setInfo = { code: set.code.toUpperCase(), name: set.name };
+  return list;
+}
+
 async function searchMagic(text) {
+  // « Lightning Bolt M11 » / « Lightning Bolt (2X2) » : le code d'extension en fin de texte privilégie cette version
+  let preferSet = '';
+  const tail = text.match(/^(.{2,}?)\s+\(?([A-Za-z0-9]{3,5})\)?$/);
+  if (tail && (/\d/.test(tail[2]) || tail[2] === tail[2].toUpperCase())) {
+    const set = await magicSetFor(tail[2]);
+    if (set) { preferSet = set.code; text = tail[1]; }
+  }
   let printsUrl = null;
+  // Code ou nom exact d'extension (« MH2 », « Modern Horizons 2 ») : les cartes de l'extension, dans l'ordre
+  if (!preferSet) {
+    const set = await magicSetFor(text);
+    if (set) return (await magicSetCards(set)).slice(0, 300).map(normalizeMagic);
+  }
   const named = await getJSON(`${SCRYFALL}/cards/named?fuzzy=${encodeURIComponent(text)}`);
-  if (named?.object === 'card' && String(named.prints_search_uri).startsWith(`${SCRYFALL}/`)) {
+  // « Ragavan » trouve le jeton du même nom : on préfère alors la vraie carte (« Ragavan, Nimble Pilferer »)
+  const extra = named?.object === 'card' && (/token|emblem|art_series/.test(named.layout || '') || named.set_type === 'token');
+  if (named?.object === 'card' && !extra && String(named.prints_search_uri).startsWith(`${SCRYFALL}/`)) {
     printsUrl = named.prints_search_uri;
   } else {
-    // Nom en français (ou autre langue) : recherche multilingue puis retour au nom anglais
+    // Nom partiel, en français (ou autre langue) : recherche multilingue puis retour au nom anglais
     const q = encodeURIComponent(text);
-    const multi = await getJSON(`${SCRYFALL}/cards/search?q=${q}&include_multilingual=true&unique=cards`);
-    const first = multi?.data?.[0];
-    if (!first) return [];
-    printsUrl = `${SCRYFALL}/cards/search?q=${encodeURIComponent(`!"${first.name}"`)}&unique=prints&order=released`;
+    // classées par proximité du nom (« commence par » et « mot qui commence par » à égalité),
+    // puis par popularité (EDHREC) : « bolt » -> Lightning Bolt avant Bolt Bend
+    const multi = await getJSON(`${SCRYFALL}/cards/search?q=${q}&include_multilingual=true&unique=cards&order=edhrec`);
+    const near = (c) => { const r = nameRank(c.printed_name || c.name, text); return r === 2 ? 1 : r; };
+    const cards = (multi?.data || []).map((c, i) => [near(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
+    if (!cards.length) {
+      if (!extra) return [];
+      printsUrl = named.prints_search_uri; // seul le jeton porte ce nom
+    } else if (cards.length > 1 && near(cards[0]) === near(cards[1])) {
+      return cards.slice(0, 60).map(normalizeMagic); // plusieurs cartes possibles : une ligne par carte
+    } else {
+      // une seule carte nettement en tête : toutes ses versions
+      printsUrl = `${SCRYFALL}/cards/search?q=${encodeURIComponent(`!"${cards[0].name}"`)}&unique=prints&order=released`;
+    }
   }
   const prints = await getJSON(printsUrl);
-  return (prints?.data || []).slice(0, 60).map(normalizeMagic);
+  return rankMagicPrints(prints?.data || [], preferSet).slice(0, 60).map(normalizeMagic);
 }
 
 /* ---------------- Pokémon (pokemontcg.io) ---------------- */
@@ -162,23 +274,162 @@ function normalizePokemon(c) {
 
 const PKM_SELECT = 'id,name,number,rarity,set,images,cardmarket,supertype';
 
-async function pokemonQuery(q) {
-  const url = `${POKEMON}/cards?q=${encodeURIComponent(q)}&orderBy=-set.releaseDate&pageSize=60&select=${PKM_SELECT}`;
-  const data = await getJSON(url);
+async function pokemonQuery(q, orderBy = '-set.releaseDate', pageSize = 60) {
+  const url = `${POKEMON}/cards?q=${encodeURIComponent(q)}&orderBy=${orderBy}&pageSize=${pageSize}&select=${PKM_SELECT}`;
+  // une seule nouvelle tentative : si le service est en panne, on se replie vite sur la base locale
+  const data = await getJSON(url, 1);
   return data?.data || [];
 }
 
-async function searchPokemon(text) {
-  // la syntaxe de recherche de pokemontcg.io refuse certains caractères (\\, ", :, etc.)
-  const clean = text.replace(/[^\p{L}\p{N} '.\-&]/gu, ' ').replace(/\s+/g, ' ').trim();
-  if (!clean) return [];
+// pokemontcg.io tombe parfois (500 pendant des heures) : après un échec, on passe directement
+// par la base locale pendant une minute au lieu de refaire attendre chaque recherche.
+let pkmDownUntil = 0;
+export const POKEMON_OFFLINE_NOTICE = 'Prix Pokémon momentanément indisponibles : cartes tirées de la base de l\'appli, sans prix. Réessayez plus tard pour voir les cotes.';
+
+let pkmSets = null;
+function pokemonSetFor(text) {
+  if (!pkmSets) {
+    pkmSets = getJSON(`${POKEMON}/sets?select=id,name,ptcgoCode&pageSize=250`, 1).then((d) => d?.data || [])
+      .catch(() => { pkmSets = null; return []; });
+  }
+  const t = fold(text), code = t.replace(/ /g, '');
+  return pkmSets.then((sets) => sets.find((x) => fold(x.ptcgoCode) === code || fold(x.id) === code)
+    || sets.find((x) => fold(x.name) === t) || null);
+}
+
+/* ----- Noms français des Pokémon (data/pokemon-fr.json : { "Dracaufeu": "Charizard", … }) ----- */
+// Les API ne connaissent que les noms anglais : une requête en français est traduite avant la recherche,
+// et les résultats reçoivent un champ facultatif `nameFr` (« Dracaufeu ex ») pour l'affichage.
+let frNames = null;
+function loadFrNames() {
+  if (!frNames) {
+    frNames = fetch('data/pokemon-fr.json').then((r) => { if (!r.ok) throw new Error('noms'); return r.json(); })
+      .then((map) => {
+        const fr = [], toFr = new Map(), en = new Set();
+        for (const [f, e] of Object.entries(map)) {
+          if (typeof f !== 'string' || typeof e !== 'string') continue;
+          fr.push([fold(f), e, f]); toFr.set(fold(e), f); en.add(fold(e));
+        }
+        return { fr, byFr: new Map(fr.map(([k, e]) => [k, e])), toFr, en };
+      })
+      .catch(() => { frNames = null; return null; });
+  }
+  return frNames;
+}
+
+/** « dracaufeu ex » -> « Charizard ex », « Évoli » -> « Eevee », « Dracau » -> « Charizard » ; sinon le texte tel quel. */
+async function frToEn(text) {
+  const m = await loadFrNames();
+  if (!m) return text;
+  const q = fold(text);
+  if (!q || m.en.has(q)) return text; // déjà un nom anglais
+  const words = q.split(' ');
+  for (let n = words.length; n >= 1; n--) { // nom français suivi d'un suffixe (« ex », « VMAX », « GX »…)
+    const en = m.byFr.get(words.slice(0, n).join(' '));
+    if (en) return [en, ...words.slice(n)].join(' ');
+  }
+  // début de nom français (« Dracau », « Salam ») s'il ne commence pas aussi un nom anglais
+  if (words.length === 1 && q.length >= 4 && ![...m.en].some((e) => e.startsWith(q))) {
+    const hits = m.fr.filter(([f]) => f.startsWith(q)).sort((a, b) => a[0].length - b[0].length);
+    if (hits.length) return hits[0][1]; // le plus court : le plus proche de ce qui est tapé
+  }
+  return text;
+}
+
+/** Ajoute `nameFr` aux cartes dont le nom contient une espèce connue (« Charizard ex » -> « Dracaufeu ex »). */
+async function withFrNames(cards) {
+  const m = await loadFrNames();
+  if (!m) return cards;
+  for (const c of cards) {
+    const w = String(c.name || '').split(' ');
+    found: for (let i = 0; i < w.length; i++) {
+      for (let j = w.length; j > i; j--) {
+        const fr = m.toFr.get(fold(w.slice(i, j).join(' ')));
+        if (fr) { c.nameFr = [...w.slice(0, i), fr, ...w.slice(j)].join(' '); break found; }
+      }
+    }
+  }
+  return cards;
+}
+
+async function searchPokemonApi(clean) {
   let cards = await pokemonQuery(`name:"${clean}"`);
   if (!cards.length) {
     // Repli : le mot le plus long avec un joker (gère les erreurs d'OCR en fin de nom)
     const word = clean.split(/\s+/).sort((a, b) => b.length - a.length)[0];
     if (word && word.length >= 3) cards = await pokemonQuery(`name:${word}*`);
   }
-  return cards.map(normalizePokemon);
+  if (!cards.length && clean.length <= 40) {
+    // Code ou nom d'extension (« PAF », « OBF », « sv3pt5 », « Paldean Fates ») : les cartes de l'extension, dans l'ordre
+    const set = await pokemonSetFor(clean);
+    if (set) return (await pokemonQuery(`set.id:${set.id}`, 'number', 250)).map(normalizePokemon);
+  }
+  // à proximité égale : les cartes cotées d'abord (les toutes dernières sorties n'ont pas encore de prix)
+  return byName(cards, clean, (c) => c.name, (c) => (c.cardmarket?.prices?.trendPrice ? 0 : 0.5)).map(normalizePokemon);
+}
+
+async function searchPokemon(text) {
+  // la syntaxe de recherche de pokemontcg.io refuse certains caractères (\\, ", :, etc.)
+  let clean = text.replace(/[^\p{L}\p{N} '.\-&]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  clean = await frToEn(clean);
+  if (Date.now() >= pkmDownUntil) {
+    try {
+      return await withFrNames(await searchPokemonApi(clean));
+    } catch (e) {
+      if (!(e instanceof ServiceError) || e.status === 429) throw e;
+      pkmDownUntil = Date.now() + 60_000;
+    }
+  }
+  // Repli : base de reconnaissance de l'appli (noms, extensions, numéros, images ; pas de prix)
+  let local;
+  try { local = await withFrNames(await searchPokemonLocal(clean)); } catch { throw new ServiceError(MSG_DOWN, 0); }
+  local.notice = POKEMON_OFFLINE_NOTICE;
+  local.offline = true;
+  return local;
+}
+
+let pkmLocal = null;
+function loadPokemonLocal() {
+  if (!pkmLocal) {
+    pkmLocal = fetch('data/pokemon.json').then((r) => { if (!r.ok) throw new Error('base'); return r.json(); })
+      .then((base) => base.cards.map(([id, name, set, number, img], i) => ({ id, name, set: base.sets[set], setIndex: set, number, img, fname: fold(name), i })))
+      .catch((e) => { pkmLocal = null; throw e; });
+  }
+  return pkmLocal;
+}
+
+function pokemonLocalImage(id, img) {
+  if (img === 1) return `https://images.scrydex.com/pokemon/${id}/small`;
+  if (typeof img === 'string') return safeImage(img);
+  const cut = id.lastIndexOf('-');
+  return `https://images.pokemontcg.io/${id.slice(0, cut)}/${encodeURIComponent(id.slice(cut + 1))}.png`;
+}
+
+function normalizePokemonLocal(r) {
+  const image = safeImage(pokemonLocalImage(r.id, r.img));
+  const large = image && image.includes('images.pokemontcg.io') ? image.replace(/\.png$/, '_hires.png') : image;
+  return {
+    id: r.id, game: 'pokemon', name: r.name, set: r.set, setCode: '', number: r.number, rarity: '',
+    image, imageLarge: large,
+    cardmarketUrl: cmSearchUrl('pokemon', r.name),
+    prices: [], mainPrice: null, finishes: [], trend: [],
+    offline: true, // tirée de la base locale pendant une panne du service des prix
+  };
+}
+
+async function searchPokemonLocal(text) {
+  const rows = await loadPokemonLocal();
+  const q = fold(text);
+  const inSet = rows.filter((r) => fold(r.set) === q); // nom d'extension exact (« Paldean Fates »)
+  if (inSet.length) return inSet.sort((x, y) => String(x.number).localeCompare(String(y.number), 'en', { numeric: true })).slice(0, 300).map(normalizePokemonLocal);
+  const scored = [];
+  for (const r of rows) {
+    const s = nameRank(r.name, text);
+    if (s < 4) scored.push([s, r.setIndex, r.i, r]); // à égalité : extension la plus récente d'abord
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  return scored.slice(0, 60).map((t) => normalizePokemonLocal(t[3]));
 }
 
 /* ---------------- Yu-Gi-Oh! (YGOPRODeck) ---------------- */
@@ -215,9 +466,10 @@ function normalizeYugioh(c, imageId) {
 async function ygoQuery(params) {
   // YGOPRODeck répond 400 quand aucune carte ne correspond
   const res = await fetch(`${YGO}?${params}`, { headers: { Accept: 'application/json' } }).catch(() => null);
-  if (!res) throw new Error('Service de prix injoignable. Vérifiez la connexion et réessayez.');
+  if (!res) throw new ServiceError(navigator.onLine === false ? MSG_OFFLINE : MSG_DOWN, 0);
   if (res.status === 400) return [];
-  if (!res.ok) throw new Error(`Le service de prix a répondu ${res.status}.`);
+  if (res.status === 429) throw new ServiceError(MSG_BUSY, 429);
+  if (!res.ok) throw new ServiceError(MSG_DOWN, res.status);
   return (await res.json()).data || [];
 }
 
@@ -225,7 +477,7 @@ async function searchYugioh(text) {
   const q = encodeURIComponent(text);
   let cards = await ygoQuery(`fname=${q}&num=60&offset=0`);
   if (!cards.length) cards = await ygoQuery(`fname=${q}&language=fr&num=60&offset=0`); // nom français
-  return cards.map((c) => normalizeYugioh(c));
+  return byName(cards, text).map((c) => normalizeYugioh(c));
 }
 
 /* ---------------- One Piece et Lorcana (base locale + price guide Cardmarket) ---------------- */
@@ -251,7 +503,6 @@ function loadLocal(game) {
   return localData[game];
 }
 
-const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const frDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '');
 
 function normalizeLocal(game, r, data) {
@@ -284,20 +535,73 @@ function normalizeLocal(game, r, data) {
   };
 }
 
+// Codes d'extension Lorcana (ceux des listes de tournoi et de Cardmarket)
+const LORCANA_CODES = {
+  TFC: 'The First Chapter', ROF: 'Rise of the Floodborn', ROTF: 'Rise of the Floodborn', ITI: 'Into the Inklands',
+  URS: 'Ursula\'s Return', UR: 'Ursula\'s Return', SSK: 'Shimmering Skies', AZS: 'Azurite Sea', ARI: 'Archazia\'s Island',
+  ROJ: 'Reign of Jafar', FAB: 'Fabled', WITW: 'Whispers in the Well', WIW: 'Whispers in the Well', WIN: 'Winterspell',
+};
+const pad = (n, w) => String(n).padStart(w, '0');
+/** Ordre des numéros : « OP05-001 » < « OP05-002 » < « OP05-001 (parallèle) » ; « 4 » < « 4a » < « 12 ». */
+const byNumber = (a, b) => (/parall/.test(a.number) - /parall/.test(b.number)) || a.number.localeCompare(b.number, 'en', { numeric: true });
+
+/** Code tapé -> filtre de lignes : « OP-05 », « op5 », « OP05-077 », « ST-01 », « TFC », « TFC 12 ». */
+function localCodeFilter(game, text, data) {
+  const t = text.trim();
+  if (game === 'onepiece') {
+    const m = t.match(/^(OP|ST|EB|PRB)\s*-?\s*(\d{1,2})(?:\s*-\s*(\d{1,3}))?$/i);
+    if (m) {
+      const prefix = `${m[1].toUpperCase()}${pad(m[2], 2)}-${m[3] ? pad(m[3], 3) : ''}`;
+      return { set: !m[3], test: (r) => r.number.toUpperCase().startsWith(prefix) };
+    }
+    const p = t.match(/^P\s*-\s*(\d{1,3})$/i);
+    if (p) return { set: false, test: (r) => r.number.toUpperCase().startsWith(`P-${pad(p[1], 3)}`) };
+    return null;
+  }
+  if (game === 'lorcana') {
+    const m = t.match(/^([A-Za-z]{2,4})(?:\s*[-#/ ]\s*(\d{1,3}[a-z]?))?$/);
+    if (!m) return null;
+    const code = m[1].toUpperCase();
+    const sets = Object.values(data.setNames);
+    let name = LORCANA_CODES[code];
+    // à défaut : initiales du nom (« TFC » = The First Chapter)
+    if (!name) name = sets.find((s) => fold(s).split(' ').map((w) => w[0]).join('') === code.toLowerCase() && code.length >= 3);
+    if (!name || !sets.includes(name)) return null;
+    const num = m[2] ? m[2].toLowerCase() : '';
+    return { set: !num, test: (r) => r.set === name && (!num || r.number.toLowerCase() === num) };
+  }
+  return null;
+}
+
 async function searchLocal(game, text) {
   const data = await loadLocal(game);
+  if (!data.setNames) data.setNames = Object.fromEntries([...new Set(data.rows.map((r) => r.set))].map((x) => [fold(x), x]));
   const q = fold(text);
   const words = q.split(' ').filter(Boolean);
-  const code = text.trim().toUpperCase();
+
+  // 1) Code d'extension ou de carte
+  const code = localCodeFilter(game, text, data);
+  if (code) {
+    const rows = data.rows.filter(code.test);
+    if (rows.length) {
+      rows.sort(byNumber);
+      return rows.slice(0, code.set ? 300 : 60).map((r) => normalizeLocal(game, r, data));
+    }
+  }
+  // 2) Nom d'extension exact (« Awakening of the New Era », « the first chapter »)
+  const setName = data.setNames[q];
+
+  // 3) Nom de carte : identique, puis commence par, puis mots en début de mot, puis contient (accents et casse ignorés)
   const scored = [];
   for (const r of data.rows) {
-    const name = fold(r.name);
-    const byCode = r.number.toUpperCase().startsWith(code);
-    // tous les mots tapés doivent apparaître (« mickey tailor », « luffy », « OP01-120 »)
-    if (!byCode && !words.every((w) => name.includes(w))) continue;
-    const s = byCode || name === q ? 0 : name.startsWith(q) ? 1
-      : words.every((w) => (' ' + name).includes(' ' + w)) ? 2 : 3;
+    const name = r.fname || (r.fname = fold(r.name));
+    if (!words.every((w) => name.includes(w))) continue;
+    const s = nameRank(r.name, text);
     scored.push([s + (/parall/.test(r.number) ? 0.5 : 0), r]); // version de base avant les parallèles
+  }
+  if (setName && !scored.some(([s]) => s < 1)) {
+    const rows = data.rows.filter((r) => r.set === setName).sort(byNumber);
+    return rows.slice(0, 300).map((r) => normalizeLocal(game, r, data));
   }
   scored.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length);
   return scored.slice(0, 60).map(([, r]) => normalizeLocal(game, r, data));
@@ -329,5 +633,5 @@ export async function fetchCard(game, id, imageId) {
     return c ? normalizeMagic(c) : null;
   }
   const res = await getJSON(`${POKEMON}/cards/${encodeURIComponent(id)}?select=${PKM_SELECT}`);
-  return res?.data ? normalizePokemon(res.data) : null;
+  return res?.data ? (await withFrNames([normalizePokemon(res.data)]))[0] : null;
 }

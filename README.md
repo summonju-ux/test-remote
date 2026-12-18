@@ -97,6 +97,7 @@ node build-prices.mjs lorcana
 
 # catalogue et prix des produits scellés des 5 jeux (data/sealed-<jeu>.json)
 npm run sealed            # ou : node build-sealed.mjs pokemon magic …
+npm run pokemon-fr        # noms français des Pokémon (data/pokemon-fr.json, source PokéAPI)
 ```
 
 Derrière un proxy, lancer les outils avec `NODE_USE_ENV_PROXY=1`.
@@ -166,6 +167,7 @@ demo/                 images des cartes de la démo hébergées avec l'appli
 tools/build-index.mjs construction de la base (Node + sharp)
 tools/build-prices.mjs mise à jour des seuls prix One Piece / Lorcana
 tools/build-sealed.mjs catalogue des produits scellés (npm run sealed)
+tools/build-pokemon-fr.mjs  table nom français → anglais des Pokémon (npm run pokemon-fr)
 support/              CardScan Dock : modèle OpenSCAD et fichiers STL
 fonts/                police Archivo hébergée avec le site
 js/api.js             recherche de cartes et prix Cardmarket

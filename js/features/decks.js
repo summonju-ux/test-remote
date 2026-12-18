@@ -1,8 +1,9 @@
 // Module « decks » : créer des decks, voir ce qu'il manque dans la collection et ce que coûte le compléter.
-// Stockage : 'cardscan.decks.v1' = [{ id, name, game, format?, createdAt, updatedAt, pricedAt?, cards: [{ card, qty }] }]
+// Stockage : 'cardscan.decks.v1' = [{ id, name, game, format?, exact?, createdAt, updatedAt, pricedAt?, cards: [{ card, qty }] }]
+// `exact` : la possession se compte à la version exacte (sinon, par défaut, au nom de la carte, toutes versions).
 // `card` est un instantané léger de la carte (id, game, name, set, number, image, imageId, mainPrice, cardmarketUrl,
 // supertype?, type?) pris à l'ajout ; « Actualiser les prix du deck » le met à jour.
-import { esc, eur, GAME_LABEL, GAMES, isGame, keyOf, load, store, on, hooks } from '../core.js';
+import { esc, eur, GAME_LABEL, GAMES, isGame, keyOf, load, store, on, hooks, toast } from '../core.js';
 import { safeImage } from '../api.js';
 
 const KEY = 'cardscan.decks.v1';
@@ -42,6 +43,19 @@ const newId = () => `d${Date.now().toString(36)}${Math.random().toString(36).sli
 
 const ICON_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+const ICON_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+const ICON_DECKS = '<svg class="empty__icon" viewBox="0 0 48 48" aria-hidden="true"><rect x="16" y="6" width="24" height="32" rx="3"/><path d="M10 13v25a4 4 0 0 0 4 4h18"/><path d="M28 16v12M22 22h12"/></svg>';
+
+/** Exemples adaptés au jeu du deck (jamais « Dracaufeu » dans un deck Magic). */
+const EXAMPLES = {
+  pokemon: { deck: 'Ex. : Dracaufeu ex', search: 'Ex. : Pikachu ex', list: '4 Pikachu ex\n2 Professor\'s Research\n10 Basic Lightning Energy' },
+  magic: { deck: 'Ex. : Burn Modern', search: 'Ex. : Lightning Bolt, Foudre, MH2', list: '4 Lightning Bolt\n2 Counterspell\n20 Island' },
+  yugioh: { deck: 'Ex. : Magicien Sombre', search: 'Ex. : Dark Magician', list: '3 Ash Blossom & Joyous Spring\n2 Dark Magician\n1 Pot of Greed' },
+  onepiece: { deck: 'Ex. : Luffy rouge', search: 'Ex. : Luffy ou OP05-119', list: '1 OP05-060\n4 Nami\n4 OP01-016' },
+  lorcana: { deck: 'Ex. : Ambre-Améthyste', search: 'Ex. : Stitch ou TFC 23', list: '4 Stitch - Rock Star\n4 Mickey Mouse - True Friend' },
+};
+const ex = (game, k) => (EXAMPLES[game] || EXAMPLES.magic)[k];
 
 /** Instantané léger d'une carte (aussi utilisé pour valider ce qu'on relit du stockage). */
 function snapshot(card) {
@@ -81,6 +95,7 @@ function cleanDeck(d) {
     createdAt: Number.isFinite(d.createdAt) ? d.createdAt : now, updatedAt: Number.isFinite(d.updatedAt) ? d.updatedAt : now, cards,
   };
   if (d.game === 'magic' && d.format === 'commander') deck.format = 'commander';
+  if (d.exact === true) deck.exact = true;
   if (Number.isFinite(d.pricedAt)) deck.pricedAt = d.pricedAt;
   return deck;
 }
@@ -117,30 +132,63 @@ function addCard(deck, card, qty = 1) {
 
 /* ---------------- Possession et chiffres ---------------- */
 
+/**
+ * Identité « joueur » d'une carte : son nom (toutes versions confondues), sauf One Piece où plusieurs
+ * cartes portent le même nom : on y compare le code (OP01-016), parallèles comprises.
+ */
+function identity(c) {
+  if (c.game === 'onepiece') {
+    const code = String(c.number || '').split(' ')[0];
+    if (code) return `onepiece|${code.toUpperCase()}`;
+  }
+  return `${c.game}|${fold(baseName(c))}`;
+}
+
 function owned() {
   const byKey = new Map();
   const byName = new Map();
   for (const it of app.state.collection || []) {
-    if (!it?.card || !Number.isInteger(it.qty)) continue;
+    if (!it?.card || !Number.isInteger(it.qty) || it.card.kind === 'sealed') continue;
     byKey.set(it.key, (byKey.get(it.key) || 0) + it.qty);
-    const n = `${it.card.game}|${fold(baseName(it.card))}`;
+    const n = identity(it.card);
     byName.set(n, (byName.get(n) || 0) + it.qty);
   }
   return { byKey, byName };
 }
 
-function lineState(line, own) {
-  const k = keyOf(line.card);
-  const have = own.byKey.get(k) || 0;
-  const sameName = own.byName.get(`${line.card.game}|${fold(baseName(line.card))}`) || 0;
-  return { have, other: Math.max(0, sameName - have), missing: Math.max(0, line.qty - have) };
+/**
+ * État de chaque ligne du deck : { have, other, missing }.
+ * Par nom (défaut) : les exemplaires possédés d'un nom couvrent d'abord la même version, puis les autres
+ * lignes de ce nom (une carte possédée n'est jamais comptée deux fois). Version exacte : même carte seulement.
+ */
+function deckState(deck, own = owned()) {
+  const out = new Map();
+  const pool = new Map(own.byName);
+  const keyLeft = new Map(own.byKey);
+  for (const l of deck.cards) {
+    const k = keyOf(l.card), n = identity(l.card);
+    const h = Math.min(l.qty, keyLeft.get(k) || 0, deck.exact ? Infinity : pool.get(n) || 0);
+    keyLeft.set(k, (keyLeft.get(k) || 0) - h);
+    if (!deck.exact) pool.set(n, (pool.get(n) || 0) - h);
+    out.set(l, { have: h, other: 0, missing: l.qty - h });
+  }
+  if (!deck.exact) {
+    for (const l of deck.cards) {
+      const st = out.get(l), n = identity(l.card);
+      const extra = Math.min(st.missing, Math.max(0, pool.get(n) || 0));
+      if (!extra) continue;
+      pool.set(n, pool.get(n) - extra);
+      st.have += extra; st.other = extra; st.missing -= extra;
+    }
+  }
+  return out;
 }
 
-function stats(deck, own = owned()) {
+function stats(deck, own = owned(), state = deckState(deck, own)) {
   const s = { count: 0, total: 0, unpriced: 0, missing: 0, missingCost: 0, missingUnpriced: 0, lines: deck.cards.length };
   for (const l of deck.cards) {
     const p = l.card.mainPrice;
-    const { missing } = lineState(l, own);
+    const { missing } = state.get(l);
     s.count += l.qty;
     s.missing += missing;
     if (Number.isFinite(p)) { s.total += p * l.qty; s.missingCost += p * missing; } else {
@@ -149,6 +197,20 @@ function stats(deck, own = owned()) {
     }
   }
   return s;
+}
+
+/** Liste des cartes manquantes (« 4 Lightning Bolt »), additionnées par nom. */
+function missingText(deck, own = owned()) {
+  const state = deckState(deck, own);
+  const m = new Map();
+  for (const l of deck.cards) {
+    const miss = state.get(l).missing;
+    if (!miss) continue;
+    const code = deck.game === 'onepiece' ? String(l.card.number || '').split(' ')[0] : '';
+    const label = code ? `${baseName(l.card)} (${code})` : baseName(l.card);
+    m.set(label, (m.get(label) || 0) + miss);
+  }
+  return [...m].map(([n, q]) => `${q} ${n}`).join('\n');
 }
 
 /* ---------------- Types et groupes ---------------- */
@@ -279,6 +341,7 @@ async function search(game, text) {
   if (searchCache.has(k)) return searchCache.get(k);
   await throttle();
   const res = await app.searchCards(game, text);
+  if (res?.offline) return res; // repli sans prix (service en panne) : on retentera la prochaine fois
   if (searchCache.size > 60) searchCache.delete(searchCache.keys().next().value);
   searchCache.set(k, res);
   return res;
@@ -295,61 +358,88 @@ function gameOptions(sel) {
   return GAMES.map((g) => `<option value="${g}"${g === sel ? ' selected' : ''}>${esc(GAME_LABEL[g])}</option>`).join('');
 }
 
+/** Montant + mention des cartes sans prix. */
 function costText(value, unpriced) {
   if (!unpriced) return eur(value);
-  return value > 0 ? `${eur(value)} <span class="dk-q">+ ${unpriced} sans prix</span>` : `<span class="dk-q">${unpriced} sans prix</span>`;
+  return value > 0 ? `${eur(value)} <small class="dk-q">+ ${unpriced} sans prix</small>` : `<small class="dk-q">${unpriced} sans prix</small>`;
+}
+
+const formatLabel = (d) => (d.game === 'magic' ? (d.format === 'commander' ? 'Commander' : 'Constructé') : '');
+
+function bar(have, count, label) {
+  const pctDone = count ? Math.round((have / count) * 100) : 0;
+  return `<progress class="dk-progressbar" max="${Math.max(count, 1)}" value="${have}" aria-label="${esc(label)}">${pctDone} %</progress>`;
+}
+
+function newDeckForm(open, game) {
+  return `<form class="panel dk-new" id="dk-new"${open ? '' : ' hidden'} data-game="${game}">
+      <h3 class="eyebrow">Nouveau deck</h3>
+      <label class="field"><span class="field__label">Nom</span>
+        <input id="dk-new-name" name="name" maxlength="60" required autocomplete="off" placeholder="${esc(ex(game, 'deck'))}"></label>
+      <div class="dk-row">
+        <label class="field"><span class="field__label">Jeu</span><select id="dk-new-game" name="game">${gameOptions(game)}</select></label>
+        <label class="field" data-format${game === 'magic' ? '' : ' hidden'}><span class="field__label">Format</span>
+          <select id="dk-new-format" name="format"><option value="constructed">Constructé (60+)</option><option value="commander">Commander (100)</option></select></label>
+      </div>
+      <div class="dk-new-actions">
+        <button type="submit" class="btn btn--primary">Créer le deck</button>
+        ${decks.length ? '<button type="button" class="btn btn--ghost" data-new-cancel>Annuler</button>' : ''}
+      </div>
+    </form>`;
 }
 
 function renderList() {
   const own = owned();
   const game = isGame(app.state.game) ? app.state.game : 'pokemon';
-  const open = ui.newOpen || !decks.length;
+  const open = !!ui.newOpen;
   const items = [...decks].sort((a, b) => b.updatedAt - a.updatedAt).map((d) => {
     const s = stats(d, own);
-    const fmt = d.game === 'magic' ? (d.format === 'commander' ? ' · Commander' : ' · Constructé') : '';
+    const have = s.count - s.missing;
+    const fmt = formatLabel(d);
     const head = ui.renaming === d.id
       ? `<form class="dk-rename" data-rename-form="${esc(d.id)}">
           <label class="visually-hidden" for="dk-rn-${esc(d.id)}">Nouveau nom du deck</label>
-          <input id="dk-rn-${esc(d.id)}" name="name" maxlength="60" required value="${esc(d.name)}" autocomplete="off">
-          <button type="submit" class="btn primary">Enregistrer</button>
-          <button type="button" class="btn ghost" data-rename-cancel>Annuler</button>
+          <input class="input" id="dk-rn-${esc(d.id)}" name="name" maxlength="60" required value="${esc(d.name)}" autocomplete="off">
+          <button type="submit" class="btn btn--primary">Enregistrer</button>
+          <button type="button" class="btn btn--ghost" data-rename-cancel>Annuler</button>
         </form>`
       : `<button type="button" class="dk-open" data-open="${esc(d.id)}">
-          <span class="dk-name">${esc(d.name)}</span>
-          <span class="dk-meta">${esc(GAME_LABEL[d.game])}${fmt} · ${plural(s.count, 'carte', 'cartes')}</span>
-          <span class="dk-figs">
-            <span><small>Coût estimé</small><strong>${costText(s.total, s.unpriced)}</strong></span>
-            <span><small>Manquantes</small><strong class="${s.missing ? '' : 'up'}">${s.missing ? `${s.missing} · ${costText(s.missingCost, s.missingUnpriced)}` : (s.count ? 'Aucune' : '—')}</strong></span>
+          <span class="dk-open-top">
+            <span class="dk-meta"><span class="game-dot"></span>${esc(GAME_LABEL[d.game])}${fmt ? ` · ${fmt}` : ''}</span>
+            <span class="price price--md">${s.count ? costText(s.total, s.unpriced) : ''}</span>
           </span>
+          <span class="dk-name">${esc(d.name)}</span>
+          ${s.count ? `${bar(have, s.count, `Cartes possédées de ${d.name}`)}
+          <span class="dk-open-sub"><span>${have} / ${s.count} possédées</span>${s.missing
+            ? `<span class="dk-tocomplete">Pour compléter <span class="price price--sm">${costText(s.missingCost, s.missingUnpriced)}</span></span>`
+            : '<span class="tag tag--up">Complet</span>'}</span>`
+          : '<span class="dk-open-sub"><span>Deck vide</span></span>'}
         </button>`;
-    return `<li class="dk-item">
+    return `<li class="dk-item" data-game="${d.game}">
       ${head}
       <div class="dk-actions">
-        <button type="button" class="btn ghost" data-rename="${esc(d.id)}" aria-label="Renommer ${esc(d.name)}">Renommer</button>
-        <button type="button" class="btn ghost" data-dup="${esc(d.id)}" aria-label="Dupliquer ${esc(d.name)}">Dupliquer</button>
-        <button type="button" class="btn danger" data-del="${esc(d.id)}" aria-label="Supprimer ${esc(d.name)}">Supprimer</button>
+        <button type="button" class="btn btn--ghost" data-rename="${esc(d.id)}" aria-label="Renommer ${esc(d.name)}">Renommer</button>
+        <button type="button" class="btn btn--ghost" data-dup="${esc(d.id)}" aria-label="Dupliquer ${esc(d.name)}">Dupliquer</button>
+        <button type="button" class="btn btn--ghost dk-del" data-del="${esc(d.id)}" aria-label="Supprimer ${esc(d.name)}">Supprimer</button>
       </div>
     </li>`;
   }).join('');
 
   root.innerHTML = `<div class="dk">
-    <div class="dk-listhead">
-      <div><h2>Mes decks</h2><p>${decks.length ? plural(decks.length, 'deck', 'decks') : 'Préparez vos decks et voyez ce qu\'il vous manque.'}</p></div>
-      ${decks.length ? `<button type="button" class="btn primary" data-new aria-expanded="${open}" aria-controls="dk-new">Nouveau deck</button>` : ''}
-    </div>
-    <form class="panel dk-new" id="dk-new"${open ? '' : ' hidden'}>
-      <h3>Nouveau deck</h3>
-      <div class="dk-field"><label for="dk-new-name">Nom</label><input id="dk-new-name" name="name" maxlength="60" required autocomplete="off" placeholder="Ex. : Dracaufeu ex"></div>
-      <div class="dk-row">
-        <div class="dk-field"><label for="dk-new-game">Jeu</label><select id="dk-new-game" name="game">${gameOptions(game)}</select></div>
-        <div class="dk-field" data-format${game === 'magic' ? '' : ' hidden'}><label for="dk-new-format">Format</label>
-          <select id="dk-new-format" name="format"><option value="constructed">Constructé (60+)</option><option value="commander">Commander (100)</option></select></div>
-      </div>
-      <button type="submit" class="btn primary">Créer le deck</button>
-    </form>
+    <header class="dk-head">
+      <div><h2 class="screen-title">Decks</h2>${decks.length ? `<p class="screen-sub">${plural(decks.length, 'deck', 'decks')}</p>` : ''}</div>
+      ${decks.length && !open ? `<button type="button" class="btn btn--primary" data-new aria-expanded="false" aria-controls="dk-new">${ICON_PLUS}Nouveau deck</button>` : ''}
+    </header>
+    ${!decks.length && !open ? `<div class="empty dk-empty">
+      ${ICON_DECKS}
+      <p class="empty__title">Aucun deck pour l'instant</p>
+      <p class="empty__text">Créez un deck et collez sa liste : vous verrez les cartes que vous avez déjà et ce que coûte le reste.</p>
+      <button type="button" class="btn btn--primary" data-new aria-expanded="false" aria-controls="dk-new">${ICON_PLUS}Créer un deck</button>
+    </div>` : ''}
+    ${newDeckForm(open, game)}
     <p class="dk-msg" role="status" aria-live="polite">${esc(ui.msg)}</p>
-    ${decks.length ? `<ul class="dk-items">${items}</ul>` : ''}
-    <p class="note">Coûts estimés avec le prix tendance Cardmarket enregistré pour chaque carte ; « manquantes » compare le deck à votre collection (même version de carte).</p>
+    ${decks.length ? `<ul class="dk-items">${items}</ul>
+    <p class="dk-note">Valeurs au prix tendance Cardmarket enregistré pour chaque carte. Une carte compte comme possédée quelle que soit sa version (réglable dans chaque deck).</p>` : ''}
   </div>`;
   ui.msg = '';
   if (ui.renaming) root.querySelector('.dk-rename input')?.focus();
@@ -358,39 +448,42 @@ function renderList() {
 /* ---------------- Rendu : écran d'un deck ---------------- */
 
 function renderDeck(deck) {
-  root.innerHTML = `<div class="dk dk-deck">
-    <button type="button" class="btn ghost dk-back" data-back>${ICON_BACK}<span>Mes decks</span></button>
+  root.innerHTML = `<div class="dk dk-deck" data-game="${deck.game}">
+    <header class="dk-dhead">
+      <button type="button" class="icon-btn dk-back" data-back aria-label="Retour à mes decks">${ICON_BACK}</button>
+      <div class="dk-dtitle" data-part="title"></div>
+    </header>
     <div data-part="summary"></div>
     <div class="dk-tools">
-      <button type="button" class="btn" data-refresh>Actualiser les prix du deck</button>
-      <button type="button" class="btn ghost" data-toggle="export" aria-expanded="false" aria-controls="dk-export">Exporter</button>
-      <button type="button" class="btn ghost" data-toggle="import" aria-expanded="false" aria-controls="dk-import">Importer</button>
+      <button type="button" class="btn" data-refresh aria-label="Actualiser les prix du deck">Actualiser</button>
+      <button type="button" class="btn" data-toggle="import" aria-expanded="false" aria-controls="dk-import">Importer</button>
+      <button type="button" class="btn" data-toggle="export" aria-expanded="false" aria-controls="dk-export">Exporter</button>
     </div>
     <div class="dk-progress" data-part="progress" role="status" aria-live="polite"></div>
     <div class="panel dk-panel" id="dk-export" data-part="export" hidden>
-      <label for="dk-export-text">Liste du deck (une ligne par carte)</label>
-      <textarea id="dk-export-text" rows="8" readonly></textarea>
-      <div class="dk-panel-actions"><button type="button" class="btn primary" data-copy>Copier la liste</button><span class="dk-copied" role="status" aria-live="polite"></span></div>
+      <label class="field"><span class="field__label">Liste du deck (une ligne par carte)</span>
+        <textarea id="dk-export-text" rows="8" readonly></textarea></label>
+      <div class="dk-panel-actions"><button type="button" class="btn" data-copy>${ICON_COPY}Copier la liste</button></div>
     </div>
     <form class="panel dk-panel" id="dk-import" data-part="import" hidden>
-      <label for="dk-import-text">Collez une liste : « 4 Nom de la carte » par ligne</label>
-      <p class="dk-hint">Pour chaque nom, la version la moins chère (prix tendance) est retenue ; vous pourrez la changer en cherchant la carte.</p>
-      <textarea id="dk-import-text" name="list" rows="8" spellcheck="false" placeholder="4 Lightning Bolt&#10;2 Counterspell&#10;20 Island"></textarea>
-      <div class="dk-panel-actions"><button type="submit" class="btn primary">Importer dans ce deck</button></div>
+      <label class="field"><span class="field__label">Collez une liste : « 4 Nom de la carte » par ligne</span>
+        <textarea id="dk-import-text" name="list" rows="8" spellcheck="false" placeholder="${esc(ex(deck.game, 'list'))}"></textarea></label>
+      <p class="dk-hint">Pour chaque nom, la version la moins chère est retenue ; vous pourrez la changer en cherchant la carte.</p>
+      <div class="dk-panel-actions"><button type="submit" class="btn btn--primary">Importer dans ce deck</button></div>
       <div data-part="importlog"></div>
     </form>
     <section class="dk-block" aria-labelledby="dk-search-h">
-      <h3 id="dk-search-h">Ajouter des cartes</h3>
-      <form class="search dk-search" data-search>
+      <h3 class="eyebrow" id="dk-search-h">Ajouter des cartes</h3>
+      <form class="dk-search" data-search role="search">
         <label class="visually-hidden" for="dk-q">Nom d'une carte ${esc(GAME_LABEL[deck.game])}</label>
-        <input id="dk-q" name="q" type="search" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Nom d'une carte ${esc(GAME_LABEL[deck.game])}">
+        <input class="input" id="dk-q" name="q" type="search" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="${esc(ex(deck.game, 'search'))}">
         <button type="submit" class="btn">Chercher</button>
       </form>
       <p class="dk-msg" data-part="searchmsg" role="status" aria-live="polite"></p>
       <ul class="dk-results" data-part="results"></ul>
     </section>
     <section class="dk-block" aria-labelledby="dk-cards-h">
-      <h3 id="dk-cards-h" tabindex="-1">Cartes du deck</h3>
+      <h3 class="eyebrow" id="dk-cards-h" tabindex="-1">Cartes du deck</h3>
       <div data-part="cards"></div>
     </section>
   </div>`;
@@ -402,62 +495,75 @@ function part(name) { return root.querySelector(`[data-part="${name}"]`); }
 
 function updateDeck(deck) {
   const own = owned();
-  const s = stats(deck, own);
+  const state = deckState(deck, own);
+  const s = stats(deck, own, state);
   const ws = warnings(deck);
   const r = rulesOf(deck);
-  const ownedCount = s.count - s.missing;
-  const when = deck.pricedAt ? new Date(deck.pricedAt).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-  part('summary').innerHTML = `<div class="dk-sum">
-    <div class="dk-sum-top">
-      <div class="dk-sum-title"><h2>${esc(deck.name)}</h2><p>${esc(GAME_LABEL[deck.game])}</p></div>
-      ${deck.game === 'magic' ? `<div class="dk-field dk-fmt"><label for="dk-fmt">Format</label><select id="dk-fmt" data-format-select>
-        <option value="constructed"${deck.format === 'commander' ? '' : ' selected'}>Constructé</option>
-        <option value="commander"${deck.format === 'commander' ? ' selected' : ''}>Commander</option></select></div>` : ''}
-    </div>
-    <dl class="dk-figs dk-figs-big">
-      <div><dt>Coût total estimé</dt><dd>${costText(s.total, s.unpriced)}</dd></div>
-      <div><dt>Cartes</dt><dd>${s.count}</dd></div>
-      <div><dt>Pour compléter</dt><dd class="${s.missing ? '' : 'up'}">${s.count ? (s.missing ? costText(s.missingCost, s.missingUnpriced) : 'Complet') : '—'}</dd></div>
+  const have = s.count - s.missing;
+  const when = deck.pricedAt ? new Date(deck.pricedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const fmt = formatLabel(deck);
+  part('title').innerHTML = `<h2 class="screen-title">${esc(deck.name)}</h2>
+    <p class="screen-sub"><span class="game-dot"></span>${esc(GAME_LABEL[deck.game])}${fmt ? ` · ${fmt}` : ''} · ${plural(s.count, 'carte', 'cartes')}</p>`;
+
+  const seg = (name, label, opts, cur) => `<div class="seg seg--block dk-seg" role="radiogroup" aria-label="${esc(label)}">${opts.map(([v, t]) =>
+    `<button type="button" role="radio" aria-checked="${v === cur}" data-${name}="${v}">${esc(t)}</button>`).join('')}</div>`;
+
+  part('summary').innerHTML = `<section class="panel dk-sum" aria-label="Résumé du deck">
+    <dl class="dk-figs">
+      <div><dt>Valeur du deck</dt><dd class="price price--md">${s.count ? costText(s.total, s.unpriced) : '—'}</dd></div>
+      <div><dt>Pour compléter</dt><dd class="price price--md${s.count && s.missing ? ' price--gold' : ''}">${s.count ? (s.missing ? costText(s.missingCost, s.missingUnpriced) : '<span class="tag tag--up">Complet</span>') : '—'}</dd></div>
     </dl>
-    ${s.count ? `<div class="dk-own-bar"><progress max="${s.count}" value="${ownedCount}" aria-label="Cartes possédées">${ownedCount} sur ${s.count}</progress>
-      <span>${ownedCount} / ${s.count} possédées${s.missing ? ` · ${plural(s.missing, 'manquante', 'manquantes')}` : ''}</span></div>` : ''}
-    <p class="dk-rule">${esc(r.text)}</p>
-    ${ws.length ? `<ul class="dk-warn" aria-label="Avertissements de format">${ws.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-    <p class="note">Prix ${when ? `enregistrés le ${esc(when)}` : 'enregistrés à l\'ajout de chaque carte'} (prix tendance Cardmarket). Avertissements indicatifs : rien n'est bloqué.</p>
-  </div>`;
+    ${s.count ? `<div class="dk-own-bar">${bar(have, s.count, 'Cartes possédées')}
+      <p><strong>${have} / ${s.count}</strong> possédées${s.missing ? ` · ${plural(s.missing, 'manquante', 'manquantes')}` : ''}</p></div>` : ''}
+    <div class="dk-own-mode"><span class="dk-own-label" id="dk-own-label">Compter comme possédée</span>
+      ${seg('own-mode', 'Compter comme possédée', [['name', 'Toute version'], ['exact', 'Version exacte']], deck.exact ? 'exact' : 'name')}</div>
+    ${s.missing ? `<button type="button" class="btn btn--block" data-copy-missing>${ICON_COPY}Copier la liste des manquantes</button>` : ''}
+    <details class="dk-rules"${ui.rulesOpen ? ' open' : ''}>
+      <summary>Règles du format${ws.length ? ` <span class="tag tag--down">${plural(ws.length, 'alerte', 'alertes')}</span>` : ''}</summary>
+      ${deck.game === 'magic' ? `<div class="dk-own-mode"><span class="dk-own-label">Format</span>
+        ${seg('fmt', 'Format du deck', [['constructed', 'Constructé'], ['commander', 'Commander']], deck.format === 'commander' ? 'commander' : 'constructed')}</div>` : ''}
+      <p>${esc(r.text)}</p>
+      ${ws.length ? `<ul class="dk-warn" aria-label="Avertissements de format">${ws.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+      <p class="dk-note">Prix ${when ? `actualisés le ${esc(when)}` : 'enregistrés à l\'ajout de chaque carte'} (prix tendance Cardmarket). Avertissements indicatifs : rien n'est bloqué.</p>
+    </details>
+  </section>`;
 
   const box = part('cards');
   if (!deck.cards.length) {
-    box.innerHTML = '<p class="empty">Ce deck est vide.<br>Cherchez une carte ci-dessus, importez une liste, ou ajoutez une carte depuis sa fiche.</p>';
+    box.innerHTML = `<div class="empty dk-empty-deck"><p class="empty__title">Ce deck est vide</p>
+      <p class="empty__text">Cherchez une carte ci-dessus, importez une liste ou ajoutez une carte depuis sa fiche.</p>
+      <button type="button" class="btn" data-focus-search>Chercher une carte</button></div>`;
   } else {
     box.innerHTML = groups(deck).map(([title, lines]) => {
       const n = lines.reduce((a, l) => a + l.qty, 0);
-      return `<h4 class="dk-group">${esc(title)} <span>${n}</span></h4><ul class="dk-lines">${lines.map((l) => lineHtml(l, own)).join('')}</ul>`;
+      return `<h4 class="dk-group">${esc(title)} <span>${n}</span></h4><ul class="dk-lines">${lines.map((l) => lineHtml(l, state.get(l))).join('')}</ul>`;
     }).join('');
   }
   renderResults(deck);
   updateExport(deck);
 }
 
-function lineHtml(l, own) {
+function lineHtml(l, st) {
   const c = l.card;
   const k = keyOf(c);
-  const st = lineState(l, own);
-  const status = st.missing
-    ? `<span class="dk-own miss">Manque ${st.missing}${st.have ? ` (${st.have} possédée${st.have > 1 ? 's' : ''})` : ''}${st.other ? ` · ${st.other} d'une autre version` : ''}</span>`
-    : `<span class="dk-own ok">${ICON_CHECK}Possédée${st.have > 1 ? ` (${st.have})` : ''}</span>`;
-  return `<li class="dk-line">
+  const price = Number.isFinite(c.mainPrice);
+  let status;
+  if (!st.missing) status = `<span class="tag tag--up">${ICON_CHECK}${st.other ? (st.other === l.qty ? 'Possédée · autre version' : 'Possédée · dont autre version') : 'Possédée'}</span>`;
+  else status = `<span class="tag tag--down">Manque ${st.missing}</span>${st.have ? ` <span class="dk-q">${st.have} possédée${st.have > 1 ? 's' : ''}${st.other ? ' (autre version)' : ''}</span>` : ''}`;
+  return `<li class="dk-line${st.missing ? ' is-missing' : ''}">
     ${thumb(c)}
     <div class="dk-line-meta">
       <button type="button" class="dk-link" data-card="${esc(k)}">${esc(c.name)}</button>
       <span class="dk-line-sub">${esc(c.set || '')}${c.number ? ' · ' + esc(c.number) : ''}</span>
-      <span class="dk-line-price">${c.priceFrom && Number.isFinite(c.mainPrice) ? 'dès ' : ''}${Number.isFinite(c.mainPrice) ? eur(c.mainPrice) : 'Prix inconnu'}${l.qty > 1 && Number.isFinite(c.mainPrice) ? ` <span class="dk-q">· ${eur(c.mainPrice * l.qty)}</span>` : ''}</span>
-      ${status}
+      <span class="dk-line-status">${status}</span>
     </div>
-    <div class="qty-ctrl dk-qty">
-      <button type="button" data-dec="${esc(k)}" aria-label="${l.qty > 1 ? 'Retirer un exemplaire de' : 'Retirer du deck'} ${esc(c.name)}">−</button>
-      <strong aria-label="Quantité">${l.qty}</strong>
-      <button type="button" data-inc="${esc(k)}" aria-label="Ajouter un exemplaire de ${esc(c.name)}"${l.qty >= MAX_QTY ? ' disabled' : ''}>+</button>
+    <div class="dk-line-end">
+      <span class="price price--sm">${price ? `${c.priceFrom ? '<span class="from">dès</span>' : ''}${eur(c.mainPrice)}` : '<span class="dk-q">Sans prix</span>'}</span>
+      <div class="dk-qty">
+        <button type="button" class="icon-btn" data-dec="${esc(k)}" aria-label="${l.qty > 1 ? 'Retirer un exemplaire de' : 'Retirer du deck'} ${esc(c.name)}">−</button>
+        <strong aria-label="Quantité">${l.qty}</strong>
+        <button type="button" class="icon-btn" data-inc="${esc(k)}" aria-label="Ajouter un exemplaire de ${esc(c.name)}"${l.qty >= MAX_QTY ? ' disabled' : ''}>+</button>
+      </div>
     </div>
   </li>`;
 }
@@ -474,12 +580,13 @@ function renderResults(deck) {
       <button type="button" class="dk-res-main" data-res="${i}" aria-label="Fiche de ${esc(c.name)}">
         ${thumb(c)}
         <span class="dk-res-meta"><span class="dk-res-name">${esc(c.name)}</span>
-          <span class="dk-line-sub">${esc(c.set || '')}${c.number ? ' · ' + esc(c.number) : ''}</span></span>
-        <span class="dk-res-price">${c.priceFrom && Number.isFinite(c.mainPrice) ? '<small>dès</small> ' : ''}${eur(c.mainPrice)}${q ? `<small class="dk-indeck">×${q} dans le deck</small>` : ''}</span>
+          <span class="dk-line-sub">${esc(c.set || '')}${c.number ? ' · ' + esc(c.number) : ''}</span>
+          ${q ? `<span class="dk-indeck">×${q} dans le deck</span>` : ''}</span>
+        <span class="price price--sm">${Number.isFinite(c.mainPrice) ? `${c.priceFrom ? '<span class="from">dès</span>' : ''}${eur(c.mainPrice)}` : '<span class="dk-q">—</span>'}</span>
       </button>
-      <button type="button" class="dk-plus" data-add-res="${i}" aria-label="Ajouter ${esc(c.name)} (${esc(c.set || '')}${c.number ? ' ' + esc(c.number) : ''}) au deck">+</button>
+      <button type="button" class="icon-btn dk-plus" data-add-res="${i}" aria-label="Ajouter ${esc(c.name)} (${esc(c.set || '')}${c.number ? ' ' + esc(c.number) : ''}) au deck">${ICON_PLUS}</button>
     </li>`;
-  }).join('') + (more > 0 ? `<li><button type="button" class="btn ghost dk-more" data-more>Afficher ${plural(more, 'autre résultat', 'autres résultats')}</button></li>` : '');
+  }).join('') + (more > 0 ? `<li><button type="button" class="btn btn--ghost btn--block dk-more" data-more>Afficher ${plural(more, 'autre résultat', 'autres résultats')}</button></li>` : '');
 }
 
 function exportText(deck) {
@@ -530,7 +637,10 @@ function parseList(text, game) {
 }
 
 function pick(results, line, game) {
-  const exact = results.filter((c) => fold(baseName(c)) === fold(line.name) || fold(c.name) === fold(line.name));
+  const want = fold(line.name);
+  const exact = results.filter((c) => fold(baseName(c)) === want || fold(c.name) === want
+    // One Piece / Lorcana : une ligne peut donner le code de la carte (« 4 OP01-016 »)
+    || (game === 'onepiece' && fold(String(c.number || '').split(' ')[0]) === want));
   if (line.setCode) {
     const p = exact.find((c) => String(c.setCode || '').toUpperCase() === line.setCode
       && (!line.num || String(c.number || '').split('/')[0].replace(/^0+/, '') === line.num.replace(/^0+/, '')));
@@ -557,13 +667,14 @@ async function runImport(deck, text) {
   if (!lines.length) { log.innerHTML = '<p class="dk-msg">Aucune ligne reconnue. Format attendu : « 4 Nom de la carte » par ligne.</p>'; return; }
   setBusy(true);
   const missing = [], approx = [];
-  let done = 0, cards = 0;
+  let done = 0, cards = 0, offline = false;
   for (const line of lines) {
     log.innerHTML = `<p class="dk-msg" role="status" aria-live="polite">Import : ${done + 1} / ${lines.length} — ${esc(line.name)}</p>
-      <progress class="dk-bar" max="${lines.length}" value="${done}">${done} sur ${lines.length}</progress>`;
+      <progress class="dk-progressbar dk-bar" max="${lines.length}" value="${done}">${done} sur ${lines.length}</progress>`;
     try {
       // une seule nouvelle tentative après une erreur passagère (service saturé, réseau)
       const res = await search(deck.game, line.name).catch(() => sleep(1200).then(() => search(deck.game, line.name)));
+      if (res?.offline) offline = true;
       const hit = pick(res || [], line, deck.game);
       if (!hit) missing.push(line);
       else {
@@ -581,10 +692,12 @@ async function runImport(deck, text) {
   }
   setBusy(false);
   const ok = done - missing.length;
+  if (ui.deckId === deck.id) toast(`${plural(cards, 'carte importée', 'cartes importées')}${missing.length ? ` · ${missing.length} non trouvée${missing.length > 1 ? 's' : ''}` : ''}`, { tone: missing.length ? undefined : 'success' });
   const out = part('importlog');
   if (!out) return;
   out.innerHTML = `<p class="dk-msg" role="status" aria-live="polite"><strong>${plural(ok, 'ligne importée', 'lignes importées')}</strong> (${plural(cards, 'carte', 'cartes')}) sur ${lines.length}.</p>
     ${approx.length ? `<p class="dk-sub">À vérifier (nom différent, premier résultat retenu) :</p><ul class="dk-log">${approx.map(([l, c]) => `<li>« ${esc(l.name)} » → ${esc(c.name)}</li>`).join('')}</ul>` : ''}
+    ${offline ? '<p class="dk-sub">Service des prix indisponible : cartes ajoutées sans prix. Utilisez « Actualiser les prix » plus tard.</p>' : ''}
     ${missing.length ? `<p class="dk-sub">Non trouvées :</p><ul class="dk-log dk-log-miss">${missing.map((l) => `<li>${esc(l.raw)}${l.why ? ` <span class="dk-q">(${esc(l.why)})</span>` : ''}</li>`).join('')}</ul>` : ''}`;
 }
 
@@ -595,7 +708,7 @@ async function refreshDeck(deck) {
   const lines = [...deck.cards];
   for (const l of lines) {
     i++;
-    setProgress(`<p class="dk-msg">Actualisation des prix : ${i} / ${lines.length}</p><progress class="dk-bar" max="${lines.length}" value="${i - 1}">${i - 1} sur ${lines.length}</progress>`);
+    setProgress(`<p class="dk-msg">Actualisation des prix : ${i} / ${lines.length}</p><progress class="dk-progressbar dk-bar" max="${lines.length}" value="${i - 1}">${i - 1} sur ${lines.length}</progress>`);
     try {
       await throttle();
       const full = await app.refreshCard(asCard(l.card));
@@ -620,16 +733,30 @@ async function refreshDeck(deck) {
   }
 }
 
-async function copyText(text, ta, out) {
-  try {
-    await navigator.clipboard.writeText(text);
-    out.textContent = 'Liste copiée.';
-  } catch {
+/** Copie dans le presse-papiers (repli : zone de texte temporaire) ; renvoie true si c'est fait. */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* refusé : repli */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.className = 'visually-hidden';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* refusé */ }
+  ta.remove();
+  return ok;
+}
+
+/** Copie + toast ; si la copie est refusée, montre le texte sélectionné pour une copie à la main. */
+async function copyWithToast(text, okMsg, deck) {
+  if (await copyText(text)) { toast(okMsg, { tone: 'success' }); return; }
+  const panel = root.querySelector('#dk-export');
+  const ta = root.querySelector('#dk-export-text');
+  if (panel && ta) {
+    ta.value = text; panel.hidden = false;
+    root.querySelector('[data-toggle="export"]')?.setAttribute('aria-expanded', 'true');
     ta.focus(); ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch { /* refusé */ }
-    out.textContent = ok ? 'Liste copiée.' : 'Copie impossible ici : le texte est sélectionné, copiez-le à la main.';
+    if (deck) setTimeout(() => updateExport(deck), 60000);
   }
+  toast('Copie impossible ici : le texte est sélectionné, copiez-le à la main.', { tone: 'error' });
 }
 
 /* ---------------- Évènements de l'onglet ---------------- */
@@ -650,11 +777,12 @@ function bindView() {
     if (!t || !root.contains(t)) return;
     const ds = t.dataset;
     if ('new' in ds) {
-      ui.newOpen = !ui.newOpen || !decks.length;
+      ui.newOpen = true;
       renderList();
-      if (ui.newOpen) root.querySelector('#dk-new-name')?.focus();
+      root.querySelector('#dk-new-name')?.focus();
       return;
     }
+    if ('newCancel' in ds) { ui.newOpen = false; renderList(); root.querySelector('[data-new]')?.focus(); return; }
     if (ds.open) { ui.deckId = ds.open; ui.renaming = null; render(); window.scrollTo(0, 0); root.querySelector('.dk-back')?.focus(); return; }
     if (ds.rename) { ui.renaming = ds.rename; renderList(); return; }
     if ('renameCancel' in ds) {
@@ -671,22 +799,59 @@ function bindView() {
       const copy = { ...JSON.parse(JSON.stringify(d)), id: newId(), name: `${d.name} (copie)`.slice(0, 60), createdAt: now, updatedAt: now };
       decks.push(copy);
       save(copy);
-      ui.msg = `Deck « ${copy.name} » créé.`;
       renderList();
+      toast(`Deck « ${copy.name} » créé.`, { tone: 'success' });
       return;
     }
     if (ds.del) {
       const d = deckById(ds.del);
-      if (!d || !confirm(`Supprimer le deck « ${d.name} » ? Cette action est définitive.`)) return;
+      if (!d) return;
+      const at = decks.indexOf(d);
       decks = decks.filter((x) => x !== d);
       save();
-      ui.msg = `Deck « ${d.name} » supprimé.`;
       renderList();
+      root.querySelector('[data-new]')?.focus();
+      // pas de boîte de confirmation : suppression immédiate, annulable depuis le toast
+      toast(`Deck « ${d.name} » supprimé.`, {
+        action: 'Annuler',
+        onAction: () => {
+          if (deckById(d.id)) return;
+          decks.splice(Math.min(at, decks.length), 0, d);
+          save();
+          if (!ui.deckId) renderList();
+          toast(`Deck « ${d.name} » rétabli.`, { tone: 'success' });
+        },
+      });
       return;
     }
     const deck = ui.deckId && deckById(ui.deckId);
     if (!deck) return;
-    if ('back' in ds) { ui.deckId = null; renderList(); window.scrollTo(0, 0); return; }
+    if ('back' in ds) {
+      const id = ui.deckId;
+      ui.deckId = null; renderList(); window.scrollTo(0, 0);
+      root.querySelector(`[data-open="${CSS.escape(id)}"]`)?.focus();
+      return;
+    }
+    if (ds.ownMode) {
+      if (ds.ownMode === 'exact') deck.exact = true; else delete deck.exact;
+      save(deck); updateDeck(deck);
+      root.querySelector(`[data-own-mode="${ds.ownMode}"]`)?.focus();
+      return;
+    }
+    if (ds.fmt) {
+      if (ds.fmt === 'commander') deck.format = 'commander'; else delete deck.format;
+      save(deck); updateDeck(deck);
+      root.querySelector(`[data-fmt="${ds.fmt}"]`)?.focus();
+      return;
+    }
+    if ('copyMissing' in ds) {
+      const own = owned();
+      const text = missingText(deck, own);
+      const n = stats(deck, own).missing;
+      copyWithToast(text, `Liste des manquantes copiée (${plural(n, 'carte', 'cartes')}).`, deck);
+      return;
+    }
+    if ('focusSearch' in ds) { root.querySelector('#dk-q')?.focus(); return; }
     if (ds.card) { const l = deck.cards.find((x) => keyOf(x.card) === ds.card); if (l) openCard(l.card); return; }
     if (ds.inc || ds.dec) {
       const k = ds.inc || ds.dec;
@@ -708,7 +873,8 @@ function bindView() {
       const q = addCard(deck, c, 1);
       save(deck);
       updateDeck(deck);
-      part('searchmsg').textContent = q ? `${c.name} ajoutée (×${q} dans le deck).` : `Le deck contient déjà ${MAX_LINES} cartes différentes.`;
+      part('searchmsg').textContent = '';
+      toast(q ? `${baseName(c)} ajoutée (×${q} dans le deck).` : `Le deck contient déjà ${MAX_LINES} cartes différentes.`, { tone: q ? 'success' : 'error' });
       root.querySelector(`[data-add-res="${Number(ds.addRes)}"]`)?.focus();
       return;
     }
@@ -723,7 +889,7 @@ function bindView() {
     }
     if ('copy' in ds) {
       const ta = root.querySelector('#dk-export-text');
-      copyText(ta.value, ta, root.querySelector('.dk-copied'));
+      copyWithToast(ta.value, 'Liste du deck copiée.', deck);
     }
   });
 
@@ -737,15 +903,16 @@ function bindView() {
       ui.newOpen = false;
       ui.deckId = d.id;
       render();
+      window.scrollTo(0, 0);
       root.querySelector('#dk-q')?.focus();
+      toast(`Deck « ${d.name} » créé.`, { tone: 'success' });
       return;
     }
     if (f.dataset.renameForm) {
       const d = deckById(f.dataset.renameForm);
       const name = fv(f, 'name').trim().slice(0, 60);
-      if (d && name) { d.name = name; save(d); ui.msg = 'Deck renommé.'; }
       ui.renaming = null;
-      renderList();
+      if (d && name && name !== d.name) { d.name = name; save(d); renderList(); toast('Deck renommé.', { tone: 'success' }); } else renderList();
       root.querySelector(`[data-rename="${CSS.escape(d?.id || '')}"]`)?.focus();
       return;
     }
@@ -760,13 +927,14 @@ function bindView() {
       try {
         const res = await search(deck.game, text);
         if (seq !== ui.seq || ui.deckId !== deck.id) return;
-        ui.results = (res || []).slice(0, 60);
+        ui.results = (res || []).slice(0, 300);
         ui.showAll = false;
-        msg.textContent = ui.results.length ? `${plural(ui.results.length, 'résultat', 'résultats')} pour « ${text} ». Touchez + pour ajouter.` : `Aucune carte trouvée pour « ${text} ».`;
+        msg.textContent = (res?.notice ? `${res.notice} ` : '')
+          + (ui.results.length ? `${plural(ui.results.length, 'résultat', 'résultats')} pour « ${text} ». Touchez + pour ajouter.` : `Aucune carte trouvée pour « ${text} ».`);
       } catch (err) {
         if (seq !== ui.seq) return;
         ui.results = [];
-        msg.textContent = err?.message || 'Recherche impossible pour le moment.';
+        msg.textContent = err?.message || 'Recherche impossible pour le moment, réessayez.';
       }
       renderResults(deck);
       return;
@@ -777,23 +945,25 @@ function bindView() {
     }
   });
 
+  root.addEventListener('toggle', (e) => { if (e.target.classList?.contains('dk-rules')) ui.rulesOpen = e.target.open; }, true);
+
   root.addEventListener('change', (e) => {
     if (e.target.id === 'dk-new-game') {
+      const g = isGame(e.target.value) ? e.target.value : 'pokemon';
       const fmt = root.querySelector('[data-format]');
-      if (fmt) fmt.hidden = e.target.value !== 'magic';
-    }
-    if ('formatSelect' in e.target.dataset) {
-      const deck = ui.deckId && deckById(ui.deckId);
-      if (!deck) return;
-      if (e.target.value === 'commander') deck.format = 'commander'; else delete deck.format;
-      save(deck);
-      updateDeck(deck);
-      root.querySelector('#dk-fmt')?.focus();
+      if (fmt) fmt.hidden = g !== 'magic';
+      const form = root.querySelector('#dk-new');
+      if (form) form.dataset.game = g;
+      const nm = root.querySelector('#dk-new-name');
+      if (nm) nm.placeholder = ex(g, 'deck');
     }
   });
 
   // Échap annule le renommage et rend le focus au bouton « Renommer »
   root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && e.target.closest('#dk-new') && decks.length) {
+      e.preventDefault(); ui.newOpen = false; renderList(); root.querySelector('[data-new]')?.focus(); return;
+    }
     const f = e.key === 'Escape' && e.target.closest('[data-rename-form]');
     if (!f) return;
     e.preventDefault();
@@ -812,16 +982,15 @@ function sectionHtml(card, msg = '') {
   const inDecks = list.map((d) => [d, d.cards.find((l) => keyOf(l.card) === k)]).filter(([, l]) => l);
   const sel = lastDeck[card.game] && list.some((d) => d.id === lastDeck[card.game]) ? lastDeck[card.game] : list[0]?.id;
   const uid = `dk-s-${Math.random().toString(36).slice(2, 7)}`;
-  return `<h3 class="dk-sec-h">Ajouter à un deck</h3>
-    ${inDecks.length ? `<p class="dk-sec-in">Dans : ${inDecks.map(([d, l]) => `${esc(d.name)} <span class="dk-q">×${l.qty}</span>`).join(', ')}</p>` : ''}
+  return `${inDecks.length ? `<p class="dk-sec-in">Déjà dans : ${inDecks.map(([d, l]) => `${esc(d.name)} <span class="dk-q">×${l.qty}</span>`).join(', ')}</p>` : ''}
     ${list.length ? `<form class="dk-sec-form" data-sec-add>
         <label class="visually-hidden" for="${uid}">Deck ${esc(GAME_LABEL[card.game])}</label>
-        <select id="${uid}" name="deck">${list.map((d) => `<option value="${esc(d.id)}"${d.id === sel ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
-        <button type="submit" class="btn primary">Ajouter</button>
+        <select class="select" id="${uid}" name="deck">${list.map((d) => `<option value="${esc(d.id)}"${d.id === sel ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
+        <button type="submit" class="btn">Ajouter</button>
       </form>`
     : `<form class="dk-sec-form" data-sec-new>
         <label class="visually-hidden" for="${uid}">Nom du nouveau deck ${esc(GAME_LABEL[card.game])}</label>
-        <input id="${uid}" name="name" maxlength="60" required autocomplete="off" placeholder="Nouveau deck ${esc(GAME_LABEL[card.game])}">
+        <input class="input" id="${uid}" name="name" maxlength="60" required autocomplete="off" placeholder="Nom du nouveau deck ${esc(GAME_LABEL[card.game])}">
         <button type="submit" class="btn">Créer et ajouter</button>
       </form>`}
     <p class="dk-sec-msg" role="status" aria-live="polite">${msg}</p>`;
@@ -830,6 +999,14 @@ function sectionHtml(card, msg = '') {
 const detailSection = {
   id: 'decks',
   order: 30,
+  title: 'Ajouter à un deck',
+  /** Résumé de la ligne repliée de la fiche : « Dans 2 decks » / « Aucun deck ». */
+  summary(card) {
+    if (!card || !isGame(card.game)) return '';
+    const k = keyOf(card);
+    const n = decks.filter((d) => d.game === card.game && d.cards.some((l) => keyOf(l.card) === k)).length;
+    return n ? `Dans ${plural(n, 'deck', 'decks')}` : 'Aucun deck';
+  },
   render(card) {
     if (!card || card.kind === 'sealed' || !isGame(card.game) || typeof card.id !== 'string') return '';
     return sectionHtml(card);
@@ -846,8 +1023,10 @@ const detailSection = {
       const q = addCard(deck, card, 1);
       save(deck);
       lastDeck[card.game] = deck.id;
-      el.innerHTML = sectionHtml(card, q ? `<span class="up">${ICON_CHECK}Ajoutée à « ${esc(deck.name)} » (×${q} dans le deck).</span>`
-        : `Le deck contient déjà ${MAX_LINES} cartes différentes.`);
+      el.innerHTML = sectionHtml(card, q ? '' : `Le deck contient déjà ${MAX_LINES} cartes différentes.`);
+      const sum = el.closest('details')?.querySelector('.dsec__val'); // résumé de la ligne repliée (« Dans 1 deck »)
+      if (sum) sum.textContent = detailSection.summary(card);
+      if (q) toast(`Ajoutée à « ${deck.name} » (×${q} dans le deck).`, { tone: 'success' });
       el.classList.remove('dk-flash'); void el.offsetWidth; el.classList.add('dk-flash');
       el.querySelector('[type="submit"]')?.focus();
       render();

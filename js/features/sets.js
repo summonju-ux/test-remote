@@ -3,8 +3,8 @@
 // progression), puis le détail d'une extension carte par carte : ce que l'on a, ce qui manque, ce que ça vaut.
 // Sources : Pokémon → pokemontcg.io ; Magic → Scryfall ; Yu-Gi-Oh! → YGOPRODeck ;
 // One Piece et Lorcana → base locale (data/<jeu>.json) + price guide Cardmarket (data/<jeu>-prices.json).
-import { esc, eur, GAME_LABEL, GAMES, CM_GAME, isGame, keyOf, itemValue, load, store, on, hooks } from '../core.js';
-import { safeUrl, safeImage, ygoImage } from '../api.js';
+import { esc, eur, GAME_LABEL, CM_GAME, isGame, keyOf, itemValue, load, store, on } from '../core.js';
+import { safeUrl, safeImage, ygoImage, fold, nameRank } from '../api.js';
 
 const SCRYFALL = 'https://api.scryfall.com';
 const PTCG = 'https://api.pokemontcg.io/v2';
@@ -23,7 +23,6 @@ const SOURCE = {
   lorcana: 'Prix tendance du price guide Cardmarket',
 };
 
-const ICON = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14.5 17.5l2.2 2.2 4-4.6"/></svg>';
 const CHEVRON = '<svg class="sets-chev" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 const BACK = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>';
 const TICK = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -35,7 +34,6 @@ const LIST_ICO = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h11M9
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const pos = (v) => { const n = num(v); return n !== null && n > 0 ? n : null; };
-const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const isoDate = (d) => (typeof d === 'string' && /^\d{4}[-/]\d{2}[-/]\d{2}/.test(d) ? d.slice(0, 10).replace(/\//g, '-') : '');
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -331,7 +329,9 @@ ui.view = prefs.view === 'list' ? 'list' : 'grid';
 ui.sort = ['number', 'price-desc', 'price-asc'].includes(prefs.sort) ? prefs.sort : 'number';
 const savePrefs = () => store(PREFS_KEY, { view: ui.view, sort: ui.sort });
 
-const isActive = () => ui.root?.classList.contains('active');
+// visible = onglet Explorer affiché et segment « Séries » choisi (fourni par js/features/explore.js)
+export const pane = { mount: mountPane, show: showPane, isVisible: () => false };
+const isActive = () => !!ui.root && pane.isVisible();
 
 function render() {
   if (!ui.root) return;
@@ -341,28 +341,20 @@ function render() {
 
 /* ----- Écran 1 : liste des extensions ----- */
 
-// Le sélecteur de jeu du haut de l'appli, s'il est visible sur cet onglet, suffit : on n'en affiche pas un second.
-const topSwitchVisible = () => { const t = document.querySelector('.topbar .game-switch'); return !!(t && t.offsetParent !== null && getComputedStyle(t).visibility !== 'hidden'); };
-
-function gameSwitch() {
-  if (topSwitchVisible()) return '';
-  return `<div class="sets-games" role="group" aria-label="Jeu">${GAMES.map((g) =>
-    `<button type="button" data-sgame="${g}" aria-pressed="${g === ui.game}">${esc(GAME_LABEL[g])}</button>`).join('')}</div>`;
-}
+// Le jeu se choisit uniquement avec le sélecteur global de la barre du haut (visible sur Explorer).
 
 function renderList() {
   const r = ui.root;
   const seq = ++ui.seq;
   r.innerHTML = `<div class="sets-wrap">
-    <header class="sets-intro"><h2>Séries</h2><p>Chaque extension carte par carte : ce qui vous manque et ce que vaut ce que vous avez.</p></header>
-    ${gameSwitch()}
-    <form class="sets-search" role="search" data-sform>
+    <p class="screen-sub sets-intro">Chaque extension ${esc(GAME_LABEL[ui.game])} carte par carte : ce qui vous manque, ce que vaut ce que vous avez.</p>
+    <form class="sets-search xp-search" role="search" data-sform>
       <label class="visually-hidden" for="sets-q">Rechercher une extension</label>
-      <input id="sets-q" type="search" placeholder="Rechercher une extension" autocomplete="off" enterkeyhint="search" maxlength="60" value="${esc(ui.query)}">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="sets-q" class="input" type="search" placeholder="Nom ou code d'extension" autocomplete="off" enterkeyhint="search" maxlength="60" value="${esc(ui.query)}">
     </form>
     <div class="sets-list-body" data-body><p class="sets-status" role="status" aria-live="polite"><span class="sets-spin" aria-hidden="true"></span>Chargement des extensions ${esc(GAME_LABEL[ui.game])}…</p></div>
   </div>`;
-  r.querySelector('[data-sgame][aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const game = ui.game;
   loadSets(game).then(async (sets) => {
     const owned = await ownedBySet(game, sets);
@@ -399,12 +391,17 @@ function fillList() {
   const sets = ui.sets || [];
   const owned = ui.owned || new Map();
   const q = fold(ui.query);
-  const match = (s) => !q || fold(`${s.name} ${s.code} ${s.series || ''}`).includes(q);
+  // « OP-05 », « op05 », « mh2 »… : comparaison aussi sans espaces ni tirets
+  const qc = q.replace(/ /g, '');
+  const match = (s) => { if (!q) return true; const h = fold(`${s.name} ${s.code} ${s.series || ''}`); return h.includes(q) || h.replace(/ /g, '').includes(qc); };
+  // pertinence : code exact (« MH2 »), puis proximité du nom (identique, début, mots…), puis l'ordre d'origine
+  const score = (s) => (fold(s.code).replace(/ /g, '') === qc ? 0 : 1 + nameRank(s.name, ui.query));
   const mine = sets.filter((s) => owned.get(s.id) && match(s))
     .sort((a, b) => (owned.get(b.id) / (b.total || 1)) - (owned.get(a.id) / (a.total || 1)) || owned.get(b.id) - owned.get(a.id));
   const mineIds = new Set(mine.map((s) => s.id));
   // sans recherche : extensions principales ; avec recherche : toutes
-  const rest = sets.filter((s) => !mineIds.has(s.id) && (q ? match(s) : s.main));
+  let rest = sets.filter((s) => !mineIds.has(s.id) && (q ? match(s) : s.main));
+  if (q) rest = rest.map((s, i) => [score(s), i, s]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   const shown = rest.slice(0, ui.listLimit);
   const offline = sets[0]?.offline;
   body.innerHTML = `
@@ -452,19 +449,19 @@ function renderSet() {
   const meta = [s.code && s.code !== s.name ? s.code : '', s.date ? (future ? `sortie prévue ${frMonth(s.date)}` : `sortie ${frMonth(s.date)}`) : '', s.series || '']
     .filter(Boolean).join(' · ');
   ui.root.innerHTML = `<div class="sets-wrap">
-    <div class="sets-nav"><button type="button" class="sets-back" data-back>${BACK}<span>Séries</span></button><span class="sets-game">${esc(GAME_LABEL[game])}</span></div>
+    <div class="sets-nav"><button type="button" class="btn btn--ghost sets-back" data-back>${BACK}<span>Séries</span></button><span class="sets-game" data-game="${esc(game)}"><span class="game-dot" aria-hidden="true"></span>${esc(GAME_LABEL[game])}</span></div>
     <header class="sets-title"><h2 tabindex="-1" data-title>${esc(s.name)}</h2>${meta ? `<p>${esc(meta)}</p>` : ''}</header>
     <div data-summary></div>
     <div class="sets-tools">
-      <div class="sets-seg" role="group" aria-label="Afficher" data-filters></div>
+      <div class="seg seg--block sets-seg" role="group" aria-label="Afficher" data-filters></div>
       <div class="sets-tools-row">
-        <label class="sets-sort"><span>Trier</span>
-          <select data-sort aria-label="Trier les cartes">
+        <label class="sets-sort"><span class="visually-hidden">Trier les cartes</span>
+          <select class="select" data-sort>
             <option value="number"${ui.sort === 'number' ? ' selected' : ''}>Par numéro</option>
             <option value="price-desc"${ui.sort === 'price-desc' ? ' selected' : ''}>Prix décroissant</option>
             <option value="price-asc"${ui.sort === 'price-asc' ? ' selected' : ''}>Prix croissant</option>
           </select></label>
-        <div class="sets-viewtog" role="group" aria-label="Présentation">
+        <div class="seg sets-viewtog" role="group" aria-label="Présentation">
           <button type="button" data-view-mode="grid" aria-pressed="${ui.view === 'grid'}" aria-label="Grille">${GRID_ICO}</button>
           <button type="button" data-view-mode="list" aria-pressed="${ui.view === 'list'}" aria-label="Liste">${LIST_ICO}</button>
         </div>
@@ -517,7 +514,7 @@ function updateSet(entry) {
 
   const counts = { all: cards.length, owned: have, missing: missing.length };
   r.querySelector('[data-filters]').innerHTML = [['all', 'Toutes'], ['owned', 'Possédées'], ['missing', 'Manquantes']].map(([id, label]) =>
-    `<button type="button" data-filter="${id}" aria-pressed="${ui.filter === id}">${label} <span>${counts[id]}</span></button>`).join('');
+    `<button type="button" data-filter="${id}" aria-pressed="${ui.filter === id}">${label} <span class="count">${counts[id]}</span></button>`).join('');
 
   const status = r.querySelector('[data-status]');
   status.innerHTML = loading ? `<span class="sets-spin" aria-hidden="true"></span>Chargement des cartes${cards.length ? ` : ${cards.length} / ${entry.total || '?'}` : '…'}` : '';
@@ -622,8 +619,6 @@ async function openCard(key, btn) {
 function bind(root) {
   root.addEventListener('click', (e) => {
     const t = e.target;
-    const g = t.closest('[data-sgame]');
-    if (g) { selectGame(g.dataset.sgame); return; }
     const row = t.closest('[data-set]');
     if (row) { openSet(row.dataset.set); return; }
     if (t.closest('[data-back]')) { backToList(); return; }
@@ -670,35 +665,24 @@ function refreshSet() {
   if (ui.screen === 'set' && ui.set) updateSet(cardsCache.get(`${ui.game}|${ui.set.id}`));
 }
 
-function selectGame(game) {
-  if (!isGame(game) || game === ui.game) return;
-  // un seul « jeu courant » dans l'appli : le sélecteur du haut suit
-  app.setGame?.(game);
-  if (ui.game !== game) { ui.game = game; resetForGame(); render(); }
-  ui.root.querySelector(`[data-sgame="${game}"]`)?.focus();
-}
-
 function resetForGame() {
   ui.screen = 'list'; ui.set = null; ui.sets = null; ui.owned = null; ui.query = ''; ui.listLimit = LIST_PAGE; ui.listScroll = 0;
 }
 
+function mountPane(el) {
+  ui.root = el;
+  el.classList.add('sets-view');
+  bind(el);
+}
+function showPane() {
+  const g = isGame(app?.state?.game) ? app.state.game : 'pokemon';
+  if (!ui.mounted || ui.game !== g) { ui.mounted = true; ui.game = g; resetForGame(); render(); return; }
+  if (ui.dirty) render();
+}
+
+/** Le volet est affiché par l'onglet Explorer (js/features/explore.js) : ici, seulement les évènements. */
 export function init(a) {
   app = a;
-  hooks.views.push({
-    id: 'sets',
-    label: 'Séries',
-    icon: ICON,
-    mount(el) {
-      ui.root = el;
-      el.classList.add('sets-view');
-      bind(el);
-    },
-    show() {
-      const g = isGame(app.state?.game) ? app.state.game : 'pokemon';
-      if (!ui.mounted || ui.game !== g) { ui.mounted = true; ui.game = g; resetForGame(); render(); return; }
-      if (ui.dirty) render();
-    },
-  });
   on('game:change', ({ game } = {}) => {
     if (!ui.mounted || !isGame(game) || game === ui.game) return;
     ui.game = game; resetForGame();

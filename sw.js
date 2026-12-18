@@ -1,10 +1,10 @@
 // Service worker : met en cache l'interface pour un lancement rapide / hors ligne.
 // Les prix passent toujours par le réseau.
-const CACHE = 'cardscan-v10';
-const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/hash.js', 'js/recognizer.js', 'js/detect.js', 'js/demo.js', 'js/frame-guard.js', 'js/core.js', 'js/features/index.js',
-  'js/features/my-copy.js', 'js/features/portfolio.js', 'js/features/sets.js', 'js/features/decks.js', 'js/features/sealed.js',
-  'css/features.css', 'css/features/my-copy.css', 'css/features/portfolio.css', 'css/features/sets.css', 'css/features/decks.css', 'css/features/sealed.css',
-  'manifest.webmanifest', 'icons/icon.svg'];
+const CACHE = 'cardscan-v13';
+const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/hash.js', 'js/recognizer.js', 'js/detect.js', 'js/demo.js', 'js/frame-guard.js', 'js/core.js', 'css/base.css', 'fonts/archivo.css', 'fonts/archivo-latin.woff2', 'fonts/archivo-latin-ext.woff2', 'js/features/index.js',
+  'js/features/my-copy.js', 'js/features/portfolio.js', 'js/features/sets.js', 'js/features/decks.js', 'js/features/sealed.js', 'js/features/explore.js', 'js/onboarding.js',
+  'css/features.css', 'css/features/my-copy.css', 'css/features/portfolio.css', 'css/features/sets.css', 'css/features/decks.css', 'css/features/sealed.css', 'css/features/explore.css', 'css/onboarding.css',
+  'manifest.webmanifest', 'icons/icon.svg', 'data/pokemon-fr.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

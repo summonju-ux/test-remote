@@ -40,15 +40,25 @@ export function store(key, value) {
 // `card.kind` vaut 'sealed' pour un produit scellé (coffret, display, booster…).
 
 /** États (barème Cardmarket) et coefficient indicatif appliqué au prix tendance (proche du Near Mint). */
+// Échelle Cardmarket. `id` est stocké dans la collection (ne pas renommer) ; `factor` : coefficient
+// appliqué au prix tendance, qui correspond en pratique à une carte NM (référence ×1).
 export const CONDITIONS = [
-  { id: 'NM', label: 'Near Mint', short: 'NM', factor: 1 },
-  { id: 'EX', label: 'Excellent', short: 'EX', factor: 0.85 },
-  { id: 'GD', label: 'Good', short: 'GD', factor: 0.7 },
-  { id: 'LP', label: 'Light Played', short: 'LP', factor: 0.55 },
-  { id: 'PL', label: 'Played', short: 'PL', factor: 0.4 },
-  { id: 'PO', label: 'Poor', short: 'PO', factor: 0.25 },
-];
-export const conditionOf = (id) => CONDITIONS.find((c) => c.id === id) || CONDITIONS[0];
+  { id: 'MT', label: 'Mint', short: 'MT', factor: 1, desc: 'parfaite, comme sortie du booster' },
+  { id: 'NM', label: 'Near Mint', short: 'NM', factor: 1, desc: 'quasi neuve, aucun défaut visible' },
+  { id: 'EX', label: 'Excellent', short: 'EX', factor: 0.85, desc: 'légers défauts (coins, bords)' },
+  { id: 'GD', label: 'Good', short: 'GD', factor: 0.7, desc: 'usure visible' },
+  { id: 'LP', label: 'Light Played', short: 'LP', factor: 0.55, desc: 'bien jouée, rayures et bords usés' },
+  { id: 'PL', label: 'Played', short: 'PL', factor: 0.4, desc: 'très jouée, pliures légères possibles' },
+  { id: 'PO', label: 'Poor', short: 'PO', factor: 0.25, desc: 'très abîmée' },
+].map((c) => ({ ...c, name: `${c.label} (${c.short})` })); // « Near Mint (NM) »
+const NM = CONDITIONS.find((c) => c.id === 'NM');
+/** État d'un exemplaire ; non précisé ou inconnu : NM (la référence des prix). */
+export const conditionOf = (id) => CONDITIONS.find((c) => c.id === id) || NM;
+/** <option> d'un sélecteur d'état (nom complet, description en infobulle). */
+export const conditionOptions = (selected) => CONDITIONS.map((c) =>
+  `<option value="${c.id}" title="${esc(c.desc)}"${c.id === selected ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+/** Rappel affiché sous les sélecteurs d'état. */
+export const CONDITION_HINT = 'Les cotes Cardmarket correspondent à une carte Near Mint (NM) : les états inférieurs appliquent une décote.';
 export const LANGS = [['fr', 'Français'], ['en', 'Anglais'], ['ja', 'Japonais'], ['de', 'Allemand'], ['it', 'Italien'], ['es', 'Espagnol'], ['pt', 'Portugais'], ['zh', 'Chinois'], ['ko', 'Coréen']];
 
 /** Prix unitaire de référence d'un exemplaire : version choisie, puis état. null si inconnu. */
@@ -85,6 +95,142 @@ export const hooks = {
   priceProviders: [],     // { test(card) -> bool, fetch(card) -> Promise<card|null> } pour actualiser une cote
 };
 
+/* ---------- Toast (retour transitoire) ---------- */
+/**
+ * Affiche un message bref au-dessus de la barre d'onglets. Un seul à la fois : un nouveau remplace l'ancien.
+ *   toast('Ajoutée à la collection', { action: 'Annuler', onAction: () => …, timeout: 4000, tone: 'success' })
+ * Options : action (libellé d'un bouton), onAction(), actions: [{ label, onClick }] (plusieurs boutons),
+ *           timeout en ms (4000 par défaut, 6000 s'il y a une action ; 0 = reste jusqu'à close()),
+ *           tone : 'success' | 'error' | undefined (icône).
+ * Renvoie { close() }. Zone aria-live unique (role="status"), créée au premier appel ; si une fiche
+ * <dialog> modale est ouverte, le toast s'affiche dedans pour rester visible et cliquable.
+ * Le minuteur se met en pause tant que le toast a le focus ou est survolé.
+ */
+let toastRegion = null;
+let toastCurrent = null;
+const TOAST_ICON = {
+  success: '<svg class="toast__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
+  error: '<svg class="toast__icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
+};
+export function toast(message, { action, onAction, actions, timeout, tone } = {}) {
+  if (!toastRegion) {
+    toastRegion = document.createElement('div');
+    toastRegion.className = 'toast-region';
+    toastRegion.setAttribute('role', 'status');
+    toastRegion.setAttribute('aria-live', 'polite');
+    toastRegion.setAttribute('aria-atomic', 'true');
+  }
+  const host = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).pop() || document.body;
+  if (toastRegion.parentNode !== host) host.appendChild(toastRegion);
+  toastCurrent?.(true);
+
+  const btns = [...(action ? [{ label: action, onClick: onAction }] : []), ...(actions || [])];
+  const el = document.createElement('div');
+  el.className = `toast${tone ? ` toast--${tone}` : ''}`;
+  el.innerHTML = `${TOAST_ICON[tone] || ''}<p class="toast__msg">${esc(message)}</p>`
+    + btns.map((b, i) => `<button type="button" class="toast__action" data-i="${i}">${esc(b.label)}</button>`).join('');
+  let timer = 0;
+  let closed = false;
+  const ms = timeout ?? (btns.length ? 6000 : 4000);
+  const close = (instant = false) => {
+    if (closed) return;
+    closed = true; clearTimeout(timer);
+    if (toastCurrent === close) toastCurrent = null;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (instant || reduce) { el.remove(); return; }
+    el.classList.add('toast--leaving');
+    setTimeout(() => el.remove(), 220);
+  };
+  const arm = () => { clearTimeout(timer); if (ms > 0) timer = setTimeout(() => close(), ms); };
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('.toast__action');
+    if (!b) return;
+    close();
+    try { btns[+b.dataset.i]?.onClick?.(); } catch (err) { console.error(err); }
+  });
+  el.addEventListener('pointerenter', () => clearTimeout(timer));
+  el.addEventListener('pointerleave', arm);
+  el.addEventListener('focusin', () => clearTimeout(timer));
+  el.addEventListener('focusout', arm);
+  toastCurrent = close;
+  toastRegion.appendChild(el);
+  arm();
+  return { close: () => close() };
+}
+
+/* ---------- Sélecteur de jeu global (topbar) ---------- */
+/**
+ * Branche le menu « <jeu> ▾ » d'index.html (#game-picker) : bouton + listbox (flèches, Début/Fin,
+ * Entrée/Espace pour choisir, Échap pour fermer, lettre = saut au jeu). Appelle onSelect(game) au choix.
+ * Renvoie { update(game) } pour refléter le jeu courant (app.js l'appelle depuis setGame).
+ */
+export function initGamePicker(root, onSelect) {
+  const btn = root.querySelector('.game-picker__btn');
+  const list = root.querySelector('[role="listbox"]');
+  const value = root.querySelector('.game-picker__value');
+  const opts = () => [...list.querySelectorAll('[role="option"]')];
+  let active = 0;
+  const setActive = (i) => {
+    const o = opts();
+    active = (i + o.length) % o.length;
+    o.forEach((x, k) => x.classList.toggle('is-active', k === active));
+    list.setAttribute('aria-activedescendant', o[active].id);
+    o[active].scrollIntoView({ block: 'nearest' });
+  };
+  const isOpen = () => !list.hidden;
+  const open = () => {
+    list.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    setActive(Math.max(0, opts().findIndex((o) => o.getAttribute('aria-selected') === 'true')));
+    list.focus();
+  };
+  const close = (focusBtn = true) => {
+    if (!isOpen()) return;
+    list.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    if (focusBtn) btn.focus();
+  };
+  const choose = (i) => { const g = opts()[i]?.dataset.game; close(); if (g) onSelect(g); };
+
+  btn.addEventListener('click', () => (isOpen() ? close() : open()));
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); }
+  });
+  list.addEventListener('keydown', (e) => {
+    const n = opts().length;
+    if (e.key === 'ArrowDown') setActive(active + 1);
+    else if (e.key === 'ArrowUp') setActive(active - 1);
+    else if (e.key === 'Home') setActive(0);
+    else if (e.key === 'End') setActive(n - 1);
+    else if (e.key === 'Enter' || e.key === ' ') choose(active);
+    else if (e.key === 'Escape') close();
+    else if (e.key === 'Tab') { close(false); return; }
+    else if (/^\w$/.test(e.key)) {
+      const k = opts().findIndex((o, j) => j !== active && o.textContent.trim().toLowerCase().startsWith(e.key.toLowerCase()));
+      if (k >= 0) setActive(k);
+      return;
+    } else return;
+    e.preventDefault();
+  });
+  list.addEventListener('click', (e) => {
+    const o = e.target.closest('[role="option"]');
+    if (o) choose(opts().indexOf(o));
+  });
+  list.addEventListener('pointermove', (e) => {
+    const o = e.target.closest('[role="option"]');
+    if (o) setActive(opts().indexOf(o));
+  });
+  document.addEventListener('pointerdown', (e) => { if (isOpen() && !root.contains(e.target)) close(false); });
+  list.addEventListener('focusout', (e) => { if (isOpen() && !root.contains(e.relatedTarget)) close(false); });
+
+  return {
+    update(game) {
+      opts().forEach((o) => o.setAttribute('aria-selected', String(o.dataset.game === game)));
+      value.textContent = GAME_LABEL[game] || game;
+    },
+  };
+}
+
 /**
  * Objet partagé, complété par app.js au démarrage :
  *   app.state (game, collection, results…), app.demo,
@@ -93,5 +239,6 @@ export const hooks = {
  *   app.searchCards(game, text), app.showView(id), app.setStatus(msg), app.setGame(game),
  *   app.cardRow(card, opts) -> html, app.lineChart(points) -> svg, app.loadBase(game)
  *   app.renderCollection() (panneaux + liste), app.renderCollectionList() (liste seule, ex. après un filtre)
+ *   app.toast(message, opts) -> { close } (voir toast() ci-dessus)
  */
 export const app = { demo: false };

@@ -20,6 +20,18 @@ const SORTS = [
   ['recent', 'Ajout récent'], ['gain', 'Plus-value (%)'], ['change', 'Variation de cote (%)'],
 ];
 const KINDS = [['all', 'Tout'], ['cards', 'Cartes'], ['sealed', 'Scellés']];
+const LAYOUTS = ['list', 'grid'];
+const BACKUP_KEY = 'cardscan.backup.v1';   // { at: dernière sauvegarde JSON, snooze: rappel masqué jusqu'à }
+const REMIND_MIN = 20;                      // rappel de sauvegarde : à partir de 20 éléments…
+const REMIND_DAYS = 30;                     // …sans sauvegarde depuis 30 jours (et « Plus tard » = 30 jours de calme)
+const DAY = 86400000;
+const ICO = {
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  sort: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>',
+  list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>',
+  save: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>',
+};
 
 let app;
 const isSealed = (it) => it.card?.kind === 'sealed';
@@ -64,7 +76,7 @@ function recordSnapshot(items) {
 
 /* ---------------- État de l'affichage (filtres, tri…) ---------------- */
 
-const defaultView = () => ({ q: '', game: 'all', kind: 'all', sort: 'value-desc', range: '30', statsOpen: false, backupOpen: false });
+const defaultView = () => ({ q: '', game: 'all', kind: 'all', sort: 'value-desc', range: '30', layout: 'list', statsOpen: false, backupOpen: false });
 function readView() {
   const v = load(VIEW_KEY, {}, (x) => x && typeof x === 'object' && !Array.isArray(x));
   const d = defaultView();
@@ -74,6 +86,7 @@ function readView() {
     kind: KINDS.some(([k]) => k === v.kind) ? v.kind : d.kind,
     sort: SORTS.some(([k]) => k === v.sort) ? v.sort : d.sort,
     range: RANGES.some(([k]) => k === v.range) ? v.range : d.range,
+    layout: LAYOUTS.includes(v.layout) ? v.layout : d.layout,
     statsOpen: v.statsOpen === true, backupOpen: v.backupOpen === true,
   };
 }
@@ -150,23 +163,86 @@ function inRange(range) {
   return snaps.filter((s) => s.d >= from);
 }
 
-function renderValue(items) {
+/** Variation de la valeur sur la période choisie : { diff, pct, pts } ou null (moins de 2 relevés). */
+function periodChange() {
+  const pts = inRange(view.range);
+  if (pts.length < 2) return null;
+  const a = pts[0], b = pts[pts.length - 1];
+  const diff = b.value - a.value;
+  return { diff, pct: a.value > 0 ? (diff / a.value) * 100 : null, pts };
+}
+const RANGE_LABEL = { 7: 'sur 7 jours', 30: 'sur 30 jours', 365: 'sur 1 an', all: 'depuis le début du suivi' };
+
+/** Mini courbe (sparkline) pour l'en-tête. */
+function sparkline(points) {
+  const W = 96, H = 32, P = 3;
+  const vs = points.map((p) => p.value);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi - lo < 0.01) { lo -= 1; hi += 1; }
+  const x = (i) => P + (i / (points.length - 1)) * (W - 2 * P);
+  const y = (v) => P + (1 - (v - lo) / (hi - lo)) * (H - 2 * P);
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join('');
+  const last = points[points.length - 1];
+  const cls = last.value > points[0].value ? 'up' : last.value < points[0].value ? 'down' : 'flat';
+  return `<svg class="pf-spark ${cls}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}"/>
+    <circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.value).toFixed(1)}" r="2.5"/></svg>`;
+}
+
+/* ---------------- En-tête : variation + mini courbe + période (slot « head ») ---------------- */
+
+function renderTrend(items) {
   recordSnapshot(items);
+  if (!items.length) return '';
+  if (snaps.length < 2) {
+    return '<p class="pf-trend__hint">Évolution visible dès demain : la valeur est relevée chaque jour.</p>';
+  }
+  const ch = periodChange();
+  const range = `<div class="seg pf-range" role="radiogroup" aria-label="Période de la variation">${RANGES.map(([k, l]) =>
+    `<button type="button" role="radio" data-range="${k}" aria-checked="${view.range === k}">${l}</button>`).join('')}</div>`;
+  const delta = ch
+    ? `<p class="pf-trend__delta ${tone(ch.diff)}"><span class="tag tag--${ch.diff > 0 ? 'up' : ch.diff < 0 ? 'down' : ''}"><span aria-hidden="true">${ch.diff > 0 ? '▲' : ch.diff < 0 ? '▼' : '='}</span> ${esc(signed(ch.diff))}${ch.pct !== null ? `<span class="pf-trend__pct"> · ${esc(pct(ch.pct))}</span>` : ''}</span>
+      <span class="visually-hidden">${esc(RANGE_LABEL[view.range])}</span></p>`
+    : '<p class="pf-trend__delta"><span class="pf-trend__hint">Un seul relevé sur cette période</span></p>';
+  return `${ch ? `<button type="button" class="pf-spark-btn" data-open-value aria-label="Voir l'évolution détaillée">${sparkline(ch.pts)}</button>` : ''}
+    <div class="pf-trend__row">${delta}${range}</div>`;
+}
+function bindTrend(root) {
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-open-value]')) { app.openCollectionSheet?.('pf-value'); return; }
+    const b = e.target.closest('[data-range]');
+    if (!b) return;
+    view.range = b.dataset.range; saveView();
+    app.renderCollection();
+    $(`#collection-trend [data-range="${CSS.escape(view.range)}"]`)?.focus();
+  });
+  // flèches dans le groupe de périodes (radiogroup)
+  root.addEventListener('keydown', (e) => {
+    const b = e.target.closest('[data-range]');
+    if (!b || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    const i = RANGES.findIndex(([k]) => k === view.range) + (e.key === 'ArrowRight' ? 1 : -1);
+    view.range = RANGES[(i + RANGES.length) % RANGES.length][0]; saveView();
+    app.renderCollection();
+    $(`#collection-trend [data-range="${CSS.escape(view.range)}"]`)?.focus();
+  });
+}
+
+/* ---------------- Menu : « Évolution et plus-value » ---------------- */
+
+function renderValue(items) {
   if (!items.length && !snaps.length) return '';
   const pts = inRange(view.range);
-  const rangeLabel = { 7: 'sur 7 jours', 30: 'sur 30 jours', 365: 'sur 1 an', all: 'depuis le début du suivi' }[view.range];
+  const rangeLabel = RANGE_LABEL[view.range];
   let chart;
   if (snaps.length < 2) {
-    chart = `<p class="pf-hint">La courbe se construit jour après jour : CardScan enregistre la valeur de votre collection
-      une fois par jour (à l'ouverture, à chaque ajout et à chaque actualisation des cotes).
-      Premier relevé : ${esc(eur(snaps[0]?.value))} le ${esc(fmtDay(snaps[0]?.d || today(), { day: 'numeric', month: 'long' }))}. Revenez demain pour voir l'évolution.</p>`;
+    chart = `<p class="pf-hint">La courbe se construit jour après jour (un relevé par jour). Premier relevé : ${esc(eur(snaps[0]?.value))} le ${esc(fmtDay(snaps[0]?.d || today(), { day: 'numeric', month: 'long' }))}.</p>`;
   } else if (pts.length < 2) {
-    chart = `<p class="pf-hint">Un seul relevé sur cette période. Choisissez une période plus longue ou revenez dans quelques jours.</p>`;
+    chart = '<p class="pf-hint">Un seul relevé sur cette période. Choisissez une période plus longue ou revenez dans quelques jours.</p>';
   } else {
     const a = pts[0], b = pts[pts.length - 1];
     const diff = b.value - a.value;
     const p = a.value > 0 ? (diff / a.value) * 100 : null;
-    chart = `<p class="pf-change ${tone(diff)}"><strong>${esc(signed(diff))}</strong> <span>${esc(pct(p))}</span>
+    chart = `<p class="pf-change ${tone(diff)}"><strong class="price price--md">${esc(signed(diff))}</strong> <span>${esc(pct(p))}</span>
         <small>${esc(rangeLabel)} · ${pts.length} relevés</small></p>
       <div class="pf-chart-box" tabindex="0" aria-describedby="pf-readout"
         aria-label="Graphique de la valeur ; flèches gauche et droite pour parcourir les relevés">
@@ -174,8 +250,8 @@ function renderValue(items) {
       </div>
       <p class="pf-readout" id="pf-readout" aria-live="polite">${esc(fmtDay(b.d, { weekday: 'short', day: 'numeric', month: 'long' }))} : <strong>${esc(eur(b.value))}</strong> · ${b.count} élément${b.count > 1 ? 's' : ''}</p>`;
   }
-  const range = `<div class="pf-seg" role="group" aria-label="Période du graphique">${RANGES.map(([k, l]) =>
-    `<button type="button" data-range="${k}" aria-pressed="${view.range === k}">${l}</button>`).join('')}</div>`;
+  const range = `<div class="seg pf-range" role="radiogroup" aria-label="Période du graphique">${RANGES.map(([k, l]) =>
+    `<button type="button" role="radio" data-range="${k}" aria-checked="${view.range === k}">${l}</button>`).join('')}</div>`;
 
   // plus-value globale sur les éléments qui ont un prix d'achat
   let cost = 0, value = 0, n = 0, unknown = 0;
@@ -187,13 +263,13 @@ function renderValue(items) {
   }
   const gain = n ? `<div class="pf-gain">
       <div><span class="pf-k">Plus-value latente</span>
-        <strong class="${tone(value - cost)}">${esc(signed(value - cost))}</strong>
+        <strong class="price price--md ${tone(value - cost)}">${esc(signed(value - cost))}</strong>
         <span class="${tone(value - cost)}">${cost > 0 ? esc(pct(((value - cost) / cost) * 100)) : ''}</span></div>
       <p>Sur ${n} élément${n > 1 ? 's' : ''} avec prix d'achat : payé ${esc(eur(cost))}, estimé ${esc(eur(value))}.${unknown ? ` ${unknown} autre${unknown > 1 ? 's' : ''} sans cote connue.` : ''}</p>
     </div>`
-    : `<p class="pf-hint pf-gain-empty">Indiquez un prix d'achat dans la fiche d'une carte pour suivre vos plus-values.</p>`;
+    : '<p class="pf-hint pf-gain-empty">Indiquez un prix d\'achat dans la fiche d\'une carte pour suivre vos plus-values.</p>';
 
-  return `<div class="pf-head"><h2>Valeur de la collection</h2>${snaps.length > 1 ? range : ''}</div>${chart}${gain}`;
+  return `<div class="pf-head"><h3 class="pf-title">Évolution et plus-value</h3>${snaps.length > 1 ? range : ''}</div>${chart}${gain}`;
 }
 
 function bindValue(root) {
@@ -337,33 +413,63 @@ function transform(items) {
 let lastShown = 0;
 let focusState = null; // champ de la barre d'outils qui avait le focus avant un nouveau rendu
 
-function renderTools(items) {
-  const active = document.activeElement;
-  focusState = active && active.closest?.('[data-panel="pf-tools"]') && active.name
-    ? { name: active.name, start: active.selectionStart, end: active.selectionEnd } : null;
-  if (items.length < 2) return '';
+const SORT_SHORT = { 'value-desc': 'valeur ↓', 'value-asc': 'valeur ↑', name: 'nom A → Z', recent: 'ajout récent', gain: 'plus-value', change: 'variation' };
+const isFiltered = () => !!(view.q || view.game !== 'all' || view.kind !== 'all');
+
+function chipsHtml(items) {
   const games = GAMES.filter((g) => items.some((it) => it.card.game === g));
   if (view.game !== 'all' && !games.includes(view.game)) view.game = 'all';
   const hasSealed = items.some(isSealed), hasCards = items.some((it) => !isSealed(it));
+  if (!(hasSealed && hasCards)) view.kind = 'all';
+  const n = (f) => items.filter(f).reduce((s, it) => s + it.qty, 0);
+  const chip = (attr, val, cur, label, count, extra = '') =>
+    `<button type="button" class="chip" ${attr}="${esc(val)}" aria-pressed="${cur === val}"${extra}>${label}${count !== null ? ` <span class="pf-chip-n">${count}</span>` : ''}</button>`;
+  const out = [];
+  if (games.length > 1) {
+    out.push(chip('data-fgame', 'all', view.game, 'Tous', null));
+    for (const g of games) out.push(chip('data-fgame', g, view.game, `<span class="game-dot" aria-hidden="true"></span>${esc(GAME_LABEL[g])}`, n((it) => it.card.game === g), ` data-game="${g}"`));
+  }
+  if (hasSealed && hasCards) {
+    if (out.length) out.push('<span class="pf-chips-sep" aria-hidden="true"></span>');
+    out.push(chip('data-fkind', 'cards', view.kind, 'Cartes', n((it) => !isSealed(it))), chip('data-fkind', 'sealed', view.kind, 'Scellés', n(isSealed)));
+  }
+  return out.join('');
+}
+
+function renderTools(items) {
+  const active = document.activeElement;
+  focusState = active && active.closest?.('[data-panel="pf-tools"]') && (active.name || active.dataset?.focusKey)
+    ? { name: active.name, key: active.dataset?.focusKey, start: active.selectionStart, end: active.selectionEnd } : null;
+  if (items.length < 2) return '';
   const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
-  const filtered = view.q || view.game !== 'all' || view.kind !== 'all';
+  const chips = chipsHtml(items);
   return `<form class="pf-tools" role="search" aria-label="Filtrer la collection">
-    <div class="pf-search">
-      <label for="pf-q" class="visually-hidden">Rechercher dans la collection</label>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-      <input id="pf-q" name="q" type="search" autocomplete="off" enterkeyhint="search" maxlength="100"
-        placeholder="Nom, extension, numéro…" value="${esc(view.q)}">
+    <div class="pf-tools__row">
+      <div class="pf-search">
+        <label for="pf-q" class="visually-hidden">Rechercher dans la collection</label>
+        ${ICO.search}
+        <input id="pf-q" name="q" type="search" autocomplete="off" enterkeyhint="search" maxlength="100"
+          placeholder="Chercher" value="${esc(view.q)}">
+      </div>
+      <label class="pf-sort" title="Trier"><span class="visually-hidden">Trier la collection</span>${ICO.sort}
+        <select name="sort">${SORTS.map(([k, l]) => opt(k, l, view.sort)).join('')}</select></label>
+      <div class="seg pf-layout" role="radiogroup" aria-label="Affichage">
+        <button type="button" role="radio" data-layout="list" data-focus-key="layout-list" aria-checked="${view.layout === 'list'}" aria-label="Liste" title="Liste">${ICO.list}</button>
+        <button type="button" role="radio" data-layout="grid" data-focus-key="layout-grid" aria-checked="${view.layout === 'grid'}" aria-label="Grille" title="Grille">${ICO.grid}</button>
+      </div>
     </div>
-    <div class="pf-selects">
-      ${games.length > 1 ? `<label><span>Jeu</span><select name="game">${opt('all', 'Tous', view.game)}${games.map((g) => opt(g, GAME_LABEL[g], view.game)).join('')}</select></label>` : ''}
-      ${hasSealed && hasCards ? `<label><span>Type</span><select name="kind">${KINDS.map(([k, l]) => opt(k, l, view.kind)).join('')}</select></label>` : ''}
-      <label><span>Trier</span><select name="sort">${SORTS.map(([k, l]) => opt(k, l, view.sort)).join('')}</select></label>
-    </div>
-    <p class="pf-count" aria-live="polite"><span data-count></span>${filtered ? ' <button type="button" class="pf-reset" data-reset>Effacer les filtres</button>' : ''}</p>
+    ${chips ? `<div class="pf-chips" role="group" aria-label="Filtrer par jeu ou par type">${chips}</div>` : ''}
+    <p class="pf-count"><span data-count aria-live="polite"></span><button type="button" class="pf-reset" data-reset${isFiltered() ? '' : ' hidden'}>Effacer les filtres</button></p>
   </form>`;
 }
 function countText(total) {
-  return lastShown === total ? `${total} élément${total > 1 ? 's' : ''}` : `${lastShown} sur ${total} élément${total > 1 ? 's' : ''}`;
+  const base = lastShown === total ? `${total} élément${total > 1 ? 's' : ''}` : `${lastShown} sur ${total} élément${total > 1 ? 's' : ''}`;
+  return `${base} · tri : ${SORT_SHORT[view.sort] || ''}`;
+}
+function resetFilters() {
+  Object.assign(view, { q: '', game: 'all', kind: 'all' }); saveView();
+  app.renderCollection();
+  $('#pf-q')?.focus({ preventScroll: true });
 }
 function bindTools(root) {
   const form = $('form', root);
@@ -375,10 +481,10 @@ function bindTools(root) {
   const apply = () => {
     app.renderCollectionList();
     count.textContent = countText(total());
-    const filtered = view.q || view.game !== 'all' || view.kind !== 'all';
-    const reset = $('[data-reset]', root);
-    if (filtered && !reset) count.insertAdjacentHTML('afterend', ' <button type="button" class="pf-reset" data-reset>Effacer les filtres</button>');
-    if (!filtered && reset) { reset.previousSibling?.nodeType === 3 && reset.previousSibling.remove(); reset.remove(); }
+    $('[data-reset]', root).hidden = !isFiltered();
+    for (const b of $$('[data-fgame]', root)) b.setAttribute('aria-pressed', String(b.dataset.fgame === view.game));
+    for (const b of $$('[data-fkind]', root)) b.setAttribute('aria-pressed', String(b.dataset.fkind === view.kind));
+    for (const b of $$('[data-layout]', root)) b.setAttribute('aria-checked', String(b.dataset.layout === view.layout));
   };
   let t;
   form.addEventListener('submit', (e) => { e.preventDefault(); $('#pf-q', root).blur(); });
@@ -387,17 +493,25 @@ function bindTools(root) {
     if (el.name === 'q') { view.q = el.value.slice(0, 100); clearTimeout(t); t = setTimeout(saveView, 400); apply(); }
   });
   form.addEventListener('change', (e) => {
-    const el = e.target;
-    if (['game', 'kind', 'sort'].includes(el.name)) { view[el.name] = el.value; saveView(); apply(); }
+    if (e.target.name === 'sort') { view.sort = e.target.value; saveView(); apply(); }
   });
   root.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-reset]')) return;
-    Object.assign(view, { q: '', game: 'all', kind: 'all' }); saveView();
-    app.renderCollection();
-    $('#pf-q')?.focus();
+    if (e.target.closest('[data-reset]')) { resetFilters(); return; }
+    const g = e.target.closest('[data-fgame]');
+    if (g) { view.game = g.dataset.fgame === view.game && g.dataset.fgame !== 'all' ? 'all' : g.dataset.fgame; saveView(); apply(); return; }
+    const k = e.target.closest('[data-fkind]');
+    if (k) { view.kind = view.kind === k.dataset.fkind ? 'all' : k.dataset.fkind; saveView(); apply(); return; }
+    const l = e.target.closest('[data-layout]');
+    if (l) { view.layout = l.dataset.layout; saveView(); apply(); }
+  });
+  $('.pf-layout', root)?.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    view.layout = view.layout === 'list' ? 'grid' : 'list'; saveView(); apply();
+    $(`[data-layout="${view.layout}"]`, root)?.focus();
   });
   if (focusState) {
-    const el = form.elements[focusState.name];
+    const el = focusState.name ? form.elements[focusState.name] : $(`[data-focus-key="${CSS.escape(focusState.key)}"]`, root);
     if (el) {
       el.focus({ preventScroll: true });
       if (el.setSelectionRange && fin(focusState.start)) try { el.setSelectionRange(focusState.start, focusState.end); } catch { /* select */ }
@@ -426,8 +540,8 @@ function toCsv(items) {
     return [
       textCell(GAME_LABEL[c.game]), textCell(c.name), textCell(c.set), textCell(c.number),
       textCell(fin_?.label || (isSealed(it) ? 'Produit scellé' : '')),
-      textCell(isSealed(it) ? '' : conditionOf(it.condition).label),
-      textCell(LANGS.find(([k]) => k === it.lang)?.[1] || ''),
+      textCell(isSealed(it) ? '' : conditionOf(it.condition).name),
+      textCell(LANGS.find(([k]) => k && k === it.lang)?.[1] || 'Non précisée'),
       String(it.qty), num2(u), u === null ? '' : num2(itemValue(it)),
       num2(fin(it.buyPrice) ? it.buyPrice : null), g ? num2(g.diff) : '',
       textCell(safeUrl(c.cardmarketUrl, c)),
@@ -539,20 +653,60 @@ function parseBackup(text) {
 
 let pending = null; // sauvegarde lue, en attente de confirmation
 
+const backupInfo = () => load(BACKUP_KEY, {}, (v) => v && typeof v === 'object' && !Array.isArray(v));
+function markBackup() { store(BACKUP_KEY, { ...backupInfo(), at: Date.now() }); }
+function lastBackupText() {
+  const at = backupInfo().at;
+  if (!fin(at)) return 'Aucune sauvegarde faite depuis ce téléphone.';
+  const days = Math.floor((Date.now() - at) / DAY);
+  return `Dernière sauvegarde : ${days < 1 ? "aujourd'hui" : days === 1 ? 'hier' : `il y a ${days} jours`}.`;
+}
+
 function renderBackup(items) {
   const has = items.length > 0;
-  return `<details class="pf-details" data-details="backupOpen"${view.backupOpen ? ' open' : ''}>
-    <summary><span>Sauvegarde et export</span></summary>
-    <div class="pf-body">
-      <p class="pf-hint">Votre collection n'est enregistrée que sur ce téléphone. Gardez-en une copie, ou ouvrez-la dans un tableur.</p>
-      <div class="pf-actions">
-        <button type="button" class="btn" data-act="csv"${has ? '' : ' disabled'}>Exporter en CSV</button>
-        <button type="button" class="btn" data-act="json"${has ? '' : ' disabled'}>Sauvegarder (JSON)</button>
-        <label class="btn ghost pf-file">Restaurer une sauvegarde…
-          <input type="file" accept=".json,application/json" data-act="file" class="visually-hidden"></label>
-      </div>
-      <div class="pf-import" data-import aria-live="polite"></div>
-    </div></details>`;
+  return `<section class="pf-backup" aria-labelledby="pf-backup-h">
+    <h3 class="pf-title" id="pf-backup-h">Sauvegarde et export</h3>
+    <p class="pf-hint">Votre collection n'est enregistrée que sur ce téléphone. ${esc(lastBackupText())}</p>
+    <div class="pf-actions">
+      <button type="button" class="btn" data-act="json"${has ? '' : ' disabled'}>${ICO.save}Sauvegarder (JSON)</button>
+      <button type="button" class="btn" data-act="csv"${has ? '' : ' disabled'}>Exporter en CSV (tableur)</button>
+      <label class="btn btn--ghost pf-file">Restaurer une sauvegarde…
+        <input type="file" accept=".json,application/json" data-act="file" class="visually-hidden"></label>
+    </div>
+    <div class="pf-import" data-import aria-live="polite"></div>
+  </section>`;
+}
+
+/* ---------------- Rappel de sauvegarde (slot « banner ») : discret, rare, masquable ---------------- */
+
+function renderRemind(items) {
+  if (app.demo || items.length < REMIND_MIN) return '';
+  const info = backupInfo();
+  const now = Date.now();
+  if (fin(info.at) && now - info.at < REMIND_DAYS * DAY) return '';
+  if (fin(info.snooze) && now < info.snooze) return '';
+  return `<div class="coll-banner coll-banner--info" role="note">
+    ${ICO.save}<p class="coll-banner__text"><strong>Sauvegardez vos ${items.length} éléments</strong>
+      <span>Ils ne sont que sur ce téléphone.</span></p>
+    <div class="coll-banner__actions">
+      <button type="button" class="btn btn--sm" data-remind="save">Sauvegarder</button>
+      <button type="button" class="btn btn--sm btn--ghost" data-remind="later">Plus tard</button>
+    </div></div>`;
+}
+function bindRemind(root) {
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-remind]');
+    if (!b) return;
+    if (b.dataset.remind === 'save') {
+      download(`cardscan-sauvegarde-${today()}.json`, JSON.stringify(backupPayload(), null, 1), 'application/json');
+      markBackup();
+      app.toast?.('Sauvegarde créée. Gardez ce fichier en lieu sûr (cloud, ordinateur…).', { tone: 'success' });
+    } else {
+      store(BACKUP_KEY, { ...backupInfo(), snooze: Date.now() + REMIND_DAYS * DAY });
+      app.toast?.('D\'accord, rappel dans 30 jours. La sauvegarde reste dans le menu ⋯.');
+    }
+    root.remove();
+  });
 }
 
 function backupPayload() {
@@ -635,6 +789,7 @@ function bindBackup(root) {
       showImport(box, `<p class="pf-msg">Fichier CSV créé (${app.state.collection.length} lignes, séparateur « ; »).</p>`);
     } else if (b.dataset.act === 'json') {
       download(`cardscan-sauvegarde-${d}.json`, JSON.stringify(backupPayload(), null, 1), 'application/json');
+      markBackup();
       showImport(box, '<p class="pf-msg">Sauvegarde créée. Gardez ce fichier en lieu sûr (cloud, ordinateur…).</p>');
     } else if (b.dataset.act === 'cancel') {
       pending = null; showImport(box, '<p class="pf-msg">Import annulé.</p>');
@@ -673,12 +828,15 @@ function rowBadge(item) {
 export function init(a) {
   app = a;
   hooks.collectionPanels.push(
-    { id: 'pf-value', order: 0, render: renderValue, bind: bindValue },
+    { id: 'pf-trend', slot: 'head', order: 0, render: renderTrend, bind: bindTrend },
+    { id: 'pf-remind', slot: 'banner', order: 10, render: renderRemind, bind: bindRemind },
+    { id: 'pf-tools', slot: 'toolbar', order: 40, render: renderTools, bind: bindTools },
+    { id: 'pf-backup', order: 10, render: renderBackup, bind: bindBackup },
+    { id: 'pf-value', order: 20, render: renderValue, bind: bindValue },
     { id: 'pf-stats', order: 30, render: renderStats, bind: bindDetails },
-    { id: 'pf-tools', order: 40, render: renderTools, bind: bindTools },
-    { id: 'pf-backup', order: 35, render: renderBackup, bind: (root) => { bindDetails(root); bindBackup(root); } },
   );
   hooks.collectionTransform = transform;
+  hooks.collectionView = { display: () => ({ layout: view.layout, game: view.game, kind: view.kind }), resetFilters };
   hooks.rowBadges.push(rowBadge);
   on('collection:change', ({ items } = {}) => recordSnapshot(items || app.state.collection));
   on('prices:refreshed', () => recordSnapshot(app.state.collection));

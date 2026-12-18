@@ -1,5 +1,5 @@
 // Module « my-copy » : mon exemplaire (version, état, langue, prix d'achat, notes), prix par version et alertes de prix.
-import { $, esc, eur, pct, isGame, keyOf, load, store, CONDITIONS, conditionOf, LANGS, unitValue, hooks, on } from '../core.js';
+import { $, esc, eur, pct, isGame, keyOf, load, store, CONDITIONS, conditionOf, conditionOptions, LANGS, unitValue, hooks, on } from '../core.js';
 import { safeImage } from '../api.js';
 
 const ALERTS_KEY = 'cardscan.alerts.v1';
@@ -15,7 +15,6 @@ const BELL = '<svg class="mc-bell" viewBox="0 0 24 24" aria-hidden="true" focusa
 
 let app;
 let alerts = [];
-const pendingFinish = new Map(); // version choisie avant l'ajout à la collection (par carte)
 const freshCards = new Map();    // cartes complètes obtenues pendant une vérification (pour rouvrir la fiche)
 let manageOpen = false;
 let checking = false;
@@ -31,7 +30,6 @@ function parseAmount(raw) {
   return Number.isFinite(v) && v >= 0 && v <= PRICE_MAX ? v : NaN;
 }
 const fmtInput = (v) => (Number.isFinite(v) ? String(v).replace('.', ',') : '');
-const hasFinishes = (card) => Array.isArray(card?.finishes) && card.finishes.filter((f) => f && Number.isFinite(f.price)).length >= 2;
 const finishesOf = (card) => (Array.isArray(card?.finishes) ? card.finishes.filter((f) => f && typeof f.id === 'string' && Number.isFinite(f.price)) : []);
 const isSealed = (card) => card?.kind === 'sealed';
 const langLabel = (id) => (LANGS.find(([k]) => k === id) || [id, id])[1];
@@ -183,55 +181,6 @@ function afterCheck(fired) {
   app.saveCollection(); // re-dessine le panneau d'alertes (prix actuels) et les cloches de la collection
 }
 
-/* ---------- Section « Versions » ---------- */
-
-const versionsSection = {
-  id: 'my-copy-versions',
-  order: 5,
-  render(card, item) {
-    if (!hasFinishes(card)) return '';
-    const list = finishesOf(card);
-    const key = keyOf(card);
-    const chosen = item ? item.finish : pendingFinish.get(key);
-    const rows = list.map((f) => `<button type="button" class="mc-version" data-finish="${esc(f.id)}" aria-pressed="${chosen === f.id}">
-        <span class="mc-version-name">${esc(f.label)}${item && chosen === f.id ? '<span class="mc-tag">Mon exemplaire</span>' : ''}</span>
-        <span class="mc-version-price">${eur(f.price)}</span>
-      </button>`).join('');
-    const hint = item
-      ? (chosen ? 'Touchez une autre version pour changer celle de votre exemplaire.' : 'Version de votre exemplaire non précisée : la valeur est calculée sur le prix tendance. Touchez votre version.')
-      : 'Chaque version a son prix. Choisissez la vôtre avant de l\'ajouter.';
-    const pending = !item && chosen && list.find((f) => f.id === chosen);
-    return `<h3 class="mc-h">Versions</h3>
-      <div class="mc-versions" role="group" aria-label="Versions et prix">${rows}</div>
-      <p class="mc-hint">${hint}</p>
-      ${pending ? `<button type="button" class="btn primary mc-add" data-mc-add>Ajouter en version ${esc(pending.label)}</button>` : ''}`;
-  },
-  bind(root, card, item, rerender) {
-    root.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-finish]');
-      if (b) {
-        const id = b.dataset.finish;
-        if (!finishesOf(card).some((f) => f.id === id)) return;
-        const it = app.findItem(card);
-        if (it) {
-          if (it.finish === id) return;
-          it.finish = id;
-          app.saveCollection();
-        } else pendingFinish.set(keyOf(card), pendingFinish.get(keyOf(card)) === id ? undefined : id);
-        rerenderKeep(rerender, `.mc-version[data-finish="${CSS.escape(id)}"]`);
-        return;
-      }
-      if (e.target.closest('[data-mc-add]')) {
-        const finish = pendingFinish.get(keyOf(card));
-        if (!finish || app.findItem(card)) return;
-        app.addToCollection(card, { finish });
-        pendingFinish.delete(keyOf(card));
-        rerenderKeep(rerender, '#mc-condition');
-      }
-    });
-  },
-};
-
 /* ---------- Section « Mon exemplaire » ---------- */
 
 function summaryHtml(item) {
@@ -251,33 +200,41 @@ function summaryHtml(item) {
   return `<dl class="mc-summary">${rows.join('')}</dl>${unit === null ? '<p class="mc-hint">Prix pas encore connu : la valeur s\'affichera après actualisation des cotes.</p>' : ''}`;
 }
 
-const coefHint = (c) => `Estimation : prix tendance × coefficient selon l'état (${c.short} : ×${String(c.factor).replace('.', ',')}), barème indicatif.`;
+const coefHint = (c) => `${c.name} : ${c.desc}. Les cotes Cardmarket correspondent à du Near Mint ; estimation pour cet état : cote × ${String(c.factor).replace('.', ',')} (barème indicatif).`;
 
 const copySection = {
   id: 'my-copy',
   order: 10,
+  title: 'Mon exemplaire',
+  /** Ligne résumée de la fiche : « NM · Français · acheté 12,00 € · +9 % ». */
+  summary(card, item) {
+    if (!item) return '';
+    const parts = [];
+    if (!isSealed(item.card)) parts.push(conditionOf(item.condition).short);
+    parts.push(item.lang ? langLabel(item.lang) : 'langue non précisée');
+    if (Number.isFinite(item.buyPrice)) {
+      parts.push(`acheté ${eur(item.buyPrice)}`);
+      const unit = unitValue(item);
+      if (unit !== null && item.buyPrice > 0) parts.push(pct(((unit - item.buyPrice) / item.buyPrice) * 100));
+    }
+    return parts.join(' · ');
+  },
   render(card, item) {
     if (!item) return '';
     const sealed = isSealed(item.card);
     const cond = conditionOf(item.condition);
-    const fins = finishesOf(card);
-    const lang = item.lang || 'fr';
+    const lang = item.lang || '';
     const condSel = sealed ? '' : `<div class="mc-field">
         <label for="mc-condition">État</label>
-        <select id="mc-condition" data-field="condition">${CONDITIONS.map((c) => `<option value="${c.id}"${c.id === cond.id ? ' selected' : ''}>${c.short} · ${esc(c.label)}</option>`).join('')}</select>
-      </div>`;
-    const finSel = sealed || fins.length < 2 ? '' : `<div class="mc-field">
-        <label for="mc-finish">Version</label>
-        <select id="mc-finish" data-field="finish"><option value=""${item.finish ? '' : ' selected'}>Non précisée</option>${fins.map((f) => `<option value="${esc(f.id)}"${f.id === item.finish ? ' selected' : ''}>${esc(f.label)} · ${eur(f.price)}</option>`).join('')}</select>
+        <select id="mc-condition" data-field="condition" aria-describedby="mc-coef">${conditionOptions(cond.id)}</select>
       </div>`;
     return `<h3 class="mc-h">Mon exemplaire</h3>
       <div class="mc-form">
         ${condSel}
         <div class="mc-field">
           <label for="mc-lang">Langue</label>
-          <select id="mc-lang" data-field="lang">${LANGS.map(([id, label]) => `<option value="${id}"${id === lang ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>
+          <select id="mc-lang" data-field="lang"><option value=""${lang ? '' : ' selected'}>Non précisée</option>${LANGS.map(([id, label]) => `<option value="${id}"${id === lang ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>
         </div>
-        ${finSel}
         <div class="mc-field">
           <label for="mc-buy">Prix d'achat unitaire (€)</label>
           <input id="mc-buy" data-field="buyPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 12,50" value="${esc(fmtInput(item.buyPrice))}" aria-describedby="mc-msg">
@@ -287,7 +244,7 @@ const copySection = {
           <textarea id="mc-notes" data-field="notes" rows="2" maxlength="${NOTES_MAX}" placeholder="Achat, provenance, défaut…">${esc(item.notes || '')}</textarea>
         </div>
       </div>
-      ${sealed ? '' : `<p class="mc-hint" data-mc-coef>${coefHint(cond)}</p>`}
+      ${sealed ? '' : `<p class="mc-hint" id="mc-coef" data-mc-coef>${coefHint(cond)}</p>`}
       <div class="mc-result" data-mc-summary>${summaryHtml(item)}</div>
       <p class="mc-msg" id="mc-msg" role="status" aria-live="polite"></p>`;
   },
@@ -295,7 +252,13 @@ const copySection = {
     if (!item) return;
     const msg = $('#mc-msg', root);
     const say = (t, bad = false) => { msg.textContent = t; msg.classList.toggle('bad', bad); };
-    const refresh = () => { const it = app.findItem(card); if (it) $('[data-mc-summary]', root).innerHTML = summaryHtml(it); };
+    const refresh = () => {
+      const it = app.findItem(card);
+      if (!it) return;
+      $('[data-mc-summary]', root).innerHTML = summaryHtml(it);
+      const sum = root.closest('details')?.querySelector('.dsec__val'); // résumé de la ligne repliée
+      if (sum) sum.textContent = copySection.summary(card, it);
+    };
     const save = (el) => {
       const it = app.findItem(card);
       if (!it) return;
@@ -305,16 +268,9 @@ const copySection = {
         if (!CONDITIONS.some((c) => c.id === el.value)) return;
         changed = it.condition !== el.value; it.condition = el.value;
       } else if (f === 'lang') {
-        if (!LANGS.some(([k]) => k === el.value)) return;
-        changed = it.lang !== el.value; it.lang = el.value;
-      } else if (f === 'finish') {
-        const v = el.value || undefined;
-        if (v && !finishesOf(it.card).some((x) => x.id === v) && !finishesOf(card).some((x) => x.id === v)) return;
-        if (it.finish === v) return;
-        it.finish = v;
-        app.saveCollection();
-        rerenderKeep(rerender, '#mc-finish');
-        return;
+        if (el.value && !LANGS.some(([k]) => k === el.value)) return;
+        changed = (it.lang || '') !== el.value;
+        if (el.value) it.lang = el.value; else delete it.lang; // « Non précisée » : rien d'enregistré (export : vide)
       } else if (f === 'buyPrice') {
         const v = parseAmount(el.value);
         if (Number.isNaN(v)) { el.setAttribute('aria-invalid', 'true'); say('Prix d\'achat invalide : un montant en euros, par ex. 12,50.', true); return; }
@@ -347,6 +303,13 @@ const copySection = {
 const alertSection = {
   id: 'my-copy-alert',
   order: 20,
+  title: 'Alerte de prix',
+  summary(card) {
+    const a = alertOf(card);
+    if (!a) return 'Aucune';
+    if (a.triggeredAt && !a.seen) return `Seuil franchi : ${eur(a.triggeredPrice)}`;
+    return [a.above !== undefined ? `▲ ${eur(a.above)}` : '', a.below !== undefined ? `▼ ${eur(a.below)}` : ''].filter(Boolean).join(' · ');
+  },
   render(card, item) {
     const a = alertOf(card);
     const finish = a?.finish ?? item?.finish;
@@ -366,7 +329,7 @@ const alertSection = {
           <input id="mc-below" name="below" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. ${price !== null ? esc(fmtInput(Math.floor(price * 0.8 * 100) / 100)) : '5'}" value="${esc(fmtInput(a?.below))}">
         </div>
         <div class="mc-actions">
-          <button type="submit" class="btn primary">${a ? 'Mettre à jour' : 'Créer l\'alerte'}</button>
+          <button type="submit" class="btn">${a ? 'Mettre à jour' : 'Créer l\'alerte'}</button>
           ${a ? '<button type="button" class="btn danger" data-mc-del>Supprimer</button>' : ''}
         </div>
       </form>
@@ -504,7 +467,7 @@ function rowBadge(item) {
   const out = [];
   if (!isSealed(item.card) && item.condition && item.condition !== 'NM' && CONDITIONS.some((c) => c.id === item.condition)) {
     const c = conditionOf(item.condition);
-    out.push(`<span class="mc-b"><span aria-hidden="true">${c.short}</span><span class="visually-hidden">état ${esc(c.label)}</span></span>`);
+    out.push(`<span class="mc-b"><span aria-hidden="true">${c.short}</span><span class="visually-hidden">état ${esc(c.name)}</span></span>`);
   }
   if (item.lang && item.lang !== 'fr' && LANGS.some(([k]) => k === item.lang)) {
     out.push(`<span class="mc-b"><span aria-hidden="true">${esc(item.lang.toUpperCase())}</span><span class="visually-hidden">${esc(langLabel(item.lang))}</span></span>`);
@@ -521,7 +484,7 @@ function rowBadge(item) {
 export function init(a) {
   app = a;
   alerts = loadAlerts();
-  hooks.detailSections.push(versionsSection, copySection, alertSection);
+  hooks.detailSections.push(copySection, alertSection);
   hooks.collectionPanels.push(alertsPanel);
   hooks.rowBadges.push(rowBadge);
 

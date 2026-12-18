@@ -64,14 +64,14 @@ export function startDemo(canvas, game) {
   const ctx = canvas.getContext('2d');
   const urls = DEMO_CARDS[game] || DEMO_CARDS.pokemon;
   const images = urls.map((u) => loadImage(u).catch(() => null));
-  let stopped = false, raf = 0;
-  const t0 = performance.now();
+  let stopped = false, raf = 0, pausedAt = null;
+  let t0 = performance.now();
   // pose aléatoire mais stable pour chaque passage
   const poses = urls.map((_, i) => ({ rot: (i % 2 ? 1 : -1) * (8 + ((i * 37) % 20)), dx: ((i * 53) % 70) - 35, dy: ((i * 29) % 60) - 30 }));
 
   async function frame(now) {
     if (stopped) return;
-    const t = now - t0, i = Math.floor(t / DWELL) % urls.length, p = (t % DWELL) / DWELL;
+    const t = (pausedAt ?? now) - t0, i = Math.floor(t / DWELL) % urls.length, p = (t % DWELL) / DWELL;
     const img = await images[i];
     table(ctx);
     if (img) {
@@ -101,5 +101,11 @@ export function startDemo(canvas, game) {
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
-  return { stop() { stopped = true; cancelAnimationFrame(raf); } };
+  return {
+    stop() { stopped = true; cancelAnimationFrame(raf); },
+    /** Fige la table (fiche ouverte, utilisateur qui lit) ; resume() reprend là où elle s'était arrêtée. */
+    pause() { if (pausedAt === null) pausedAt = performance.now(); },
+    resume() { if (pausedAt !== null) { t0 += performance.now() - pausedAt; pausedAt = null; } },
+    get paused() { return pausedAt !== null; },
+  };
 }
