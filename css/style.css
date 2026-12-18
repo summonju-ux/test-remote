@@ -177,3 +177,14 @@ main { padding: 12px 16px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bott
   .camera-off .btn { padding: 8px 14px; }
 }
 @media (max-width: 340px) { .game-switch button { padding: 6px 3px; font-size: .74rem; } }
+
+/* Barre d'onglets à icônes (modules) */
+.tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .72rem; min-width: 0; padding: 6px 2px; }
+.tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar .badge { position: absolute; transform: translate(14px, -10px); }
+.tabbar button { position: relative; }
+.panels { display: grid; gap: 12px; margin-bottom: 12px; }
+.panel { background: var(--surface); border-radius: var(--radius); padding: 14px 16px; }
+.detail-section { margin: 14px 0; }
+.noimg.big { aspect-ratio: 63 / 88; display: grid; place-items: center; background: var(--surface-2); border-radius: 8px; font-size: 3rem; color: var(--muted); }
+.noimg { display: grid; place-items: center; color: var(--muted); }

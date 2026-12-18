@@ -39,6 +39,9 @@ export function safeImage(src) {
   return null;
 }
 
+/** Versions d'une carte avec leur prix tendance (normale, reverse, foil…) ; seulement celles qui ont un prix. */
+const finishes = (list) => list.filter(([, , v]) => Number.isFinite(v) && v > 0).map(([id, label, price]) => ({ id, label, price }));
+
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 
 async function getJSON(url, retries = 3) {
@@ -85,6 +88,7 @@ function normalizeMagic(c) {
     cardmarketUrl: cmUrl,
     prices,
     mainPrice: eur ?? foil,
+    finishes: finishes([['normal', 'Normale', eur], ['foil', 'Foil', foil]]),
     trend: [], // Scryfall ne fournit qu'un prix instantané
   };
 }
@@ -149,6 +153,7 @@ function normalizePokemon(c) {
     updatedAt: c.cardmarket?.updatedAt,
     prices,
     mainPrice: main,
+    finishes: finishes([['normal', 'Normale', num(p.trendPrice)], ['reverse', 'Reverse holo', num(p.reverseHoloTrend)]]),
     trend,
   };
 }
@@ -272,6 +277,7 @@ function normalizeLocal(game, r, data) {
     updatedAt: frDate(data.date) || undefined,
     prices,
     mainPrice: trendP || avg7 || avg || null,
+    finishes: finishes([['normal', 'Normale', trendP], ['foil', 'Foil', foil]]),
     trend,
   };
 }
