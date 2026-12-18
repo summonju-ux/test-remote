@@ -125,6 +125,13 @@ function renderCollection() {
   panels.innerHTML = [...hooks.collectionPanels].sort((a, b) => (a.order ?? 50) - (b.order ?? 50))
     .map((p) => { try { const h = p.render(items); return h ? `<div class="panel" data-panel="${esc(p.id)}">${h}</div>` : ''; } catch (e) { console.error(e); return ''; } }).join('');
   for (const p of hooks.collectionPanels) { const el = panels.querySelector(`[data-panel="${CSS.escape(p.id)}"]`); if (el) try { p.bind?.(el); } catch (e) { console.error(e); } }
+  renderCollectionList();
+}
+
+/** Ré-affiche seulement la liste (après un changement de tri/filtre), sans toucher aux panneaux. */
+function renderCollectionList() {
+  const list = $('#collection-list');
+  const items = state.collection;
   let shown = items;
   if (hooks.collectionTransform) try { shown = hooks.collectionTransform(items); } catch (e) { console.error(e); }
   list.innerHTML = !items.length
@@ -194,7 +201,7 @@ function openDetail(card) {
       ${card.editions ? '' : '<button type="button" class="btn ghost" data-editions>Toutes les éditions</button>'}
     </div>
     ${card.priceFrom ? '<p class="note">Yu-Gi-Oh! : prix de la réédition la moins chère sur Cardmarket. Une édition rare peut valoir bien plus : vérifiez le code d\'édition imprimé sur votre carte.</p>' : ''}
-    <p class="note">Prix Cardmarket en euros${card.updatedAt ? `, mis à jour le ${esc(card.updatedAt)}` : ''}, via ${PRICE_SOURCE[card.game]}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
+    <p class="note">Prix Cardmarket en euros${card.updatedAt ? `, mis à jour le ${esc(card.updatedAt)}` : ''}, via ${card.kind === 'sealed' ? 'le price guide Cardmarket' : PRICE_SOURCE[card.game]}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
   </div>`;
 
   const dlg = $('#detail');
@@ -210,7 +217,8 @@ function openDetail(card) {
   }
   dlg.onclick = (e) => {
     if (e.target === dlg || e.target.closest('[data-close]')) return dlg.close();
-    if (e.target.closest('[data-add]')) { addToCollection(card); openDetail(card); return; }
+    // la fiche est redessinée : le focus revient sur la commande équivalente (clavier, lecteur d'écran)
+    if (e.target.closest('[data-add]')) { addToCollection(card); openDetail(card); $('#detail-body [data-qty="1"]')?.focus(); return; }
     const retry = e.target.closest('[data-retry]');
     if (retry) {
       retry.disabled = true; retry.textContent = 'Chargement…';
@@ -235,6 +243,7 @@ function openDetail(card) {
       if (it.qty <= 0) state.collection = state.collection.filter((x) => x !== it);
       saveCollection();
       openDetail(card);
+      ($(`#detail-body [data-qty="${q.dataset.qty}"]`) || $('#detail-body [data-add]'))?.focus();
     }
   };
   if (!dlg.open) dlg.showModal();
@@ -559,7 +568,7 @@ async function refreshPrices() {
     btn.textContent = `Actualisation ${++done}/${state.collection.length}…`;
     try {
       const fresh = await refreshCard(item.card);
-      if (fresh) { item.card = fresh; pushHistory(item, fresh.mainPrice); updated++; }
+      if (fresh) { item.card = fresh; pushHistory(item, fresh.mainPrice); updated++; } else failed++; // introuvable (produit retiré…)
     } catch { failed++; }
     await new Promise((r) => setTimeout(r, 120)); // politesse envers les API
   }
@@ -667,7 +676,7 @@ $('#collection-list').addEventListener('click', (e) => {
 
 Object.assign(app, {
   state, openDetail, addToCollection, findItem, saveCollection, removeItem, refreshCard, searchCards,
-  showView, setStatus: (m) => setStatus(m), setGame, cardRow, lineChart, loadBase, pushHistory,
+  showView, setStatus: (m) => setStatus(m), setGame, cardRow, lineChart, loadBase, pushHistory, renderCollection, renderCollectionList,
 });
 initFeatures(app);
 mountViews();

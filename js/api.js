@@ -88,6 +88,7 @@ function normalizeMagic(c) {
     cardmarketUrl: cmUrl,
     prices,
     mainPrice: eur ?? foil,
+    typeLine: c.type_line || face.type_line || '',
     finishes: finishes([['normal', 'Normale', eur], ['foil', 'Foil', foil]]),
     trend: [], // Scryfall ne fournit qu'un prix instantané
   };
@@ -153,12 +154,13 @@ function normalizePokemon(c) {
     updatedAt: c.cardmarket?.updatedAt,
     prices,
     mainPrice: main,
+    supertype: c.supertype,
     finishes: finishes([['normal', 'Normale', num(p.trendPrice)], ['reverse', 'Reverse holo', num(p.reverseHoloTrend)]]),
     trend,
   };
 }
 
-const PKM_SELECT = 'id,name,number,rarity,set,images,cardmarket';
+const PKM_SELECT = 'id,name,number,rarity,set,images,cardmarket,supertype';
 
 async function pokemonQuery(q) {
   const url = `${POKEMON}/cards?q=${encodeURIComponent(q)}&orderBy=-set.releaseDate&pageSize=60&select=${PKM_SELECT}`;

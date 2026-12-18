@@ -9,6 +9,18 @@ Application web installable sur téléphone (PWA). Elle sert à :
 
 Jeux pris en charge : **Pokémon**, **Magic: The Gathering**, **Yu-Gi-Oh!**, **One Piece Card Game** et **Disney Lorcana**.
 
+## Fonctionnalités
+
+En plus du scan et de la cote, l'appli propose (tout reste stocké sur le téléphone, sans compte) :
+
+- **Mon exemplaire** (fiche d'une carte) : prix par version ou finition quand la carte en a plusieurs (normale, foil, reverse holo, parallèle…), état de la carte au barème Cardmarket (NM, EX, GD, LP, PL, PO) avec un coefficient indicatif appliqué au prix tendance (100 %, 85 %, 70 %, 55 %, 40 %, 25 %), langue, prix d'achat unitaire et notes.
+- **Alertes de prix** : un seuil « au-dessus de » et/ou « en dessous de » par carte (dans la collection ou non). Les alertes sont vérifiées à chaque « Actualiser les cotes » (et, pour les cartes hors collection, au plus toutes les 12 h), avec une notification du téléphone si elle est autorisée.
+- **Valeur de la collection** : courbe de la valeur jour après jour (7 j, 30 j, 1 an, tout), plus-value latente par rapport aux prix d'achat, statistiques (répartition par jeu, cartes les plus chères, plus fortes variations), recherche, filtres (jeu, cartes / scellés…) et tri (valeur, nom, ajout récent, plus-value, variation de cote).
+- **Sauvegarde et export** : export CSV (séparateur « ; », pour un tableur) et sauvegarde JSON de la collection, de l'historique de sa valeur, des alertes et des decks, à restaurer sur le même appareil ou un autre.
+- **Séries** (onglet) : les extensions d'un jeu, celles où l'on possède des cartes en tête avec leur progression ; le détail d'une extension carte par carte (possédées, manquantes, valeur de mes cartes, coût pour compléter).
+- **Decks** (onglet) : créer, renommer, dupliquer des decks, y ajouter des cartes depuis leur fiche ou par recherche, importer / copier une liste (« 4 Nom de la carte » par ligne) ; valeur du deck, cartes manquantes dans la collection et coût estimé pour le compléter.
+- **Produits scellés** (onglet « Scellés ») : boosters, displays, coffrets (ETB…), decks, tins… de chaque jeu avec leur prix Cardmarket (tendance, prix bas, vente moyenne), tirés du price guide public de Cardmarket copié dans `data/sealed-<jeu>.json`. Un produit s'ajoute à la collection comme une carte. Cardmarket ne publie pas de moyennes 7 / 30 jours pour les produits scellés.
+
 ## D'où viennent les prix ?
 
 Cardmarket ne délivre plus de clés d'API aux nouveaux développeurs. L'application passe donc par des API publiques gratuites qui republient les prix Cardmarket en euros, et par le « price guide » public de Cardmarket :
@@ -82,7 +94,12 @@ node build-index.mjs lorcana
 # prix One Piece / Lorcana seuls (rapide, à lancer chaque jour par exemple)
 node build-prices.mjs onepiece
 node build-prices.mjs lorcana
+
+# catalogue et prix des produits scellés des 5 jeux (data/sealed-<jeu>.json)
+npm run sealed            # ou : node build-sealed.mjs pokemon magic …
 ```
+
+Derrière un proxy, lancer les outils avec `NODE_USE_ENV_PROXY=1`.
 
 Les empreintes déjà calculées sont gardées en cache (`data/.cache-*.jsonl`) : une mise à jour ne télécharge que les nouvelles cartes.
 
@@ -134,10 +151,21 @@ js/recognizer.js      chargement de la base et recherche de la carte filmée
 js/demo.js            mode démo (table virtuelle, sans caméra)
 js/frame-guard.js     refuse l'affichage dans le cadre d'un autre site
 js/decouvrir.js       script de la page de présentation
+js/core.js            socle partagé avec les modules : outils, stockage local, états, évènements, points d'accroche
+js/features/index.js  chargement des modules de fonctionnalités
+js/features/my-copy.js   mon exemplaire (version, état, langue, prix d'achat, notes) et alertes de prix
+js/features/portfolio.js valeur dans le temps, plus-values, statistiques, tri/filtres, export CSV, sauvegarde JSON
+js/features/sets.js      onglet Séries (extensions à compléter)
+js/features/decks.js     onglet Decks
+js/features/sealed.js    onglet Scellés (produits scellés)
+css/features.css      styles communs aux modules
+css/features/*.css    styles de chaque module (my-copy, portfolio, sets, decks, sealed)
 data/                 base d'empreintes (<jeu>.bin/.json), prix One Piece/Lorcana (<jeu>-prices.json), miniatures
+data/sealed-<jeu>.json produits scellés et leurs prix Cardmarket (price guide)
 demo/                 images des cartes de la démo hébergées avec l'appli
 tools/build-index.mjs construction de la base (Node + sharp)
 tools/build-prices.mjs mise à jour des seuls prix One Piece / Lorcana
+tools/build-sealed.mjs catalogue des produits scellés (npm run sealed)
 support/              CardScan Dock : modèle OpenSCAD et fichiers STL
 fonts/                police Archivo hébergée avec le site
 js/api.js             recherche de cartes et prix Cardmarket
@@ -145,10 +173,26 @@ sw.js                 service worker (lancement hors ligne de l'interface)
 manifest.webmanifest  installation sur l'écran d'accueil
 ```
 
+### Données enregistrées sur le téléphone (localStorage)
+
+| Clé | Contenu |
+|---|---|
+| `cardscan.collection.v1` | collection (cartes et produits scellés, quantités, exemplaire, historique des cotes) |
+| `cardscan.batch.v1` | pile du scan en rafale (mode support) |
+| `cardscan.game` | dernier jeu choisi |
+| `cardscan.support` | mode support activé (`1`) ou non |
+| `cardscan.alerts.v1` | alertes de prix |
+| `cardscan.alerts-check.v1` | date de la dernière vérification des alertes hors collection |
+| `cardscan.portfolio.v1` | valeur de la collection jour après jour |
+| `cardscan.portfolio.view.v1` | tri, filtres et période choisis pour la collection |
+| `cardscan.sets.v1` | préférences de l'onglet Séries |
+| `cardscan.decks.v1` | decks |
+
+Le mode démo n'écrit rien. La sauvegarde JSON reprend la collection, l'historique de sa valeur, les alertes et les decks.
+
 ## Pistes d'évolution
 
 - Distinguer les éditions d'une même illustration (symbole d'extension, numéro).
 - Synchronisation de la collection entre appareils (compte utilisateur + base de données).
-- Alertes de prix (notification quand une carte dépasse un seuil).
 - Autres jeux : Star Wars: Unlimited, Digimon, Dragon Ball Super (même méthode que One Piece et Lorcana).
 - Mise à jour quotidienne automatique des prix One Piece / Lorcana (GitHub Actions + `build-prices.mjs`).

@@ -92,5 +92,6 @@ export const hooks = {
  *   app.saveCollection(), app.removeItem(item), app.refreshCard(card) -> Promise<card|null>,
  *   app.searchCards(game, text), app.showView(id), app.setStatus(msg), app.setGame(game),
  *   app.cardRow(card, opts) -> html, app.lineChart(points) -> svg, app.loadBase(game)
+ *   app.renderCollection() (panneaux + liste), app.renderCollectionList() (liste seule, ex. après un filtre)
  */
 export const app = { demo: false };

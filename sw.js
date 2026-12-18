@@ -1,7 +1,10 @@
 // Service worker : met en cache l'interface pour un lancement rapide / hors ligne.
 // Les prix passent toujours par le réseau.
-const CACHE = 'cardscan-v8';
-const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/hash.js', 'js/recognizer.js', 'js/detect.js', 'js/demo.js', 'js/frame-guard.js', 'manifest.webmanifest', 'icons/icon.svg'];
+const CACHE = 'cardscan-v10';
+const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/hash.js', 'js/recognizer.js', 'js/detect.js', 'js/demo.js', 'js/frame-guard.js', 'js/core.js', 'js/features/index.js',
+  'js/features/my-copy.js', 'js/features/portfolio.js', 'js/features/sets.js', 'js/features/decks.js', 'js/features/sealed.js',
+  'css/features.css', 'css/features/my-copy.css', 'css/features/portfolio.css', 'css/features/sets.css', 'css/features/decks.css', 'css/features/sealed.css',
+  'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -22,4 +25,11 @@ self.addEventListener('fetch', (e) => {
     }
     return res;
   }).catch(() => caches.match(e.request, { ignoreSearch: e.request.mode === 'navigate' }))); // ?demo, ?game=… hors ligne
+});
+
+// Toucher une notification d'alerte de prix ouvre (ou remet au premier plan) l'appli
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) =>
+    (ws.length ? ws[0].focus() : self.clients.openWindow('./'))));
 });

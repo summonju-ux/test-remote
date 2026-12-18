@@ -1,2 +1,685 @@
-// Module « portfolio » : à écrire.
-export function init(app) {}
+// Module « portfolio » : valeur de la collection jour après jour, plus-values, statistiques,
+// recherche / filtres / tri de la liste, export CSV et sauvegarde / restauration JSON.
+import {
+  $, $$, esc, eur, pct, today, GAME_LABEL, GAMES, isGame, keyOf, load, store,
+  CONDITIONS, conditionOf, LANGS, unitValue, itemValue, hooks, on,
+} from '../core.js';
+import { safeUrl, safeImage } from '../api.js';
+
+const SNAP_KEY = 'cardscan.portfolio.v1';
+const VIEW_KEY = 'cardscan.portfolio.view.v1';
+const ALERTS_KEY = 'cardscan.alerts.v1';
+const DECKS_KEY = 'cardscan.decks.v1';
+const MAX_SNAPS = 730;
+const MAX_FILE = 5 * 1024 * 1024;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const RANGES = [['7', '7 j', 7], ['30', '30 j', 30], ['365', '1 an', 365], ['all', 'Tout', Infinity]];
+const SORTS = [
+  ['value-desc', 'Valeur décroissante'], ['value-asc', 'Valeur croissante'], ['name', 'Nom (A → Z)'],
+  ['recent', 'Ajout récent'], ['gain', 'Plus-value (%)'], ['change', 'Variation de cote (%)'],
+];
+const KINDS = [['all', 'Tout'], ['cards', 'Cartes'], ['sealed', 'Scellés']];
+
+let app;
+const isSealed = (it) => it.card?.kind === 'sealed';
+const fin = Number.isFinite;
+
+/* ---------------- Instantanés quotidiens ---------------- */
+
+const validSnap = (s) => s && typeof s.d === 'string' && DATE_RE.test(s.d) && fin(s.value) && s.value >= 0
+  && Number.isInteger(s.count) && s.count >= 0 && fin(s.cost) && s.cost >= 0;
+function cleanSnaps(list) {
+  if (!Array.isArray(list)) return [];
+  const byDay = new Map();
+  for (const s of list) if (validSnap(s)) byDay.set(s.d, { d: s.d, value: s.value, count: s.count, cost: s.cost });
+  return [...byDay.values()].sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-MAX_SNAPS);
+}
+let snaps = cleanSnaps(load(SNAP_KEY, { snapshots: [] }, (v) => v && typeof v === 'object')?.snapshots);
+
+const round2 = (v) => Math.round(v * 100) / 100;
+function totals(items) {
+  let value = 0, count = 0, cost = 0;
+  for (const it of items) {
+    value += itemValue(it); count += it.qty;
+    if (fin(it.buyPrice)) cost += it.buyPrice * it.qty;
+  }
+  return { value: round2(value), count, cost: round2(cost) };
+}
+/** Un seul point par jour : celui du jour est mis à jour avec l'état courant de la collection. */
+function recordSnapshot(items) {
+  if (!items.length && !snaps.length) return; // rien à suivre pour l'instant
+  const t = totals(items);
+  const d = today();
+  const last = snaps[snaps.length - 1];
+  if (last && last.d === d) {
+    if (last.value === t.value && last.count === t.count && last.cost === t.cost) return;
+    Object.assign(last, t);
+  } else {
+    snaps.push({ d, ...t });
+    if (snaps.length > MAX_SNAPS) snaps = snaps.slice(-MAX_SNAPS);
+  }
+  store(SNAP_KEY, { snapshots: snaps });
+}
+
+/* ---------------- État de l'affichage (filtres, tri…) ---------------- */
+
+const defaultView = () => ({ q: '', game: 'all', kind: 'all', sort: 'value-desc', range: '30', statsOpen: false, backupOpen: false });
+function readView() {
+  const v = load(VIEW_KEY, {}, (x) => x && typeof x === 'object' && !Array.isArray(x));
+  const d = defaultView();
+  return {
+    q: typeof v.q === 'string' ? v.q.slice(0, 100) : d.q,
+    game: v.game === 'all' || isGame(v.game) ? v.game : d.game,
+    kind: KINDS.some(([k]) => k === v.kind) ? v.kind : d.kind,
+    sort: SORTS.some(([k]) => k === v.sort) ? v.sort : d.sort,
+    range: RANGES.some(([k]) => k === v.range) ? v.range : d.range,
+    statsOpen: v.statsOpen === true, backupOpen: v.backupOpen === true,
+  };
+}
+const view = readView();
+const saveView = () => store(VIEW_KEY, view);
+
+/* ---------------- Calculs ---------------- */
+
+/** Plus-value d'un élément : { cost, value, diff, pct } ou null (pas de prix d'achat ou cote inconnue). */
+function gainOf(it) {
+  if (!fin(it.buyPrice) || it.buyPrice < 0) return null;
+  const u = unitValue(it);
+  if (u === null) return null;
+  const cost = it.buyPrice * it.qty, value = u * it.qty;
+  return { cost, value, diff: value - cost, pct: cost > 0 ? ((value - cost) / cost) * 100 : null };
+}
+/** Variation de cote d'après l'historique (premier vs dernier point). */
+function changeOf(it) {
+  const h = Array.isArray(it.history) ? it.history.filter((p) => p && fin(p.v)) : [];
+  if (h.length < 2 || !(h[0].v > 0)) return null;
+  const a = h[0].v, b = h[h.length - 1].v;
+  return { from: a, to: b, pct: ((b - a) / a) * 100, since: h[0].d };
+}
+const signed = (v) => (fin(v) ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${eur(Math.abs(v))}` : '—');
+const tone = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
+
+const fmtDay = (d, opts = { day: 'numeric', month: 'short' }) => {
+  const [y, m, dd] = d.split('-').map(Number);
+  return new Intl.DateTimeFormat('fr-FR', { ...opts, timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, dd)));
+};
+const dayMinus = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+const compactEur = (v) => (Math.abs(v) >= 1000
+  ? new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 }).format(v)
+  : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 2 }).format(v));
+
+/* ---------------- Panneau « Valeur de la collection » ---------------- */
+
+const CW = 340, CH = 168, PAD = { l: 46, r: 12, t: 14, b: 26 };
+
+function chartSvg(points) {
+  const vs = points.map((p) => p.value);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi - lo < 0.01) { const m = Math.max(hi * 0.05, 1); lo -= m; hi += m; }
+  else { const m = (hi - lo) * 0.12; lo -= m; hi += m; }
+  if (lo < 0 && Math.min(...vs) >= 0) lo = 0;
+  const iw = CW - PAD.l - PAD.r, ih = CH - PAD.t - PAD.b;
+  const x = (i) => PAD.l + (points.length === 1 ? iw / 2 : (i / (points.length - 1)) * iw);
+  const y = (v) => PAD.t + (1 - (v - lo) / (hi - lo)) * ih;
+  const xy = points.map((p, i) => [x(i), y(p.value)]);
+  const line = xy.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)},${b.toFixed(1)}`).join('');
+  const area = `${line}L${xy[xy.length - 1][0].toFixed(1)},${PAD.t + ih}L${xy[0][0].toFixed(1)},${PAD.t + ih}Z`;
+  const ticks = [0, 0.5, 1].map((f) => lo + (hi - lo) * f);
+  const grid = ticks.map((v) => `<line class="pf-grid" x1="${PAD.l}" x2="${CW - PAD.r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>
+    <text class="pf-axis" x="${PAD.l - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${esc(compactEur(v))}</text>`).join('');
+  const first = points[0], last = points[points.length - 1];
+  const trendCls = last.value > first.value ? 'up' : last.value < first.value ? 'down' : 'flat';
+  const [lx, ly] = xy[xy.length - 1];
+  return `<svg class="pf-chart ${trendCls}" viewBox="0 0 ${CW} ${CH}" role="img"
+      aria-label="Valeur de la collection du ${esc(fmtDay(first.d, { day: 'numeric', month: 'long', year: 'numeric' }))} (${esc(eur(first.value))}) au ${esc(fmtDay(last.d, { day: 'numeric', month: 'long', year: 'numeric' }))} (${esc(eur(last.value))})">
+    ${grid}
+    <path class="pf-area" d="${area}"/>
+    <path class="pf-line" d="${line}"/>
+    <text class="pf-axis" x="${PAD.l}" y="${CH - 6}">${esc(fmtDay(first.d))}</text>
+    <text class="pf-axis" x="${CW - PAD.r}" y="${CH - 6}" text-anchor="end">${esc(fmtDay(last.d))}</text>
+    <line class="pf-cursor" x1="${lx.toFixed(1)}" x2="${lx.toFixed(1)}" y1="${PAD.t}" y2="${PAD.t + ih}"/>
+    <circle class="pf-dot" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4"/>
+  </svg>`;
+}
+
+function inRange(range) {
+  const r = RANGES.find(([k]) => k === range) || RANGES[1];
+  if (r[2] === Infinity) return snaps;
+  const from = dayMinus(r[2] - 1);
+  return snaps.filter((s) => s.d >= from);
+}
+
+function renderValue(items) {
+  recordSnapshot(items);
+  if (!items.length && !snaps.length) return '';
+  const pts = inRange(view.range);
+  const rangeLabel = { 7: 'sur 7 jours', 30: 'sur 30 jours', 365: 'sur 1 an', all: 'depuis le début du suivi' }[view.range];
+  let chart;
+  if (snaps.length < 2) {
+    chart = `<p class="pf-hint">La courbe se construit jour après jour : CardScan enregistre la valeur de votre collection
+      une fois par jour (à l'ouverture, à chaque ajout et à chaque actualisation des cotes).
+      Premier relevé : ${esc(eur(snaps[0]?.value))} le ${esc(fmtDay(snaps[0]?.d || today(), { day: 'numeric', month: 'long' }))}. Revenez demain pour voir l'évolution.</p>`;
+  } else if (pts.length < 2) {
+    chart = `<p class="pf-hint">Un seul relevé sur cette période. Choisissez une période plus longue ou revenez dans quelques jours.</p>`;
+  } else {
+    const a = pts[0], b = pts[pts.length - 1];
+    const diff = b.value - a.value;
+    const p = a.value > 0 ? (diff / a.value) * 100 : null;
+    chart = `<p class="pf-change ${tone(diff)}"><strong>${esc(signed(diff))}</strong> <span>${esc(pct(p))}</span>
+        <small>${esc(rangeLabel)} · ${pts.length} relevés</small></p>
+      <div class="pf-chart-box" tabindex="0" aria-describedby="pf-readout"
+        aria-label="Graphique de la valeur ; flèches gauche et droite pour parcourir les relevés">
+        ${chartSvg(pts)}
+      </div>
+      <p class="pf-readout" id="pf-readout" aria-live="polite">${esc(fmtDay(b.d, { weekday: 'short', day: 'numeric', month: 'long' }))} : <strong>${esc(eur(b.value))}</strong> · ${b.count} élément${b.count > 1 ? 's' : ''}</p>`;
+  }
+  const range = `<div class="pf-seg" role="group" aria-label="Période du graphique">${RANGES.map(([k, l]) =>
+    `<button type="button" data-range="${k}" aria-pressed="${view.range === k}">${l}</button>`).join('')}</div>`;
+
+  // plus-value globale sur les éléments qui ont un prix d'achat
+  let cost = 0, value = 0, n = 0, unknown = 0;
+  for (const it of items) {
+    if (!fin(it.buyPrice)) continue;
+    const g = gainOf(it);
+    if (!g) { unknown++; continue; }
+    cost += g.cost; value += g.value; n++;
+  }
+  const gain = n ? `<div class="pf-gain">
+      <div><span class="pf-k">Plus-value latente</span>
+        <strong class="${tone(value - cost)}">${esc(signed(value - cost))}</strong>
+        <span class="${tone(value - cost)}">${cost > 0 ? esc(pct(((value - cost) / cost) * 100)) : ''}</span></div>
+      <p>Sur ${n} élément${n > 1 ? 's' : ''} avec prix d'achat : payé ${esc(eur(cost))}, estimé ${esc(eur(value))}.${unknown ? ` ${unknown} autre${unknown > 1 ? 's' : ''} sans cote connue.` : ''}</p>
+    </div>`
+    : `<p class="pf-hint pf-gain-empty">Indiquez un prix d'achat dans la fiche d'une carte pour suivre vos plus-values.</p>`;
+
+  return `<div class="pf-head"><h2>Valeur de la collection</h2>${snaps.length > 1 ? range : ''}</div>${chart}${gain}`;
+}
+
+function bindValue(root) {
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-range]');
+    if (!b) return;
+    view.range = b.dataset.range; saveView();
+    app.renderCollection();
+    $('[data-panel="pf-value"] [data-range="' + CSS.escape(view.range) + '"]')?.focus();
+  });
+  const box = $('.pf-chart-box', root);
+  if (!box) return;
+  const pts = inRange(view.range);
+  const svg = $('svg', box), cur = $('.pf-cursor', box), dot = $('.pf-dot', box), out = $('#pf-readout', root);
+  const iw = CW - PAD.l - PAD.r;
+  const vs = pts.map((p) => p.value);
+  // mêmes bornes que chartSvg : on relit la position des points depuis le tracé
+  const coords = $('.pf-line', box).getAttribute('d').slice(1).split('L').map((s) => s.split(',').map(Number));
+  let idx = pts.length - 1;
+  const show = (i) => {
+    idx = Math.max(0, Math.min(pts.length - 1, i));
+    const [cx, cy] = coords[idx];
+    cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); dot.setAttribute('cx', cx); dot.setAttribute('cy', cy);
+    const p = pts[idx];
+    out.innerHTML = `${esc(fmtDay(p.d, { weekday: 'short', day: 'numeric', month: 'long' }))} : <strong>${esc(eur(p.value))}</strong> · ${p.count} élément${p.count > 1 ? 's' : ''}`;
+  };
+  const fromPointer = (e) => {
+    const r = svg.getBoundingClientRect();
+    const xv = ((e.clientX - r.left) / r.width) * CW;
+    show(Math.round(((xv - PAD.l) / iw) * (vs.length - 1)));
+  };
+  box.addEventListener('pointermove', fromPointer);
+  box.addEventListener('pointerdown', fromPointer);
+  box.addEventListener('pointerleave', () => show(pts.length - 1));
+  box.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    show(step === -Infinity ? 0 : step === Infinity ? pts.length - 1 : idx + step);
+  });
+}
+
+/* ---------------- Panneau « Statistiques » ---------------- */
+
+function bar(p) {
+  const w = Math.max(0, Math.min(100, p)).toFixed(1);
+  return `<svg class="pf-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+    <rect class="pf-bar-bg" width="100" height="8" rx="2"/><rect class="pf-bar-fg" width="${w}" height="8" rx="2"/></svg>`;
+}
+function itemLine(it, right, cls = '') {
+  return `<li><button type="button" class="pf-item" data-open="${esc(it.key)}">
+    <span class="pf-item-name">${esc(it.card.name)}${it.qty > 1 ? ` <span class="pf-muted">×${it.qty}</span>` : ''}
+      <small>${esc(GAME_LABEL[it.card.game])}${it.card.set ? ' · ' + esc(it.card.set) : ''}</small></span>
+    <span class="pf-item-val ${cls}">${right}</span></button></li>`;
+}
+
+function renderStats(items) {
+  if (!items.length) return '';
+  const total = items.reduce((s, it) => s + itemValue(it), 0);
+  const byGame = GAMES.map((g) => {
+    const list = items.filter((it) => it.card.game === g);
+    return { g, n: list.reduce((s, it) => s + it.qty, 0), v: list.reduce((s, it) => s + itemValue(it), 0) };
+  }).filter((x) => x.n).sort((a, b) => b.v - a.v);
+  const games = `<h3>Répartition par jeu</h3><ul class="pf-bars">${byGame.map((x) => {
+    const p = total > 0 ? (x.v / total) * 100 : 0;
+    return `<li><div class="pf-bar-row"><span>${esc(GAME_LABEL[x.g])} <span class="pf-muted">· ${x.n}</span></span>
+      <span><strong>${esc(eur(x.v))}</strong> <span class="pf-muted">${p.toFixed(0)} %</span></span></div>${bar(p)}</li>`;
+  }).join('')}</ul>`;
+
+  const sealed = items.filter(isSealed), cards = items.filter((it) => !isSealed(it));
+  const sum = (l) => l.reduce((s, it) => s + itemValue(it), 0);
+  const cnt = (l) => l.reduce((s, it) => s + it.qty, 0);
+  const kinds = `<div class="pf-tiles">
+    <div class="pf-tile"><span class="pf-k">Cartes</span><strong>${esc(eur(sum(cards)))}</strong><small>${cnt(cards)} exemplaire${cnt(cards) > 1 ? 's' : ''}</small></div>
+    <div class="pf-tile"><span class="pf-k">Scellés</span><strong>${esc(eur(sum(sealed)))}</strong><small>${cnt(sealed)} produit${cnt(sealed) > 1 ? 's' : ''}</small></div>
+    <div class="pf-tile"><span class="pf-k">Sans cote</span><strong>${items.filter((it) => unitValue(it) === null).length}</strong><small>élément${items.filter((it) => unitValue(it) === null).length > 1 ? 's' : ''} sans prix connu</small></div>
+  </div>`;
+
+  const top = items.filter((it) => unitValue(it) !== null).sort((a, b) => unitValue(b) - unitValue(a)).slice(0, 5);
+  const topHtml = top.length ? `<h3>Les plus chers <span class="pf-muted">(prix unitaire)</span></h3><ol class="pf-list">${top.map((it) => itemLine(it, esc(eur(unitValue(it))))).join('')}</ol>` : '';
+
+  const moves = items.map((it) => ({ it, c: changeOf(it) })).filter((x) => x.c && x.c.pct !== 0);
+  const ups = moves.filter((x) => x.c.pct > 0).sort((a, b) => b.c.pct - a.c.pct).slice(0, 3);
+  const downs = moves.filter((x) => x.c.pct < 0).sort((a, b) => a.c.pct - b.c.pct).slice(0, 3);
+  const mv = (l, cls) => l.map(({ it, c }) => itemLine(it, `${esc(pct(c.pct))}<small>${esc(eur(c.from))} → ${esc(eur(c.to))}</small>`, cls)).join('');
+  const movers = moves.length
+    ? `<h3>Plus fortes variations <span class="pf-muted">(depuis le 1er relevé de chaque carte)</span></h3>
+      ${ups.length ? `<p class="pf-sub up">En hausse</p><ul class="pf-list">${mv(ups, 'up')}</ul>` : ''}
+      ${downs.length ? `<p class="pf-sub down">En baisse</p><ul class="pf-list">${mv(downs, 'down')}</ul>` : ''}`
+    : '<h3>Plus fortes variations</h3><p class="pf-hint">Pas encore assez d\'historique : actualisez les cotes au fil des jours pour voir les hausses et les baisses.</p>';
+
+  return `<details class="pf-details" data-details="statsOpen"${view.statsOpen ? ' open' : ''}>
+    <summary><span>Statistiques</span><span class="pf-muted">${byGame.length} jeu${byGame.length > 1 ? 'x' : ''} · ${cnt(items)} élément${cnt(items) > 1 ? 's' : ''}</span></summary>
+    <div class="pf-body">${games}${kinds}${topHtml}${movers}</div></details>`;
+}
+function bindDetails(root) {
+  for (const d of $$('details[data-details]', root)) {
+    d.addEventListener('toggle', () => { view[d.dataset.details] = d.open; saveView(); });
+  }
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-open]');
+    const it = b && app.state.collection.find((x) => x.key === b.dataset.open);
+    if (it) app.openDetail(it.card);
+  });
+}
+
+/* ---------------- Recherche, filtres, tri ---------------- */
+
+const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function transform(items) {
+  const q = norm(view.q.trim());
+  const words = q ? q.split(/\s+/) : [];
+  let list = items.filter((it) => {
+    if (view.game !== 'all' && it.card.game !== view.game) return false;
+    if (view.kind === 'sealed' && !isSealed(it)) return false;
+    if (view.kind === 'cards' && isSealed(it)) return false;
+    if (!words.length) return true;
+    const hay = norm(`${it.card.name} ${it.card.set} ${it.card.setCode || ''} ${it.card.number} ${it.notes || ''}`);
+    return words.every((w) => hay.includes(w));
+  });
+  const nullsLast = (f, dir) => (a, b) => {
+    const x = f(a), y = f(b);
+    if (x === null && y === null) return 0;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return dir * (x - y);
+  };
+  const cmp = {
+    'value-desc': (a, b) => itemValue(b) - itemValue(a),
+    'value-asc': (a, b) => itemValue(a) - itemValue(b),
+    name: (a, b) => a.card.name.localeCompare(b.card.name, 'fr', { sensitivity: 'base' }),
+    recent: (a, b) => (b.addedAt || 0) - (a.addedAt || 0),
+    gain: nullsLast((it) => gainOf(it)?.pct ?? null, -1),
+    change: nullsLast((it) => changeOf(it)?.pct ?? null, -1),
+  }[view.sort];
+  list = [...list].sort(cmp);
+  lastShown = list.length;
+  return list;
+}
+let lastShown = 0;
+let focusState = null; // champ de la barre d'outils qui avait le focus avant un nouveau rendu
+
+function renderTools(items) {
+  const active = document.activeElement;
+  focusState = active && active.closest?.('[data-panel="pf-tools"]') && active.name
+    ? { name: active.name, start: active.selectionStart, end: active.selectionEnd } : null;
+  if (items.length < 2) return '';
+  const games = GAMES.filter((g) => items.some((it) => it.card.game === g));
+  if (view.game !== 'all' && !games.includes(view.game)) view.game = 'all';
+  const hasSealed = items.some(isSealed), hasCards = items.some((it) => !isSealed(it));
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  const filtered = view.q || view.game !== 'all' || view.kind !== 'all';
+  return `<form class="pf-tools" role="search" aria-label="Filtrer la collection">
+    <div class="pf-search">
+      <label for="pf-q" class="visually-hidden">Rechercher dans la collection</label>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="pf-q" name="q" type="search" autocomplete="off" enterkeyhint="search" maxlength="100"
+        placeholder="Nom, extension, numéro…" value="${esc(view.q)}">
+    </div>
+    <div class="pf-selects">
+      ${games.length > 1 ? `<label><span>Jeu</span><select name="game">${opt('all', 'Tous', view.game)}${games.map((g) => opt(g, GAME_LABEL[g], view.game)).join('')}</select></label>` : ''}
+      ${hasSealed && hasCards ? `<label><span>Type</span><select name="kind">${KINDS.map(([k, l]) => opt(k, l, view.kind)).join('')}</select></label>` : ''}
+      <label><span>Trier</span><select name="sort">${SORTS.map(([k, l]) => opt(k, l, view.sort)).join('')}</select></label>
+    </div>
+    <p class="pf-count" aria-live="polite"><span data-count></span>${filtered ? ' <button type="button" class="pf-reset" data-reset>Effacer les filtres</button>' : ''}</p>
+  </form>`;
+}
+function countText(total) {
+  return lastShown === total ? `${total} élément${total > 1 ? 's' : ''}` : `${lastShown} sur ${total} élément${total > 1 ? 's' : ''}`;
+}
+function bindTools(root) {
+  const form = $('form', root);
+  if (!form) return;
+  const total = () => app.state.collection.length;
+  const count = $('[data-count]', root);
+  // lastShown n'est connu qu'après la transformation : on remet le compteur à jour juste après
+  queueMicrotask(() => { count.textContent = countText(total()); });
+  const apply = () => {
+    app.renderCollectionList();
+    count.textContent = countText(total());
+    const filtered = view.q || view.game !== 'all' || view.kind !== 'all';
+    const reset = $('[data-reset]', root);
+    if (filtered && !reset) count.insertAdjacentHTML('afterend', ' <button type="button" class="pf-reset" data-reset>Effacer les filtres</button>');
+    if (!filtered && reset) { reset.previousSibling?.nodeType === 3 && reset.previousSibling.remove(); reset.remove(); }
+  };
+  let t;
+  form.addEventListener('submit', (e) => { e.preventDefault(); $('#pf-q', root).blur(); });
+  form.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.name === 'q') { view.q = el.value.slice(0, 100); clearTimeout(t); t = setTimeout(saveView, 400); apply(); }
+  });
+  form.addEventListener('change', (e) => {
+    const el = e.target;
+    if (['game', 'kind', 'sort'].includes(el.name)) { view[el.name] = el.value; saveView(); apply(); }
+  });
+  root.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-reset]')) return;
+    Object.assign(view, { q: '', game: 'all', kind: 'all' }); saveView();
+    app.renderCollection();
+    $('#pf-q')?.focus();
+  });
+  if (focusState) {
+    const el = form.elements[focusState.name];
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (el.setSelectionRange && fin(focusState.start)) try { el.setSelectionRange(focusState.start, focusState.end); } catch { /* select */ }
+    }
+    focusState = null;
+  }
+}
+
+/* ---------------- Export CSV ---------------- */
+
+const num2 = (v) => (fin(v) ? (Math.round((v + Number.EPSILON * Math.abs(v)) * 100) / 100).toFixed(2).replace('.', ',') : '');
+/** Cellule texte : neutralise les formules tableur puis échappe pour le CSV. */
+function textCell(v) {
+  let s = String(v ?? '').replace(/\r\n?|\n/g, ' ');
+  if (/^[=+\-@\t]/.test(s)) s = `'${s}`;
+  return /[;"]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function toCsv(items) {
+  const head = ['Jeu', 'Nom', 'Extension', 'Numéro', 'Version', 'État', 'Langue', 'Quantité',
+    'Prix unitaire estimé (€)', 'Valeur (€)', "Prix d'achat unitaire (€)", 'Plus-value (€)', 'Lien Cardmarket'];
+  const rows = items.map((it) => {
+    const c = it.card;
+    const fin_ = it.finish && Array.isArray(c.finishes) ? c.finishes.find((f) => f.id === it.finish) : null;
+    const u = unitValue(it);
+    const g = gainOf(it);
+    return [
+      textCell(GAME_LABEL[c.game]), textCell(c.name), textCell(c.set), textCell(c.number),
+      textCell(fin_?.label || (isSealed(it) ? 'Produit scellé' : '')),
+      textCell(isSealed(it) ? '' : conditionOf(it.condition).label),
+      textCell(LANGS.find(([k]) => k === it.lang)?.[1] || ''),
+      String(it.qty), num2(u), u === null ? '' : num2(itemValue(it)),
+      num2(fin(it.buyPrice) ? it.buyPrice : null), g ? num2(g.diff) : '',
+      textCell(safeUrl(c.cardmarketUrl, c)),
+    ].join(';');
+  });
+  return '\uFEFF' + [head.map(textCell).join(';'), ...rows].join('\r\n') + '\r\n';
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.hidden = true;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/* ---------------- Sauvegarde / restauration JSON ---------------- */
+
+const str = (v, max = 300) => (typeof v === 'string' ? v.slice(0, max) : v === null || v === undefined ? '' : (typeof v === 'number' && fin(v) ? String(v) : ''));
+const httpsOrLocal = (v) => (typeof v === 'string' && (safeImage(v) !== null) ? v.slice(0, 500) : '');
+const SAFE_FIELD = /^[a-zA-Z][a-zA-Z0-9]{0,29}$/;
+const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
+/** Recopie les champs simples inconnus (ajoutés par d'autres modules) : textes courts, nombres finis, booléens. */
+function copyPrimitives(src, known) {
+  const out = {};
+  for (const [k, v] of Object.entries(src)) {
+    if (known.has(k) || FORBIDDEN.has(k) || !SAFE_FIELD.test(k)) continue;
+    if (typeof v === 'string') out[k] = v.slice(0, 500);
+    else if ((typeof v === 'number' && fin(v)) || typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+}
+const CARD_KEYS = new Set(['id', 'game', 'name', 'set', 'setCode', 'number', 'rarity', 'image', 'imageLarge', 'cardmarketUrl',
+  'prices', 'mainPrice', 'finishes', 'editions', 'trend', 'kind']);
+const ITEM_KEYS = new Set(['key', 'card', 'qty', 'addedAt', 'history', 'condition', 'lang', 'finish', 'buyPrice', 'notes', 'alert']);
+
+/** Même logique que readList (app.js), en plus strict : liste blanche des champs, types vérifiés. */
+function cleanItem(it) {
+  if (!it || typeof it !== 'object' || Array.isArray(it)) return null;
+  const c = it.card;
+  if (!c || typeof c !== 'object' || !isGame(c.game) || typeof c.id !== 'string' || !c.id || c.id.length > 200) return null;
+  if (!Number.isInteger(it.qty) || it.qty <= 0 || it.qty > 9999) return null;
+  const card = {
+    ...copyPrimitives(c, CARD_KEYS),
+    id: c.id, game: c.game, name: str(c.name), set: str(c.set), number: str(c.number, 40),
+    image: httpsOrLocal(c.image), imageLarge: httpsOrLocal(c.imageLarge),
+    cardmarketUrl: typeof c.cardmarketUrl === 'string' ? safeUrl(c.cardmarketUrl, c) : '',
+    mainPrice: fin(c.mainPrice) && c.mainPrice >= 0 ? c.mainPrice : null,
+    prices: Array.isArray(c.prices) ? c.prices.filter((p) => p && fin(p.value)).slice(0, 20)
+      .map((p) => ({ label: str(p.label, 80), value: p.value, main: p.main === true })) : [],
+    trend: Array.isArray(c.trend) ? c.trend.filter((p) => p && fin(p.v)).slice(0, 50).map((p) => ({ label: str(p.label, 80), v: p.v })) : [],
+  };
+  if (c.setCode !== undefined) card.setCode = str(c.setCode, 40);
+  if (c.rarity !== undefined) card.rarity = str(c.rarity, 80);
+  if (c.kind === 'sealed') card.kind = 'sealed';
+  // éditions (Yu-Gi-Oh!) ; une liste vide masque « Toutes les éditions » (produits scellés)
+  if (Array.isArray(c.editions)) {
+    card.editions = c.editions.filter((e) => e && typeof e.name === 'string').slice(0, 200)
+      .map((e) => ({ name: str(e.name, 120), code: str(e.code, 40), rarity: str(e.rarity, 80) }));
+  }
+  if (Array.isArray(c.finishes)) {
+    card.finishes = c.finishes.filter((f) => f && typeof f.id === 'string' && fin(f.price)).slice(0, 20)
+      .map((f) => ({ id: f.id.slice(0, 40), label: str(f.label, 80), price: f.price }));
+  }
+  const item = {
+    ...copyPrimitives(it, ITEM_KEYS),
+    key: keyOf(card), card, qty: it.qty,
+    addedAt: fin(it.addedAt) && it.addedAt > 0 ? it.addedAt : Date.now(),
+    history: Array.isArray(it.history) ? it.history.filter((h) => h && fin(h.v) && typeof h.d === 'string' && DATE_RE.test(h.d))
+      .slice(-365).map((h) => ({ d: h.d, v: h.v })) : [],
+  };
+  if (CONDITIONS.some((x) => x.id === it.condition)) item.condition = it.condition;
+  if (LANGS.some(([k]) => k === it.lang)) item.lang = it.lang;
+  if (typeof it.finish === 'string' && card.finishes?.some((f) => f.id === it.finish)) item.finish = it.finish;
+  if (fin(it.buyPrice) && it.buyPrice >= 0) item.buyPrice = it.buyPrice;
+  if (typeof it.notes === 'string' && it.notes) item.notes = it.notes.slice(0, 500);
+  if (it.alert && typeof it.alert === 'object') {
+    const al = {};
+    if (fin(it.alert.above) && it.alert.above > 0) al.above = it.alert.above;
+    if (fin(it.alert.below) && it.alert.below > 0) al.below = it.alert.below;
+    if (Object.keys(al).length) item.alert = al;
+  }
+  return item;
+}
+
+/** Analyse un fichier de sauvegarde ; lève une erreur lisible s'il est refusé. */
+function parseBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('Ce fichier n\'est pas un JSON valide.'); }
+  const rawList = Array.isArray(data) ? data : data && typeof data === 'object' && Array.isArray(data.collection) ? data.collection : null;
+  if (!rawList) throw new Error('Ce fichier ne contient pas de collection CardScan.');
+  const seen = new Set();
+  const items = [];
+  let rejected = 0;
+  for (const raw of rawList.slice(0, 20000)) {
+    const it = cleanItem(raw);
+    if (!it || seen.has(it.key)) { rejected++; continue; }
+    seen.add(it.key); items.push(it);
+  }
+  rejected += Math.max(0, rawList.length - 20000);
+  const extra = Array.isArray(data) ? {} : data;
+  return {
+    items, rejected,
+    snapshots: cleanSnaps(extra.snapshots),
+    // listes gérées (et revalidées à la lecture) par leurs modules ; autre chose ne doit pas écraser les données actuelles
+    alerts: Array.isArray(extra.alerts) ? extra.alerts : undefined,
+    decks: Array.isArray(extra.decks) ? extra.decks : undefined,
+  };
+}
+
+let pending = null; // sauvegarde lue, en attente de confirmation
+
+function renderBackup(items) {
+  const has = items.length > 0;
+  return `<details class="pf-details" data-details="backupOpen"${view.backupOpen ? ' open' : ''}>
+    <summary><span>Sauvegarde et export</span></summary>
+    <div class="pf-body">
+      <p class="pf-hint">Votre collection n'est enregistrée que sur ce téléphone. Gardez-en une copie, ou ouvrez-la dans un tableur.</p>
+      <div class="pf-actions">
+        <button type="button" class="btn" data-act="csv"${has ? '' : ' disabled'}>Exporter en CSV</button>
+        <button type="button" class="btn" data-act="json"${has ? '' : ' disabled'}>Sauvegarder (JSON)</button>
+        <label class="btn ghost pf-file">Restaurer une sauvegarde…
+          <input type="file" accept=".json,application/json" data-act="file" class="visually-hidden"></label>
+      </div>
+      <div class="pf-import" data-import aria-live="polite"></div>
+    </div></details>`;
+}
+
+function backupPayload() {
+  const alerts = load(ALERTS_KEY, undefined);
+  const decks = load(DECKS_KEY, undefined);
+  return {
+    app: 'CardScan', format: 'cardscan-backup', version: 1, exportedAt: new Date().toISOString(),
+    collection: app.state.collection, snapshots: snaps,
+    ...(alerts !== undefined ? { alerts } : {}), ...(decks !== undefined ? { decks } : {}),
+  };
+}
+
+function showImport(box, html) { box.innerHTML = html; }
+function previewHtml(p) {
+  const cur = app.state.collection;
+  const keys = new Set(cur.map((it) => it.key));
+  const fresh = p.items.filter((it) => !keys.has(it.key)).length;
+  const extras = [p.snapshots.length ? `${p.snapshots.length} relevé${p.snapshots.length > 1 ? 's' : ''} de valeur` : '',
+    p.alerts !== undefined ? 'les alertes' : '', p.decks !== undefined ? 'les decks' : ''].filter(Boolean);
+  return `<div class="pf-preview">
+    <p><strong>${p.items.length} élément${p.items.length > 1 ? 's' : ''} seront importés.</strong>
+      ${p.rejected ? `<span class="down">${p.rejected} entrée${p.rejected > 1 ? 's' : ''} invalide${p.rejected > 1 ? 's' : ''} ignorée${p.rejected > 1 ? 's' : ''}.</span>` : ''}</p>
+    ${extras.length ? `<p class="pf-hint">La sauvegarde contient aussi ${esc(extras.join(', '))}.</p>` : ''}
+    <fieldset class="pf-mode"><legend>Que faire de votre collection actuelle (${cur.length} élément${cur.length > 1 ? 's' : ''}) ?</legend>
+      <label><input type="radio" name="pf-mode" value="merge" checked> Fusionner : ${fresh ? `ajouter ${fresh} ${fresh > 1 ? "nouveaux éléments" : "nouvel élément"}` : "rien de nouveau à ajouter"}${p.items.length - fresh ? `, garder tels quels les ${p.items.length - fresh} déjà présent${p.items.length - fresh > 1 ? 's' : ''}` : ''}</label>
+      <label><input type="radio" name="pf-mode" value="replace"> Remplacer entièrement la collection actuelle</label>
+    </fieldset>
+    <div class="pf-actions">
+      <button type="button" class="btn primary" data-act="confirm"${p.items.length ? '' : ' disabled'}>Importer</button>
+      <button type="button" class="btn ghost" data-act="cancel">Annuler</button>
+    </div></div>`;
+}
+
+function applyImport(box, mode) {
+  const p = pending;
+  if (!p) return;
+  if (app.demo) { showImport(box, '<p class="pf-msg">Mode démo : rien n\'est enregistré. Ouvrez CardScan normalement pour restaurer une sauvegarde.</p>'); pending = null; return; }
+  const cur = app.state.collection;
+  if (mode === 'replace' && cur.length
+    && !confirm(`Remplacer vos ${cur.length} éléments par les ${p.items.length} de la sauvegarde ? Cette action est définitive.`)) return;
+  let added = p.items.length;
+  if (mode === 'replace') app.state.collection = p.items;
+  else {
+    const keys = new Set(cur.map((it) => it.key));
+    const fresh = p.items.filter((it) => !keys.has(it.key));
+    added = fresh.length;
+    app.state.collection = [...cur, ...fresh];
+  }
+  // relevés : on complète les jours manquants (ou on reprend ceux de la sauvegarde en mode « remplacer »)
+  if (p.snapshots.length) {
+    const map = new Map((mode === 'replace' ? [] : snaps).map((s) => [s.d, s]));
+    for (const s of p.snapshots) if (!map.has(s.d)) map.set(s.d, s);
+    snaps = cleanSnaps([...map.values()]);
+    snaps = snaps.filter((s) => s.d !== today()); // le point du jour sera recalculé sur la collection importée
+    store(SNAP_KEY, { snapshots: snaps });
+  }
+  // alertes / decks : formats gérés par d'autres modules, restaurés seulement s'ils n'existent pas ou en mode « remplacer »
+  let other = false;
+  for (const [key, v] of [[ALERTS_KEY, p.alerts], [DECKS_KEY, p.decks]]) {
+    if (v === undefined) continue;
+    if (mode === 'replace' || localStorage.getItem(key) === null) { if (store(key, v)) other = true; }
+  }
+  pending = null;
+  view.backupOpen = true;
+  app.saveCollection();
+  const b = $('[data-panel="pf-backup"] [data-import]');
+  if (b) showImport(b, `<p class="pf-msg up">Import terminé : ${added} élément${added > 1 ? 's' : ''} ${mode === 'replace' ? 'restauré' : 'ajouté'}${added > 1 ? 's' : ''}.</p>
+    ${other ? '<p class="pf-hint">Alertes et decks restaurés : rechargez la page pour les voir. <button type="button" class="btn ghost" data-act="reload">Recharger</button></p>' : ''}`);
+}
+
+function bindBackup(root) {
+  const box = $('[data-import]', root);
+  if (pending) showImport(box, previewHtml(pending));
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const d = today();
+    if (b.dataset.act === 'csv') {
+      download(`cardscan-collection-${d}.csv`, toCsv(app.state.collection), 'text/csv;charset=utf-8');
+      showImport(box, `<p class="pf-msg">Fichier CSV créé (${app.state.collection.length} lignes, séparateur « ; »).</p>`);
+    } else if (b.dataset.act === 'json') {
+      download(`cardscan-sauvegarde-${d}.json`, JSON.stringify(backupPayload(), null, 1), 'application/json');
+      showImport(box, '<p class="pf-msg">Sauvegarde créée. Gardez ce fichier en lieu sûr (cloud, ordinateur…).</p>');
+    } else if (b.dataset.act === 'cancel') {
+      pending = null; showImport(box, '<p class="pf-msg">Import annulé.</p>');
+    } else if (b.dataset.act === 'confirm') {
+      applyImport(box, $('input[name="pf-mode"]:checked', root)?.value === 'replace' ? 'replace' : 'merge');
+    } else if (b.dataset.act === 'reload') location.reload();
+  });
+  $('input[type="file"]', root).addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    pending = null;
+    if (file.size > MAX_FILE) { showImport(box, '<p class="pf-msg down">Fichier refusé : il dépasse 5 Mo.</p>'); return; }
+    try {
+      pending = parseBackup(await file.text());
+      if (!pending.items.length) {
+        showImport(box, `<p class="pf-msg down">Aucun élément valide dans ce fichier${pending.rejected ? ` (${pending.rejected} entrée${pending.rejected > 1 ? 's' : ''} refusée${pending.rejected > 1 ? 's' : ''})` : ''}.</p>`);
+        pending = null; return;
+      }
+      showImport(box, previewHtml(pending));
+      if (app.demo) box.insertAdjacentHTML('beforeend', '<p class="pf-hint">Mode démo : l\'import ne sera pas enregistré.</p>');
+    } catch (err) { showImport(box, `<p class="pf-msg down">${esc(err.message)}</p>`); }
+  });
+}
+
+/* ---------------- Badge de plus-value sur chaque ligne ---------------- */
+
+function rowBadge(item) {
+  const g = gainOf(item);
+  if (!g || g.pct === null) return '';
+  return `<small class="pf-row-gain ${tone(g.diff)}"><span class="visually-hidden">Plus-value : </span>${esc(pct(g.pct))}</small>`;
+}
+
+/* ---------------- Initialisation ---------------- */
+
+export function init(a) {
+  app = a;
+  hooks.collectionPanels.push(
+    { id: 'pf-value', order: 0, render: renderValue, bind: bindValue },
+    { id: 'pf-stats', order: 30, render: renderStats, bind: bindDetails },
+    { id: 'pf-tools', order: 40, render: renderTools, bind: bindTools },
+    { id: 'pf-backup', order: 35, render: renderBackup, bind: (root) => { bindDetails(root); bindBackup(root); } },
+  );
+  hooks.collectionTransform = transform;
+  hooks.rowBadges.push(rowBadge);
+  on('collection:change', ({ items } = {}) => recordSnapshot(items || app.state.collection));
+  on('prices:refreshed', () => recordSnapshot(app.state.collection));
+}
