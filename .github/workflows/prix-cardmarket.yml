@@ -1,0 +1,53 @@
+# Met à jour chaque nuit les prix Cardmarket servis par CardScan (GitHub Pages, branche gh-pages).
+# Le price guide public de Cardmarket est publié vers 01:45 UTC ; on passe à 05:17 UTC.
+# Rafraîchit : data/pokemon-prices.json, data/onepiece-prices.json, data/lorcana-prices.json,
+# data/sealed-<jeu>.json (5 jeux) et data/landing-prices.json, puis pousse sur gh-pages si quelque chose a changé.
+# Lancement manuel possible : onglet Actions → « Prix Cardmarket quotidiens » → Run workflow.
+name: Prix Cardmarket quotidiens
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prix-cardmarket
+  cancel-in-progress: false
+
+jobs:
+  prix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+
+      - name: Dépendances des outils
+        working-directory: tools
+        run: npm ci
+
+      - name: Prix du jour (cartes, scellés, page de présentation)
+        working-directory: tools
+        run: npm run prices
+
+      - name: Publier si les prix ont changé
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/*-prices.json data/sealed-*.json data/landing-prices.json
+          if git diff --cached --quiet; then
+            echo "Aucun changement de prix."
+            exit 0
+          fi
+          git commit -m "Prix Cardmarket du $(date -u +%F)"
+          git push origin HEAD:gh-pages
