@@ -13,17 +13,24 @@
 .dk .eyebrow { margin: 0 0 var(--sp-2); }
 
 /* Barre de progression (possession, import, actualisation) */
-.dk-progressbar { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 6px; border: 0;
+.dk-progressbar { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 8px; border: 0;
   border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; color: var(--up); }
 .dk-progressbar::-webkit-progress-bar { background: var(--surface-3); border-radius: var(--r-pill); }
 .dk-progressbar::-webkit-progress-value { background: var(--up); border-radius: var(--r-pill); }
 .dk-progressbar::-moz-progress-bar { background: var(--up); border-radius: var(--r-pill); }
 .dk-progressbar.dk-bar::-webkit-progress-value { background: var(--gold); }
 .dk-progressbar.dk-bar::-moz-progress-bar { background: var(--gold); }
+/* sur un bloc coloré : piste encre légère, remplissage encre */
+:is(.dk-open, .dk-sum) .dk-progressbar { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+:is(.dk-open, .dk-sum) .dk-progressbar::-webkit-progress-bar { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+:is(.dk-open, .dk-sum) .dk-progressbar::-webkit-progress-value { background: var(--on-game); }
+:is(.dk-open, .dk-sum) .dk-progressbar::-moz-progress-bar { background: var(--on-game); }
 
 /* ---------- Liste des decks ---------- */
 .dk-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: var(--hit); }
 .dk-head > div { min-width: 0; }
+.dk-head .btn { flex: none; white-space: nowrap; }
+@media (max-width: 374px) { .dk-head .btn { min-height: var(--hit); padding: 0 var(--sp-3); font-size: var(--fs-sm); font-stretch: 105%; } }
 .dk-empty { padding-block: var(--sp-10) var(--sp-8); }
 
 .dk-new { display: grid; gap: var(--sp-3); }
@@ -34,39 +41,45 @@
 .dk-new-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .dk-new-actions .btn--primary { flex: 1 1 auto; }
 
-.dk-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
-.dk-item { overflow: hidden; background: var(--surface-1); border: 1px solid color-mix(in srgb, var(--game) 22%, var(--line));
-  border-radius: var(--r-lg); box-shadow: var(--e-1); }
-.dk-open { display: grid; gap: var(--sp-2); width: 100%; min-height: var(--hit); padding: var(--sp-3) var(--sp-4);
-  border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.dk-open:hover { background: var(--surface-2); }
+.dk-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+/* deck : bloc plein de la couleur de son jeu (.dk-open, jetons « sur couleur ») + bande d'actions encre */
+.dk-item { overflow: hidden; background: var(--surface-1); border: 0; border-radius: var(--r-xl); }
+.dk-open { display: grid; gap: var(--sp-2); width: 100%; min-height: var(--hit); padding: var(--sp-4) var(--sp-5) var(--sp-5);
+  border: 0; border-radius: var(--r-xl); background-image: var(--speed); text-align: left; cursor: pointer; }
+.dk-open:hover { filter: brightness(1.05); }
+.dk-open:focus-visible { outline-offset: -5px; }
 .dk-open-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); min-width: 0; }
 .dk-meta { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; color: var(--text-2); font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
-.dk-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-bold); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+  font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.dk-name { font-family: var(--font-display); font-size: clamp(1.25rem, 6vw, 1.625rem); font-weight: var(--fw-black); font-stretch: var(--wide);
+  line-height: 1; letter-spacing: -.02em; text-transform: uppercase; overflow-wrap: break-word; }
+.dk-open .game-dot { box-shadow: 0 0 0 2px var(--on-game); }
 .dk-open-sub { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-1) var(--sp-3);
-  color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.dk-open .tag { background: var(--ink); color: var(--game-ink); }
 .dk-tocomplete { display: inline-flex; align-items: baseline; gap: var(--sp-2); }
-.dk-open .price--md { font-size: var(--fs-lg); }
-.dk-actions { display: flex; border-top: 1px solid var(--line); }
-.dk-actions .btn { flex: 1 1 0; min-width: 0; padding: 0 var(--sp-2); border-radius: 0; font-size: var(--fs-sm); color: var(--text-2); }
-.dk-actions .btn + .btn { border-left: 1px solid var(--line); }
+.dk-open .price--md, .dk-open .price--sm { font-size: var(--fs-lg); color: var(--on-game); }
+.dk-actions { display: flex; gap: 2px; padding: 4px; }
+.dk-actions .btn { flex: 1 1 0; min-width: 0; padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); }
 .dk-actions .dk-del { color: var(--down); }
 .dk-rename { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-2); padding: var(--sp-3); }
 @media (max-width: 400px) { .dk-rename { grid-template-columns: 1fr 1fr; } .dk-rename .input { grid-column: 1 / -1; } }
 
 /* ---------- Écran d'un deck ---------- */
 .dk-dhead { display: grid; grid-template-columns: var(--hit) minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
-.dk-back { background: transparent; color: var(--gold-text); }
+.dk-back { background: var(--surface-1); color: var(--gold-text); }
 .dk-back:hover { background: var(--surface-2); }
 .dk-dtitle { min-width: 0; }
-.dk-dtitle .screen-title { font-size: var(--fs-lg); overflow-wrap: anywhere; }
+.dk-dtitle .screen-title { font-size: clamp(1.25rem, 6vw, 1.625rem); overflow-wrap: break-word; }
 .dk-dtitle .screen-sub { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .dk-dtitle .game-dot { width: 8px; height: 8px; }
 
-.dk-sum { display: grid; gap: var(--sp-3); border: 1px solid color-mix(in srgb, var(--game) 22%, var(--line)); }
+.dk-sum { display: grid; gap: var(--sp-4); padding: var(--sp-5); border: 3px solid var(--ink); border-radius: var(--r-xl); background-image: var(--speed); box-shadow: var(--pop); }
+.dk-sum .price { color: var(--on-game); }
+.dk-sum .dk-figs dd.price { font-size: clamp(1.125rem, 6vw, 2.125rem); font-stretch: 112%; letter-spacing: -.03em; overflow-wrap: normal; white-space: nowrap; }
+.dk-sum .tag { background: var(--ink); color: var(--game-ink); }
 .dk-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin: 0; }
-.dk-figs dt { color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.dk-figs dt { color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
 .dk-figs dd { margin: var(--sp-1) 0 0; white-space: normal; overflow-wrap: anywhere; }
 .dk-figs dd .dk-q { display: block; }
 .dk-own-bar { display: grid; gap: var(--sp-2); }
@@ -76,16 +89,15 @@
 .dk-own-label { color: var(--text-3); font-size: var(--fs-xs); }
 .dk-seg > button { min-height: var(--hit); }
 .dk-rules { color: var(--text-2); font-size: var(--fs-sm); }
-.dk-rules summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); cursor: pointer; color: var(--text-2); font-size: var(--fs-sm); }
+.dk-rules summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); cursor: pointer; color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-black); }
 .dk-rules p { margin: 0 0 var(--sp-2); }
 .dk-rules .dk-own-mode { margin-bottom: var(--sp-3); }
 .dk-warn { list-style: none; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); display: grid; gap: var(--sp-1);
-  border: 1px solid color-mix(in srgb, var(--down) 35%, transparent); border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--down) 8%, var(--surface-2)); color: var(--text); }
+  border: 0; border-radius: var(--r-md); background: var(--ink); color: var(--cream); font-weight: var(--fw-semibold); }
 
 .dk-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
 .dk-tools .btn { min-width: 0; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
-.dk-tools [aria-expanded="true"] { background: var(--surface-3); border-color: var(--gold); }
+.dk-tools [aria-expanded="true"] { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
 .dk-progress { display: grid; gap: var(--sp-2); }
 .dk-progress:empty { display: none; }
 .dk-panel { display: grid; gap: var(--sp-3); }
@@ -104,29 +116,30 @@
 .dk-results:empty { display: none; }
 .dk-res { display: grid; grid-template-columns: minmax(0, 1fr) var(--hit); gap: var(--sp-2); align-items: stretch; }
 .dk-res-main { display: grid; grid-template-columns: var(--dk-thumb) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; min-width: 0; min-height: 64px;
-  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2); border: 1px solid transparent; border-radius: var(--r-md);
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2); border: 2px solid transparent; border-radius: var(--r-lg);
   background: var(--surface-1); color: inherit; text-align: left; cursor: pointer; }
 .dk-res-main:hover { border-color: var(--line); }
 .dk-res-meta { min-width: 0; display: grid; }
-.dk-res-name { font-weight: var(--fw-semibold); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-res-name { font-weight: var(--fw-black); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dk-indeck { color: var(--up); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
-.dk-plus { width: var(--hit); height: auto; min-height: var(--hit); background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--gold-text); }
-.dk-plus:hover { background: var(--gold-tint); }
+.dk-plus { width: var(--hit); height: auto; min-height: var(--hit); background: var(--gold); border: 0; color: var(--on-gold); border-radius: var(--r-lg); }
+.dk-plus:hover { filter: brightness(1.07); }
 
 /* Cartes du deck */
 .dk-thumb { width: var(--dk-thumb); aspect-ratio: 63 / 88; object-fit: cover; border-radius: var(--r-xs); background: var(--surface-3);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent); flex: none; }
+  transform: rotate(-5deg); box-shadow: 3px 3px 0 var(--game); flex: none; }
+.dk-line.is-missing .dk-thumb { box-shadow: none; }
 .dk-noimg { display: block; }
-.dk-group { display: flex; justify-content: space-between; margin: var(--sp-4) 0 var(--sp-2); padding-bottom: var(--sp-1); border-bottom: 1px solid var(--line);
-  color: var(--text-3); font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.dk-group { display: flex; justify-content: space-between; margin: var(--sp-5) 0 var(--sp-2); padding-bottom: var(--sp-1); border-bottom: 2px solid var(--line);
+  color: var(--text-3); font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
 .dk-group span { font-variant-numeric: tabular-nums; }
 .dk-line { display: grid; grid-template-columns: var(--dk-thumb) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center;
-  padding: var(--sp-2); border-radius: var(--r-md); background: var(--surface-1); border: 1px solid transparent; }
-.dk-line:not(.is-missing) { background: color-mix(in srgb, var(--up) 5%, var(--surface-1)); border-color: color-mix(in srgb, var(--up) 18%, transparent); }
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--surface-1); border: 2px solid transparent; }
+.dk-line:not(.is-missing) { border-color: color-mix(in srgb, var(--up) 40%, transparent); }
 .dk-line.is-missing .dk-thumb { opacity: .55; filter: grayscale(.6); }
 .dk-line-meta { min-width: 0; display: grid; }
 .dk-link { position: relative; justify-self: stretch; min-height: var(--hit); max-width: 100%; padding: 0; border: 0; background: none; color: var(--text);
-  text-align: left; font-size: var(--fs-md); font-weight: var(--fw-semibold); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-align: left; font-size: var(--fs-md); font-weight: var(--fw-black); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; line-height: var(--hit); }
 .dk-link:hover { text-decoration-color: var(--text-2); }
 .dk-line-sub { color: var(--text-3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -136,7 +149,7 @@
 .dk-qty { display: flex; align-items: center; gap: var(--sp-1); }
 .dk-qty .icon-btn { font-size: var(--fs-lg); }
 .dk-qty .icon-btn:disabled { color: var(--text-3); cursor: not-allowed; }
-.dk-qty strong { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.dk-qty strong { min-width: 2ch; text-align: center; font-weight: var(--fw-black); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
 @media (max-width: 370px) {
   .dk-line { grid-template-columns: var(--dk-thumb-sm) minmax(0, 1fr) auto; gap: var(--sp-2); }
   .dk-line .dk-thumb { width: var(--dk-thumb-sm); }

@@ -157,6 +157,7 @@ function renderCollection() {
   const fresh = items.length ? collPricesDate() : '';
   $('#collection-fresh').textContent = fresh ? ` · ${fresh}` : '';
   $('#badge').textContent = count ? String(count) : '';
+  renderSplit(items, total);
   if (!refreshing) $('#btn-refresh').disabled = !items.length;
   // panneaux des modules, chacun à sa place
   const html = { head: [], banner: [], toolbar: [], menu: [] };
@@ -181,6 +182,22 @@ function renderCollection() {
       <span class="coll-banner__more">Voir</span>${COLL_ICON.chev}</button>`);
   }
   renderCollectionList();
+}
+
+/** Barre de répartition de la valeur par jeu (segments à la couleur de chaque jeu) + légende. */
+function renderSplit(items, total) {
+  const box = $('#collection-split');
+  const by = new Map();
+  for (const it of items) by.set(it.card.game, (by.get(it.card.game) || 0) + itemValue(it));
+  const parts = [...by].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  box.hidden = !(total > 0 && parts.length > 1);
+  if (box.hidden) { box.innerHTML = ''; return; }
+  const pc = (v) => `${((v / total) * 100).toFixed(1).replace('.', ',')} %`;
+  // barre (décorative) + une tuile par jeu possédé, à sa couleur : valeur et part du total
+  box.innerHTML = `<div class="coll-split__bar" aria-hidden="true">${parts.map(([g]) => `<span class="coll-split__seg" data-game="${esc(g)}"></span>`).join('')}</div>
+    <ul class="coll-split__legend" aria-label="Valeur par jeu">${parts.map(([g, v]) => `<li class="coll-split__tile" data-game="${esc(g)}"><span class="coll-split__game">${esc(GAME_LABEL[g])}</span> <b class="price">${eur(v)}</b> <span class="coll-split__pc">${pc(v)}</span></li>`).join('')}</ul>`;
+  // largeur de chaque segment : propriété posée par script (CSP : pas d'attribut style)
+  box.querySelectorAll('.coll-split__seg').forEach((el, i) => el.style.setProperty('flex-grow', String(parts[i][1] / total)));
 }
 
 function collThumb(card) {
@@ -493,6 +510,8 @@ function openDetail(card, { focus } = {}) {
   const act = same && dlg.contains(document.activeElement) ? focusKey(document.activeElement) : null;
   const item = findItem(card);
 
+  if (isGame(card.game)) dlg.dataset.game = card.game; // la fiche prend la couleur du jeu de la carte (collection multi-jeux)
+  else delete dlg.dataset.game;
   body.innerHTML = detailHtml(card, item);
   dlg.removeAttribute('aria-label');
   dlg.setAttribute('aria-label', `Fiche : ${card.name}`); // decks.js reconnaît la fiche ouverte par ce libellé
@@ -683,7 +702,12 @@ function focusSearch(prefill) {
 // Reconnaissance sûre : vignette, nom, extension/n°, prix vedette, versions, « + Ajouter » et « Détails ».
 // Reconnaissance incertaine : carrousel de 2 à 4 candidates (extension + n°) et « Chercher par nom ».
 // Le scan continue derrière ; dès que l'utilisateur touche la feuille, elle est « épinglée » (scan et démo en pause).
-const peek = { cards: [], card: null, sure: false, finish: null, pinned: false, fail: false };
+const peek = { cards: [], card: null, sure: false, finish: null, pinned: false, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+// durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
+const SLAM_MS = 900, PUNCH_MS = 700;
+
+/** Temps de reconnaissance mesuré (analyse de l'image + recherche), pour l'autocollant « Trouvée 0,08 s ». */
+const fmtSec = (ms) => `${(ms / 1000).toFixed(ms < 95 ? 2 : 1).replace('.', ',')} s`;
 
 function peekThumb(card, cls) {
   const src = safeImage(card.image);
@@ -701,6 +725,10 @@ function renderPeek() {
   el.hidden = false;
   document.body.classList.add('has-peek');
   const close = `<button type="button" class="icon-btn icon-btn--round peek__close" data-peek-close aria-label="Fermer et reprendre le scan">${ICON.close}</button>`;
+  // La feuille « claque » à l'arrivée d'une nouvelle carte. Elle est redessinée quand les prix ou le nom
+  // français arrivent : le mouvement reprend alors là où il en était (délai négatif posé plus bas).
+  const now = performance.now();
+  const slam = now - peek.slamAt < SLAM_MS;
   if (peek.fail) {
     el.innerHTML = `<div class="peek peek--fail">${close}
       <p class="peek__q">Carte non reconnue</p>
@@ -713,7 +741,11 @@ function renderPeek() {
     const fins = finishList(c);
     const f = fins.find((x) => x.id === peek.finish);
     const price = f ? f.price : c.mainPrice;
-    el.innerHTML = `<div class="peek">${close}
+    const found = peek.sure && Number.isFinite(peek.ms)
+      ? `<p class="peek__found${slam ? ' is-new' : ''}">Trouvée<span class="visually-hidden"> en</span> <b>${fmtSec(peek.ms)}</b></p>` : '';
+    if (peek.punch && !c.light && Number.isFinite(price)) { peek.punch = false; peek.punchAt = now; } // le prix frappe dès qu'il est connu
+    const punch = !c.light && Number.isFinite(price) && now - peek.punchAt < PUNCH_MS;
+    el.innerHTML = `<div class="peek${slam ? ' is-new' : ''}">${close}${found}
       <div class="peek__main">
         <button type="button" class="peek__thumbbtn" data-peek-detail tabindex="-1" aria-hidden="true">${peekThumb(c, 'peek__thumb')}</button>
         <div class="peek__meta">
@@ -721,7 +753,7 @@ function renderPeek() {
           <h2 class="peek__name" id="peek-name">${esc(c.name)}</h2>
           ${frLine(c, 'alt-name')}
           <p class="peek__set">${setLine(c)}</p>
-          <p class="peek__price price price--lg price--gold">${c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small>' : ''}${eur(price)}${staleTag(c)}`}</p>
+          <p class="peek__price price price--lg price--gold${punch ? ' is-punch' : ''}">${c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small>' : ''}${punch ? `<span class="peek__amount" data-v="${price}" aria-hidden="true">${eur(price)}</span><span class="visually-hidden">${eur(price)}</span>` : eur(price)}${staleTag(c)}`}</p>
         </div>
       </div>
       ${fins.length >= 2 ? `<div class="peek__chips" role="group" aria-label="Version">${fins.map((x) => `<button type="button" class="chip" data-peek-finish="${esc(x.id)}" aria-pressed="${x.id === peek.finish}">${esc(x.label)} <span class="dt-chip-price">${eur(x.price)}</span></button>`).join('')}</div>` : ''}
@@ -732,7 +764,7 @@ function renderPeek() {
       ${!peek.sure && peek.cards.length > 1 ? '<button type="button" class="peek__link" data-peek-back>‹ Autres possibilités</button>' : ''}
     </div>`;
   } else {
-    el.innerHTML = `<div class="peek peek--pick">${close}
+    el.innerHTML = `<div class="peek peek--pick${slam ? ' is-new' : ''}">${close}
       <p class="peek__q" id="peek-q">Laquelle est-ce ?</p>
       <ul class="peek__carousel" aria-labelledby="peek-q">${peek.cards.map((c, i) => `<li><button type="button" class="cand" data-cand="${i}">
           ${peekThumb(c, 'cand__img')}
@@ -745,6 +777,40 @@ function renderPeek() {
   }
   const t = fk && el.querySelector(fk);
   t?.focus({ preventScroll: true });
+  if (slam) {
+    el.querySelector('.peek').style.animationDelay = `${-(now - peek.slamAt)}ms`;
+    const st = el.querySelector('.peek__found.is-new');
+    if (st) st.style.animationDelay = `${120 - (now - peek.slamAt)}ms`;
+  }
+  const amount = el.querySelector('.is-punch .peek__amount');
+  if (amount) {
+    amount.closest('.peek__price').style.animationDelay = `${90 - (now - peek.punchAt)}ms`;
+    countUp(amount, Number(amount.dataset.v), peek.punchAt);
+  }
+}
+
+/** Le prix vedette « défile » de 0 à sa valeur (≈ 0,6 s, décélération forte) ; immédiat si l'utilisateur réduit les animations. */
+function countUp(node, value, t0) {
+  if (!Number.isFinite(value) || value <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const final = node.textContent, dur = 620;
+  const step = (now) => {
+    if (!node.isConnected) return;
+    const k = Math.min(1, (now - t0) / dur);
+    node.textContent = k < 1 ? eur(value * (1 - (1 - k) ** 4)) : final;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  step(performance.now());
+}
+
+/** Éclair à la couleur du jeu sur la caméra au moment où une nouvelle carte est reconnue. */
+function flashCamera() {
+  const cam = $('.camera');
+  if (!cam) return;
+  cam.classList.remove('hit');
+  void cam.offsetWidth; // relance l'animation
+  cam.classList.add('hit');
+  clearTimeout(flashCamera.t);
+  flashCamera.t = setTimeout(() => cam.classList.remove('hit'), 900);
 }
 function focusKeyPeek(el) {
   for (const a of ['data-peek-add', 'data-peek-detail', 'data-peek-finish', 'data-cand', 'data-peek-close', 'data-peek-search', 'data-peek-back']) {
@@ -753,9 +819,13 @@ function focusKeyPeek(el) {
   return null;
 }
 
-function showPeek(cards, { sure }) {
-  peek.cards = cards; peek.sure = sure; peek.fail = false; peek.finish = null;
+function showPeek(cards, { sure, ms = null }) {
+  const prev = peek.card || peek.cards[0];
+  peek.fresh = !(prev && cards[0] && keyOf(prev) === keyOf(cards[0]) && peek.sure === sure);
+  peek.cards = cards; peek.sure = sure; peek.fail = false; peek.finish = null; peek.ms = ms;
   peek.card = sure ? cards[0] : null;
+  if (peek.fresh) peek.slamAt = performance.now();
+  if (peek.fresh && sure) { peek.punch = true; flashCamera(); }
   renderPeek();
 }
 function showPeekFail() { peek.cards = []; peek.card = null; peek.fail = true; renderPeek(); }
@@ -920,7 +990,7 @@ const DEBUG = new URLSearchParams(location.search).has('debug');
 const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: null, misses: 0 };
 
 /** Affiche le résultat d'un scan (feuille « peek ») et va chercher les prix des candidates. */
-async function showMatches(matches, { auto } = {}) {
+async function showMatches(matches, { auto, ms } = {}) {
   const game = state.game;
   // on ne garde que les candidats crédibles et proches du meilleur
   const good = matches.length ? matches.filter((m) => m.score <= MAYBE && m.score <= matches[0].score + 35) : [];
@@ -937,7 +1007,7 @@ async function showMatches(matches, { auto } = {}) {
   setStatus(sure ? `Reconnue : ${cands[0].name}` : 'Plusieurs cartes possibles : choisissez la bonne.');
   $('#search-input').value = cands[0].name;
   $('#results').innerHTML = '';
-  showPeek(cands, { sure });
+  showPeek(cands, { sure, ms });
   if (sure && !state.demo) navigator.vibrate?.(60);
   // prix (en parallèle)
   await Promise.all(cands.map(async (c) => {
@@ -955,10 +1025,12 @@ async function scanOnce({ auto = false } = {}) {
   try {
     await loadBase(state.game);
     const zone = auto && state.support ? state.zone : null;
+    const t0 = performance.now();
     const { hashes, quad } = analyze(src.el, src.w, src.h, frameInVideo(src), zone);
     drawQuad(quad || zone, { zone: !quad });
     const game = state.game;
     const matches = await recognize(game, hashes);
+    const ms = performance.now() - t0; // temps réel de reconnaissance de cette image
     if (game !== state.game) return; // jeu changé pendant l'analyse
     const best = matches[0];
     if (DEBUG) console.log('[scan]', quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'affichée:', scan.shownId, 'ratés:', scan.misses);
@@ -980,7 +1052,7 @@ async function scanOnce({ auto = false } = {}) {
       }
       // une carte : la feuille de résultat s'affiche (ou se met à jour) et le scan continue derrière
     }
-    await showMatches(matches, { auto });
+    await showMatches(matches, { auto, ms });
   } catch (e) {
     console.error(e);
     setStatus(e.message || 'Une erreur est survenue, réessayez.');
@@ -1152,10 +1224,12 @@ function scanFile(file) {
       await loadBase(state.game, setStatus);
       const w = img.naturalWidth, h = img.naturalHeight;
       // bords détectés automatiquement ; sinon on suppose la carte plein cadre
+      const t0 = performance.now();
       const { hashes, quad } = analyze(img, w, h, [0, 0, w, h]);
       // la carte peut remplir toute la photo (scan, image du web) : un faux contour ne doit pas l'emporter
       if (quad) hashes.push(...hashesOf(img, 0, 0, w, h));
-      await showMatches(await recognize(state.game, hashes));
+      const matches = await recognize(state.game, hashes);
+      await showMatches(matches, { ms: performance.now() - t0 });
     } catch (e) { setStatus(e.message || 'Une erreur est survenue, réessayez.'); }
     URL.revokeObjectURL(img.src);
   };
@@ -1211,6 +1285,7 @@ function setGame(game) {
   state.zone = null;
   state.searchSeq++; // les réponses en cours pour l'ancien jeu seront ignorées
   document.body.dataset.game = game; // couleur du jeu (--game) pour toute l'interface
+  syncThemeColor();
   gamePicker.update(game);
   emit('game:change', { game });
   state.results = []; state.resultsNotice = '';
@@ -1221,6 +1296,14 @@ function setGame(game) {
   if (state.demo) startDemoMode(); // relance la table virtuelle avec les cartes du jeu choisi
 }
 
+/** Barre d'état du téléphone : couleur du jeu sur Scanner / Explorer (barre du haut colorée), encre ailleurs. */
+function syncThemeColor() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  const colored = ['scan', 'explore'].includes(document.body.dataset.view);
+  meta.content = (colored && getComputedStyle(document.body).getPropertyValue('--game').trim()) || '#15110c';
+}
+
 function showView(name) {
   document.querySelectorAll('main > .view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
   document.querySelectorAll('.tabbar [data-view]').forEach((b) => {
@@ -1229,6 +1312,7 @@ function showView(name) {
   });
   // body[data-view] : le sélecteur de jeu n'est visible que sur Scanner / Explorer (css/style.css)
   document.body.dataset.view = name;
+  syncThemeColor();
   const v = hooks.views.find((x) => x.id === name);
   if (v) try { v.show?.($(`#view-${name}`)); } catch (e) { console.error(e); }
   emit('view:show', { id: name });
