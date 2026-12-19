@@ -28,13 +28,16 @@ for (const game of games) {
 /* ---- Page de présentation (decouvrir.html) : cotes du jour des trois cartes de l'animation ---- */
 // La page ne peut appeler que son propre site (CSP connect-src 'self') : la cote Magic (Scryfall,
 // qui republie Cardmarket chaque jour) est donc relevée ici, le même jour que le price guide.
-const LANDING = { pokemon: 'base1-4', magic: 'ltr/246', lorcana: 'crd_e74ef94562b9440e8dd95ada098728d6' };
+// Clés lues par js/decouvrir.js (champ « key » de CARDS) : ids pokemontcg pour Pokémon, « magic », « lorcana ».
+const LANDING = { pokemon: ['sv8pt5-161', 'swsh7-215'], magic: 'ltr/246', lorcana: 'crd_e74ef94562b9440e8dd95ada098728d6' };
 try {
   const out = {};
   const pkm = read('pokemon-prices.json'), cm = read('pokemon-cm.json');
-  const [set, n] = [LANDING.pokemon.slice(0, LANDING.pokemon.lastIndexOf('-')), LANDING.pokemon.slice(LANDING.pokemon.lastIndexOf('-') + 1)];
-  const pRow = pkm.prices[cm.sets[set]?.[n]];
-  if (pRow?.[2] > 0) out.pokemon = pRow[2];
+  for (const id of LANDING.pokemon) {
+    const cut = id.lastIndexOf('-');
+    const pRow = pkm.prices[cm.sets[id.slice(0, cut)]?.[id.slice(cut + 1)]];
+    if (pRow?.[2] > 0) out[id] = pRow[2];
+  }
   const lor = read('lorcana-prices.json');
   const lRow = lor.prices[read('lorcana.json').cards.find((c) => c[0] === LANDING.lorcana)?.[4]];
   if (lRow?.[2] > 0) out.lorcana = lRow[2];

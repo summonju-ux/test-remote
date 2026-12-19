@@ -1,6 +1,6 @@
 // Page de présentation.
 // 1. Hero : reconstitution animée d'un scan (carte visée → bords détectés → reconnue → cote → ajoutée),
-//    en boucle sur trois jeux. Purement décorative (aria-hidden, texte équivalent dans la légende),
+//    en boucle sur quatre cartes de trois jeux. Purement décorative (aria-hidden, texte équivalent dans la légende),
 //    en pause hors écran ou onglet masqué, figée sur l'état final si « mouvement réduit ».
 //    Les cotes sont celles du jour, lues dans data/landing-prices.json (écrit par tools/build-prices.mjs
 //    avec le price guide Cardmarket servi à l'appli) ; les valeurs ci-dessous ne servent qu'en secours.
@@ -10,9 +10,10 @@
 {
   // Cartes réelles ; prix tendance Cardmarket de secours (price guide du 19/12/2026), remplacés au chargement
   const CARDS = [
-    { game: 'pokemon', name: 'Charizard', alt: 'Dracaufeu', set: 'Base (BS) · n° 4/102', price: 224.45, secs: 1.7, img: 'landing/pokemon-base1-4.jpg' },
-    { game: 'magic', name: 'The One Ring', alt: 'L\'Anneau Unique', set: 'The Lord of the Rings: Tales of Middle-earth (LTR) · n° 246', price: 108.01, secs: 1.9, img: 'landing/magic-ltr-246.jpg' },
-    { game: 'lorcana', name: 'Mickey Mouse', alt: 'Brave Little Tailor', set: 'The First Chapter · n° 115', price: 4.76, secs: 1.6, img: 'demo/lorcana-crd_e74ef94562b9440e8dd95ada098728d6.jpg' },
+    { key: 'sv8pt5-161', game: 'pokemon', name: 'Umbreon ex', alt: 'Noctali-ex', set: 'Prismatic Evolutions (PRE) · n° 161/131', price: 2195.27, secs: 1.8, img: 'landing/pokemon-sv8pt5-161.jpg' },
+    { key: 'magic', game: 'magic', name: 'The One Ring', alt: 'L\'Anneau Unique', set: 'The Lord of the Rings: Tales of Middle-earth (LTR) · n° 246', price: 108.01, secs: 1.9, img: 'landing/magic-ltr-246.jpg' },
+    { key: 'swsh7-215', game: 'pokemon', name: 'Umbreon VMAX', alt: 'Noctali VMAX', set: 'Evolving Skies (EVS) · n° 215/203', price: 1810.26, secs: 1.7, img: 'landing/pokemon-swsh7-215.jpg' },
+    { key: 'lorcana', game: 'lorcana', name: 'Mickey Mouse', alt: 'Brave Little Tailor', set: 'The First Chapter · n° 115', price: 4.76, secs: 1.6, img: 'demo/lorcana-crd_e74ef94562b9440e8dd95ada098728d6.jpg' },
   ];
   const eurFmt = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
   const cumul = () => CARDS.reduce((a, c, i) => (a.push((a[i - 1] || 0) + c.price), a), []);
@@ -22,7 +23,7 @@
   fetch('data/landing-prices.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (!d || typeof d.prices !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) return;
     for (const c of CARDS) {
-      const v = Number(d.prices[c.game]);
+      const v = Number(d.prices[c.key]);
       if (Number.isFinite(v) && v > 0 && v < 1e7) c.price = Math.round(v * 100) / 100;
     }
     totals = cumul();
@@ -32,8 +33,8 @@
     const sr = document.getElementById('hero-sr');
     if (sr) {
       sr.textContent = `Animation : un téléphone vise une carte, ses bords sont détectés, elle est reconnue en moins de deux secondes et sa cote s'affiche. `
-        + `Charizard (Dracaufeu, Set de base) à ${eurFmt.format(CARDS[0].price)}, The One Ring à ${eurFmt.format(CARDS[1].price)}, `
-        + `Mickey Mouse - Brave Little Tailor à ${eurFmt.format(CARDS[2].price)}, ajoutées une à une à la collection. Prix Cardmarket du ${date}.`;
+        + CARDS.map((c) => `${c.name} (${c.alt}) à ${eurFmt.format(c.price)}`).join(', ')
+        + `, ajoutées une à une à la collection. Prix Cardmarket du ${date}.`;
     }
     if (!animated) { // scène figée : première carte affichée
       document.querySelectorAll('#scan .scan__price, #scan .scan__total').forEach((el) => { el.textContent = eurFmt.format(CARDS[0].price); });
