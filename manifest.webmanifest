@@ -1,0 +1,13 @@
+{
+  "name": "CardScan – cote Cardmarket",
+  "short_name": "CardScan",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#15110c",
+  "theme_color": "#15110c",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

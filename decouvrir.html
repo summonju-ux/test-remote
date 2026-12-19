@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CardScan — la cote de vos cartes en un scan</title>
+<meta name="description" content="CardScan reconnaît vos cartes Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana avec l'appareil photo du téléphone et affiche leur prix Cardmarket. Collection, plus-values, alertes de prix, séries, decks et produits scellés. Gratuit, sans compte.">
+<meta name="theme-color" content="#101114">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta property="og:title" content="CardScan — la cote de vos cartes en un scan">
+<meta property="og:description" content="Pointez le téléphone sur une carte : elle est reconnue et son prix Cardmarket s'affiche. Pokémon, Magic, Yu-Gi-Oh!, One Piece, Lorcana.">
+<meta property="og:type" content="website">
+<link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/archivo.css">
+<link rel="stylesheet" href="css/landing.css">
+</head>
+<body>
+
+<a class="skip" href="#contenu">Aller au contenu</a>
+
+<header class="top">
+  <div class="wrap top__in">
+    <a class="brand" href="#contenu" aria-label="CardScan, haut de page"><img src="icons/icon.svg" alt="" width="28" height="28"><span>CardScan</span></a>
+    <nav class="top__nav" aria-label="Sections de la page">
+      <a href="#demo">Démo</a>
+      <a href="#comment">Comment ça marche</a>
+      <a href="#fonctions">Fonctions</a>
+      <a href="#dock">Dock</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn--primary btn--sm" href="index.html">Scanner</a>
+  </div>
+</header>
+
+<main id="contenu" tabindex="-1">
+
+<!-- ============ Hero ============ -->
+<section class="hero" id="hero" aria-labelledby="t-hero" data-game="pokemon">
+  <div class="hero__glow" aria-hidden="true"></div>
+  <div class="wrap hero__in">
+    <div class="hero__head">
+      <ul class="games-line" aria-label="Jeux pris en charge">
+        <li data-game="pokemon">Pokémon</li>
+        <li data-game="magic">Magic</li>
+        <li data-game="yugioh">Yu-Gi-Oh!</li>
+        <li data-game="onepiece">One Piece</li>
+        <li data-game="lorcana">Lorcana</li>
+      </ul>
+      <h1 id="t-hero"><span class="l">Une carte.</span> <span class="l">Sa cote en 2&nbsp;s.</span></h1>
+    </div>
+
+    <figure class="hero__visual">
+      <div class="phone phone--hero">
+        <div class="phone__screen scan" id="scan" data-step="ok" aria-hidden="true">
+          <div class="scan__cam">
+            <div class="scan__hud">
+              <span class="scan__pill"><i></i><span class="scan__state">Carte reconnue</span></span>
+            </div>
+            <div class="scan__stage">
+              <div class="scan__card is-in" data-card="0"><img src="landing/pokemon-base1-4.jpg" alt="" width="400" height="550" fetchpriority="high"></div>
+              <div class="scan__card" data-card="1"><img src="landing/magic-ltr-246.jpg" alt="" width="400" height="557" loading="lazy" decoding="async"></div>
+              <div class="scan__card" data-card="2"><img src="demo/lorcana-crd_e74ef94562b9440e8dd95ada098728d6.jpg" alt="" width="400" height="558" loading="lazy" decoding="async"></div>
+              <div class="scan__frame is-on is-ok"><i></i><i></i><i></i><i></i><span class="scan__sweep"></span></div>
+            </div>
+          </div>
+          <div class="scan__bottom">
+            <div class="scan__coll is-on">
+              <span class="scan__added">Ajoutée</span>
+              <span class="scan__colllabel">Collection <b class="scan__count">(1)</b></span>
+              <span class="scan__total price">224,45&nbsp;€</span>
+            </div>
+            <div class="scan__peek is-up">
+              <div class="scan__main">
+                <img class="scan__thumb" src="landing/pokemon-base1-4.jpg" alt="" width="400" height="550">
+                <div class="scan__meta">
+                  <p class="scan__eyebrow">Carte reconnue</p>
+                  <p class="scan__name">Charizard</p>
+                  <p class="scan__alt">Dracaufeu</p>
+                  <p class="scan__set">Base (BS) · n° 4/102</p>
+                  <p class="scan__price price">224,45&nbsp;€</p>
+                </div>
+              </div>
+              <div class="scan__actions"><span class="scan__btn">Détails</span><span class="scan__btn scan__btn--add">+ Ajouter</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        <span class="sr-only" id="hero-sr">Animation : un téléphone vise une carte, ses bords sont détectés, elle est reconnue en moins de deux secondes et sa cote s'affiche. Charizard (Dracaufeu, Set de base) à 224,45&nbsp;€, The One Ring à 108,01&nbsp;€, Mickey Mouse - Brave Little Tailor à 4,76&nbsp;€, ajoutées une à une à la collection. Prix Cardmarket du 19/12/2026.</span>
+        Reconstitution d'un scan avec de vraies cartes. <span id="hero-price-date">Prix Cardmarket du 19/12/2026</span> (prix tendance).
+      </figcaption>
+    </figure>
+
+    <div class="hero__body">
+      <p class="lead">Pointez votre téléphone sur une carte&nbsp;: CardScan la reconnaît parmi 94&nbsp;889 et affiche son prix Cardmarket. Sans rien taper. Puis il suit la valeur de toute votre collection.</p>
+      <div class="cta-row">
+        <a class="btn btn--primary btn--lg" href="index.html">Scanner une carte</a>
+        <a class="btn btn--ghost btn--lg" href="#demo">Voir la vraie appli tourner</a>
+      </div>
+      <ul class="reassure" aria-label="En bref">
+        <li>Gratuit</li>
+        <li>Sans compte</li>
+        <li>Rien à installer</li>
+        <li>Vos photos restent sur le téléphone</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Chiffres ============ -->
+<section class="figures" aria-label="CardScan en chiffres">
+  <div class="wrap">
+    <dl class="figures__list">
+      <div><dt>cartes et illustrations reconnues, dans 5 jeux</dt><dd>94&nbsp;889</dd></div>
+      <div><dt>pour reconnaître une carte et afficher son prix</dt><dd>≈&nbsp;2&nbsp;s</dd></div>
+      <div><dt>cartes reconnues du premier coup, même de travers</dt><dd>9 / 10</dd></div>
+      <div><dt>pour scanner, voir les cotes et gérer sa collection</dt><dd>0&nbsp;€</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- ============ Démo ============ -->
+<section class="section demo" id="demo" aria-labelledby="t-demo">
+  <div class="wrap demo__in">
+    <div class="demo__head">
+      <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>Démo en direct</p>
+      <h2 id="t-demo">Pas une vidéo&nbsp;: l'appli, ici.</h2>
+      <p class="intro">De vraies cartes passent sous une caméra simulée. L'appli les détecte, les reconnaît et va chercher leur prix du jour avec son vrai moteur. Rien n'est préenregistré.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Jeu de la démo">
+      <button type="button" data-game="pokemon" aria-pressed="true">Pokémon</button>
+      <button type="button" data-game="magic" aria-pressed="false">Magic</button>
+      <button type="button" data-game="yugioh" aria-pressed="false">Yu-Gi-Oh!</button>
+      <button type="button" data-game="onepiece" aria-pressed="false">One Piece</button>
+      <button type="button" data-game="lorcana" aria-pressed="false">Lorcana</button>
+    </div>
+    <div class="demo__device">
+      <div class="phone phone--live">
+        <iframe id="demo-frame" src="about:blank" data-src="index.html?demo&amp;game=pokemon#demo" title="Démo interactive de CardScan" allow="camera 'none'"></iframe>
+        <div class="poster" id="demo-poster">
+          <img src="landing/pokemon-base1-4.jpg" alt="" width="400" height="550" loading="lazy" decoding="async">
+          <button type="button" class="poster__play" id="demo-play"><span class="poster__icon" aria-hidden="true"></span><span class="poster__label">Lancer la démo</span></button>
+        </div>
+      </div>
+      <p class="demo__hint" id="demo-hint">La démo démarre seule quand elle apparaît à l'écran.</p>
+    </div>
+    <div class="demo__body">
+      <ol class="demo__list">
+        <li>Un contour se pose sur la carte dès qu'elle est repérée.</li>
+        <li>La fiche s'ouvre avec la carte reconnue et sa cote du jour.</li>
+        <li>Avec l'appareil photo, c'est la même chose, sur vos cartes.</li>
+      </ol>
+      <div class="cta-row">
+        <a class="btn btn--primary" href="index.html">Scanner mes cartes</a>
+        <a class="btn btn--ghost" id="demo-full" href="index.html?demo&amp;game=pokemon#demo">Démo en plein écran</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Comment ça marche ============ -->
+<section class="section" id="comment" aria-labelledby="t-comment">
+  <div class="wrap">
+    <p class="eyebrow">Comment ça marche</p>
+    <h2 id="t-comment">De la carte au prix, sans rien taper.</h2>
+    <ol class="steps">
+      <li>
+        <span class="steps__n">1</span>
+        <h3>Montrez la carte</h3>
+        <p>Posée sur la table ou tenue en main, même de travers. Pas de bouton à viser, pas de cadrage au millimètre.</p>
+      </li>
+      <li>
+        <span class="steps__n">2</span>
+        <h3>Elle est reconnue</h3>
+        <p>Les bords sont détectés, la perspective corrigée, puis l'image est comparée à toute la base, directement sur le téléphone.</p>
+      </li>
+      <li>
+        <span class="steps__n">3</span>
+        <h3>La cote s'affiche</h3>
+        <p>Prix tendance, prix le plus bas, moyennes 1, 7 et 30 jours, prix par version (foil, reverse…) et lien vers l'offre Cardmarket.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ Jeux ============ -->
+<section class="section section--band" id="jeux" aria-labelledby="t-jeux">
+  <div class="wrap">
+    <p class="eyebrow">Cinq jeux</p>
+    <h2 id="t-jeux">Votre classeur, quel que soit le jeu.</h2>
+    <p class="intro">La reconnaissance se fait par l'illustration : une carte en français est reconnue comme sa version anglaise. Taux de reconnaissance au premier essai, sur des scènes où la carte est posée n'importe où, tournée et en perspective.</p>
+    <ul class="ledger">
+      <li data-game="pokemon">
+        <span class="ledger__name">Pokémon</span>
+        <span class="ledger__count"><b>20&nbsp;724</b> cartes</span>
+        <span class="ledger__rate"><b>86&nbsp;%</b> au 1<sup>er</sup> essai</span>
+        <span class="ledger__src">Price guide Cardmarket, reverse holo compris ; recherche en français</span>
+      </li>
+      <li data-game="magic">
+        <span class="ledger__name">Magic</span>
+        <span class="ledger__count"><b>51&nbsp;433</b> illustrations</span>
+        <span class="ledger__rate"><b>98&nbsp;%</b> au 1<sup>er</sup> essai</span>
+        <span class="ledger__src">Prix Cardmarket via Scryfall, normal et foil ; recherche en français</span>
+      </li>
+      <li data-game="yugioh">
+        <span class="ledger__name">Yu-Gi-Oh!</span>
+        <span class="ledger__count"><b>14&nbsp;774</b> illustrations</span>
+        <span class="ledger__rate"><b>90&nbsp;%</b> au 1<sup>er</sup> essai</span>
+        <span class="ledger__src">Prix Cardmarket via YGOPRODeck (réédition la moins chère) ; recherche en français</span>
+      </li>
+      <li data-game="onepiece">
+        <span class="ledger__name">One Piece</span>
+        <span class="ledger__count"><b>4&nbsp;443</b> cartes</span>
+        <span class="ledger__rate"><b>90&nbsp;%</b> au 1<sup>er</sup> essai</span>
+        <span class="ledger__src">Price guide Cardmarket, versions parallèles comprises ; recherche par code</span>
+      </li>
+      <li data-game="lorcana">
+        <span class="ledger__name">Lorcana</span>
+        <span class="ledger__count"><b>3&nbsp;515</b> cartes</span>
+        <span class="ledger__rate"><b>98&nbsp;%</b> au 1<sup>er</sup> essai</span>
+        <span class="ledger__src">Price guide Cardmarket, foil et Enchanted compris</span>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ Fonctions ============ -->
+<section class="section section--band" id="fonctions" aria-labelledby="t-fonctions">
+  <div class="wrap">
+    <p class="eyebrow">Fonctions</p>
+    <h2 id="t-fonctions">Du premier scan à la collection entière.</h2>
+    <p class="intro">Tout est disponible aujourd'hui, et tout reste sur votre téléphone, sans compte.</p>
+    <div class="jobs">
+      <section class="job" aria-labelledby="t-job1">
+        <p class="job__n">01</p>
+        <h3 id="t-job1">Scanner</h3>
+        <ul>
+          <li><b>Scan automatique.</b> La fiche s'ouvre seule quand la carte est reconnue, avec une vibration.</li>
+          <li><b>Scan en rafale.</b> Avec le mode support, chaque carte glissée rejoint une pile qui se chiffre toute seule.</li>
+          <li><b>Toutes les éditions.</b> Quand une illustration a été réimprimée, choisissez la bonne en un geste.</li>
+          <li><b>Recherche par nom ou par code</b> si une carte résiste.</li>
+        </ul>
+      </section>
+      <section class="job" aria-labelledby="t-job2">
+        <p class="job__n">02</p>
+        <h3 id="t-job2">Suivre la valeur</h3>
+        <ul>
+          <li><b>Cote en direct</b> avec sa courbe, et un prix par version : normale, foil, reverse, parallèle…</li>
+          <li><b>Mon exemplaire.</b> État (de NM à Poor), langue, prix d'achat, notes : la valeur estimée suit l'état.</li>
+          <li><b>Valeur et plus-values.</b> La collection jour après jour, le gain par rapport à vos prix d'achat, les plus fortes variations.</li>
+          <li><b>Alertes de prix.</b> Un seuil haut ou bas par carte, avec notification si vous l'autorisez.</li>
+          <li><b>Export CSV et sauvegarde</b> pour un tableur, une assurance ou un autre téléphone.</li>
+        </ul>
+      </section>
+      <section class="job" aria-labelledby="t-job3">
+        <p class="job__n">03</p>
+        <h3 id="t-job3">Compléter &amp; jouer</h3>
+        <ul>
+          <li><b>Séries.</b> Par extension : vos cartes, celles qui manquent, et ce que coûterait le reste.</li>
+          <li><b>Decks.</b> Depuis une fiche ou en collant une liste : valeur du deck, cartes manquantes, prix pour le finir.</li>
+          <li><b>Produits scellés.</b> Boosters, displays, coffrets, decks, tins, avec leur prix Cardmarket.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Dock ============ -->
+<section class="section dock" id="dock" aria-labelledby="t-dock">
+  <div class="wrap dock__in">
+    <figure class="dock__fig">
+      <img src="support/apercu.png" alt="Le CardScan Dock : un socle bleu avec un bac incliné pour la carte, surmonté d'un plateau jaune percé d'une fenêtre carrée pour l'objectif du téléphone." width="1600" height="1400" loading="lazy" decoding="async">
+    </figure>
+    <div class="dock__copy">
+      <p class="eyebrow">CardScan Dock · à imprimer en 3D</p>
+      <h2 id="t-dock">Posez le téléphone. Glissez les cartes.</h2>
+      <p class="intro">Un support en deux pièces, sans supports d'impression, pour scanner une pile entière sans toucher au téléphone. En mode support, chaque carte reconnue rejoint la rafale avec son prix, et le total se met à jour.</p>
+      <dl class="specs">
+        <div><dt>Emprise au sol</dt><dd>93 × 117&nbsp;mm</dd></div>
+        <div><dt>Objectif – carte</dt><dd>140&nbsp;mm <small>réglable</small></dd></div>
+        <div><dt>Bac incliné</dt><dd>10° <small>contre les reflets</small></dd></div>
+        <div><dt>Fichiers</dt><dd>STL + OpenSCAD</dd></div>
+      </dl>
+      <a class="btn btn--ghost" href="support.html">Découvrir le Dock</a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Confiance ============ -->
+<section class="section section--band" id="confiance" aria-labelledby="t-confiance">
+  <div class="wrap">
+    <p class="eyebrow">Confiance</p>
+    <h2 id="t-confiance">Des prix sourcés, une collection qui reste chez vous.</h2>
+    <div class="trust">
+      <div>
+        <h3>Des prix Cardmarket, sourcés</h3>
+        <p>Les cotes en euros publiées par Cardmarket, relayées par Scryfall et YGOPRODeck, ou lues dans le price guide quotidien de Cardmarket, datées dans chaque fiche. Chaque fiche renvoie vers l'offre pour vérifier édition, langue et état.</p>
+      </div>
+      <div>
+        <h3>Vos photos ne partent nulle part</h3>
+        <p>La reconnaissance tourne sur le téléphone, à partir d'une base d'empreintes téléchargée une fois. Seul l'identifiant de la carte reconnue sert à demander son prix.</p>
+      </div>
+      <div>
+        <h3>Gratuit, sans compte, sans pub</h3>
+        <p>Pas d'inscription : la collection est enregistrée dans le navigateur. Une sauvegarde en un fichier permet de la retrouver sur un autre appareil.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Offres et feuille de route ============ -->
+<section class="section" id="offres" aria-labelledby="t-offres">
+  <div class="wrap">
+    <p class="eyebrow">Offres et feuille de route</p>
+    <h2 id="t-offres"><span class="l">Gratuit aujourd'hui.</span> <span class="l">Et la suite.</span></h2>
+    <div class="plans">
+      <article class="plan plan--free" aria-labelledby="t-free">
+        <div class="plan__head">
+          <h3 id="t-free">Gratuit</h3>
+          <span class="tag tag--up">Disponible</span>
+        </div>
+        <p class="plan__price"><span class="price">0&nbsp;€</span></p>
+        <ul>
+          <li>Scans illimités, les 5 jeux</li>
+          <li>Cote Cardmarket en direct</li>
+          <li>Collection, valeur dans le temps, plus-values</li>
+          <li>Alertes de prix, séries, decks, produits scellés</li>
+          <li>Scan en rafale avec le Dock</li>
+          <li>Export CSV et sauvegarde</li>
+        </ul>
+        <a class="btn btn--primary btn--block" href="index.html">Ouvrir l'appli</a>
+      </article>
+      <article class="plan plan--pro" aria-labelledby="t-pro">
+        <div class="plan__head">
+          <h3 id="t-pro">Pro</h3>
+          <span class="tag tag--soon">Bientôt</span>
+        </div>
+        <p class="plan__price"><span class="price">2,99&nbsp;€</span> <small>/ mois, tarif indicatif</small></p>
+        <ul>
+          <li>Tout le gratuit</li>
+          <li>Synchro entre téléphone, tablette et ordinateur</li>
+          <li>Une page de classeur reconnue d'un coup</li>
+          <li>Historique de cote détaillé par carte</li>
+        </ul>
+        <p class="plan__note">En préparation : rien à payer aujourd'hui. Le scan et la cote resteront gratuits.</p>
+      </article>
+    </div>
+
+    <h3 class="road__title">Feuille de route <small>calendrier indicatif</small></h3>
+    <ol class="road">
+      <li class="road--done">
+        <p class="road__when">Fait</p>
+        <div>
+          <h4>Reconnaissance, cote et suivi de collection</h4>
+          <p>Cinq jeux, détection des bords, scan automatique et en rafale ; état, prix d'achat, plus-values, alertes ; séries, decks, scellés, export et sauvegarde ; appli installable.</p>
+        </div>
+      </li>
+      <li>
+        <p class="road__when">Étape 2</p>
+        <div>
+          <h4>Éditions et cas difficiles</h4>
+          <p>Lire le symbole et le code d'extension pour départager les réimpressions, mieux tenir les cartes « full art » sombres et les reflets.</p>
+        </div>
+      </li>
+      <li>
+        <p class="road__when">Étape 3</p>
+        <div>
+          <h4>Synchro et mises à jour</h4>
+          <p>Collection partagée entre appareils, base mise à jour à chaque nouvelle extension.</p>
+        </div>
+      </li>
+      <li>
+        <p class="road__when">Étape 4</p>
+        <div>
+          <h4>Nouveaux jeux et pages de classeur</h4>
+          <p>Star Wars: Unlimited, Digimon, Dragon Ball Super ; plusieurs cartes reconnues dans la même image ; applis iPhone et Android.</p>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section class="section section--band" id="faq" aria-labelledby="t-faq">
+  <div class="wrap faq__in">
+    <div>
+      <p class="eyebrow">Questions fréquentes</p>
+      <h2 id="t-faq">Avant de sortir le classeur.</h2>
+    </div>
+    <div class="faq">
+      <details><summary>D'où viennent les prix&nbsp;?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère), récupérés au moment du scan. Pour Pokémon, One Piece et Lorcana, c'est le « price guide » que Cardmarket publie chaque jour, mis à jour avec l'appli et daté dans la fiche.</p></details>
+      <details><summary>Mes photos sont-elles envoyées quelque part&nbsp;?</summary><p>Non. La détection et la reconnaissance se font sur le téléphone, à partir d'une base d'empreintes téléchargée une fois (1,5&nbsp;Mo pour Pokémon, 5&nbsp;Mo pour Magic, 1,2&nbsp;Mo pour Yu-Gi-Oh!, moins de 0,5&nbsp;Mo pour One Piece et Lorcana). Seul l'identifiant de la carte reconnue sert à demander son prix.</p></details>
+      <details><summary>Faut-il installer une application&nbsp;?</summary><p>Non : CardScan fonctionne dans le navigateur du téléphone. Vous pouvez l'ajouter à l'écran d'accueil pour l'ouvrir comme une application, même hors ligne pour l'interface.</p></details>
+      <details><summary>Et si ma carte n'est pas reconnue&nbsp;?</summary><p>Posez-la sur un fond uni, sans reflet, avec toute la carte visible. Les cartes sombres « full art » sur un fond sombre restent le cas le plus difficile. Vous pouvez toujours chercher la carte par son nom, ou par son code pour One Piece.</p></details>
+      <details><summary>Les cartes en français sont-elles reconnues&nbsp;?</summary><p>Oui : la reconnaissance se fait par l'illustration, qui est la même quelle que soit la langue. Les prix affichés sont ceux de l'édition de référence ; la langue et l'état se vérifient sur Cardmarket. Dans votre collection, vous pouvez noter la langue et l'état de chaque carte : sa valeur estimée en tient compte.</p></details>
+      <details><summary>Où est enregistrée ma collection&nbsp;?</summary><p>Sur votre téléphone, dans le navigateur : pas de compte, pas de serveur. Faites de temps en temps une sauvegarde (un fichier que vous gardez où vous voulez) pour tout retrouver sur un autre appareil ou après avoir vidé les données du navigateur.</p></details>
+      <details><summary>D'où vient le prix des produits scellés&nbsp;?</summary><p>Du « price guide » public de Cardmarket, mis à jour avec l'appli : tendance, prix le plus bas et vente moyenne. Cardmarket ne publie pas de moyennes sur 7 et 30 jours pour ces produits.</p></details>
+      <details><summary>Faut-il le Dock pour scanner&nbsp;?</summary><p>Non. Le téléphone tenu en main suffit. Le <a href="support.html">CardScan Dock</a> sert à scanner une pile de cartes à la suite sans toucher au téléphone ; ses fichiers sont libres à imprimer.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Appel final ============ -->
+<section class="final" aria-labelledby="t-final">
+  <div class="wrap final__in">
+    <h2 id="t-final">Combien vaut votre classeur&nbsp;?</h2>
+    <p>Prenez la première carte qui vous tombe sous la main. Sa cote s'affiche en quelques secondes.</p>
+    <div class="cta-row cta-row--center">
+      <a class="btn btn--primary btn--lg" href="index.html">Ouvrir l'appli</a>
+      <a class="btn btn--ghost btn--lg" href="#demo">Revoir la démo</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <div class="foot__brand">
+      <a class="brand" href="#contenu"><img src="icons/icon.svg" alt="" width="28" height="28"><span>CardScan</span></a>
+      <nav aria-label="Liens du site">
+        <ul>
+          <li><a href="index.html">Ouvrir l'appli</a></li>
+          <li><a href="index.html?demo&amp;game=pokemon#demo">Démo plein écran</a></li>
+          <li><a href="support.html">CardScan Dock</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </nav>
+    </div>
+    <p class="foot__legal">Projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall et YGOPRODeck. Données de cartes : pokemontcg.io (Pokémon), optcgapi.com (One Piece) et Lorcast (Lorcana).</p>
+  </div>
+</footer>
+
+<script src="js/decouvrir.js"></script>
+</body>
+</html>

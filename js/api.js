@@ -1,0 +1,716 @@
+// Accès aux prix Cardmarket.
+// Cardmarket n'ouvre plus son API aux nouveaux développeurs : on passe par des API publiques gratuites
+// qui republient les prix Cardmarket (en euros), ou par le « price guide » quotidien publié par Cardmarket :
+//  - Magic : Scryfall (prices.eur / eur_foil viennent de Cardmarket, mis à jour chaque jour)
+//  - Pokémon : price guide Cardmarket servi avec l'appli (data/pokemon-prices.json, relié carte par carte
+//    par data/pokemon-cm.json) ; pokemontcg.io pour la recherche et les images. Ses propres cotes
+//    (cardmarket.prices) ne servent qu'en dernier recours, datées et signalées comme anciennes.
+//  - Yu-Gi-Oh! : YGOPRODeck (card_prices.cardmarket_price : le plus bas toutes éditions confondues)
+//  - One Piece et Lorcana : price guide Cardmarket servi avec l'appli
+// Toute fiche porte la date de ses prix : priceDate (AAAA-MM-JJ) ou priceLive (cote du jour d'une API),
+// et priceStale quand la cote est ancienne (jamais présentée comme actuelle).
+
+const SCRYFALL = 'https://api.scryfall.com';
+const POKEMON = 'https://api.pokemontcg.io/v2';
+const YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
+
+/* ---------------- Liens et images sûrs ---------------- */
+// Les URL viennent d'API tierces (et de la collection enregistrée) : on n'accepte que du https
+// vers Cardmarket pour les liens, et des hôtes connus (ou les miniatures du site) pour les images.
+
+const CM_PATH = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana' };
+const IMG_HOSTS = ['images.pokemontcg.io', 'images.scrydex.com', 'cards.scryfall.io'];
+
+export const cmSearchUrl = (game, q) =>
+  `https://www.cardmarket.com/fr/${CM_PATH[game] || 'Pokemon'}/Products/Search?searchString=${encodeURIComponent(q || '')}`;
+
+export function safeUrl(url, card) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' && (u.hostname === 'cardmarket.com' || u.hostname.endsWith('.cardmarket.com'))) return u.href;
+  } catch { /* URL invalide */ }
+  return cmSearchUrl(card?.game, card?.name);
+}
+
+export function safeImage(src) {
+  if (typeof src !== 'string' || !src) return null;
+  if (/^(data|demo)\/[\w\-/.]+\.(webp|jpg)$/.test(src) && !src.includes('..')) return src;
+  try {
+    const u = new URL(src);
+    if (u.protocol === 'https:' && IMG_HOSTS.includes(u.hostname)) return u.href;
+  } catch { /* URL invalide */ }
+  return null;
+}
+
+/** Versions d'une carte avec leur prix tendance (normale, reverse, foil…) ; seulement celles qui ont un prix. */
+const finishes = (list) => list.filter(([, , v]) => Number.isFinite(v) && v > 0).map(([id, label, price]) => ({ id, label, price }));
+
+const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
+
+// Messages d'erreur en langage courant (jamais de code HTTP ni de nom d'API à l'écran)
+export const MSG_DOWN = 'Service des prix indisponible, réessayez dans un instant.';
+export const MSG_OFFLINE = 'Pas de connexion au service des prix. Vérifiez la connexion et réessayez.';
+export const MSG_BUSY = 'Trop de recherches d\'un coup : réessayez dans quelques secondes.';
+
+/** Erreur « service » (5xx, réseau) : les recherches peuvent se replier sur la base locale. */
+class ServiceError extends Error {
+  constructor(message, status) { super(message); this.name = 'ServiceError'; this.status = status; }
+}
+
+async function getJSON(url, retries = 3) {
+  let res;
+  try {
+    res = await fetch(url, { headers: { Accept: 'application/json' } });
+  } catch (e) {
+    // Erreur réseau (ou 5xx sans en-têtes CORS, que le navigateur masque) : on retente
+    if (retries > 0) { await new Promise((r) => setTimeout(r, 900)); return getJSON(url, retries - 1); }
+    throw new ServiceError(navigator.onLine === false ? MSG_OFFLINE : MSG_DOWN, 0);
+  }
+  if (res.status >= 500 && retries > 0) {
+    await new Promise((r) => setTimeout(r, 900));
+    return getJSON(url, retries - 1);
+  }
+  if (res.status === 404) return null;
+  if (res.status === 429) throw new ServiceError(MSG_BUSY, 429);
+  if (!res.ok) throw new ServiceError(MSG_DOWN, res.status);
+  return res.json();
+}
+
+/* ---------------- Classement des résultats ---------------- */
+
+/** Texte « plié » : sans accents ni casse ni ponctuation (« Tony Tony.Chopper » -> « tony tony chopper »). */
+export const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Proximité d'un nom avec le texte tapé (plus petit = meilleur) :
+ * 0 identique · 1 commence par · 2 tous les mots en début de mot · 3 contient tout · 4 le reste.
+ */
+export function nameRank(name, query) {
+  const n = fold(name), q = fold(query);
+  if (!q) return 4;
+  if (n === q) return 0;
+  if (n.startsWith(q)) return 1;
+  const words = q.split(' ');
+  if (words.every((w) => (' ' + n).includes(' ' + w))) return 2;
+  if (words.every((w) => n.includes(w))) return 3;
+  return 4;
+}
+
+/** Tri stable par proximité du nom (l'ordre d'origine départage). */
+function byName(list, query, nameOf = (x) => x.name, extra = () => 0) {
+  return list.map((x, i) => [nameRank(nameOf(x), query) + extra(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
+}
+
+/* ---------------- Magic (Scryfall) ---------------- */
+
+function normalizeMagic(c) {
+  const face = c.image_uris ? c : (c.card_faces && c.card_faces[0]) || {};
+  const img = face.image_uris || {};
+  const eur = num(c.prices?.eur);
+  const foil = num(c.prices?.eur_foil);
+  const prices = [];
+  if (eur !== null) prices.push({ label: 'Prix tendance', value: eur, main: true });
+  if (foil !== null) prices.push({ label: 'Prix tendance foil', value: foil, main: eur === null });
+  const cmUrl = safeUrl(c.purchase_uris?.cardmarket, { game: 'magic', name: c.name });
+  return {
+    id: c.id,
+    game: 'magic',
+    name: c.printed_name && c.lang !== 'en' ? `${c.name} (${c.printed_name})` : c.name,
+    set: c.set_name,
+    setCode: (c.set || '').toUpperCase(),
+    number: c.collector_number,
+    rarity: c.rarity,
+    released: c.released_at,
+    image: img.small || img.normal || null,
+    imageLarge: img.normal || img.large || img.small || null,
+    cardmarketUrl: cmUrl,
+    prices,
+    mainPrice: eur ?? foil,
+    typeLine: c.type_line || face.type_line || '',
+    finishes: finishes([['normal', 'Normale', eur], ['foil', 'Foil', foil]]),
+    trend: [], // Scryfall ne fournit qu'un prix instantané
+    priceLive: true, // Scryfall republie les prix Cardmarket chaque jour (pas de date par carte)
+    priceSource: 'Scryfall',
+  };
+}
+
+// Impressions « courantes » d'abord : extension ou édition de base, cadre normal, sans promo.
+// (Scryfall classe par date : la 1re ligne était souvent un Secret Lair ou une promo hors de prix.)
+const SET_TIER = {
+  core: 0, expansion: 0,
+  masters: 1, draft_innovation: 1, commander: 1, starter: 1, duel_deck: 1, planechase: 1, archenemy: 1,
+  from_the_vault: 2, spellbook: 2, premium_deck: 2, arsenal: 2, eternal: 2,
+};
+const SPECIAL_FRAME = /showcase|extendedart|inverted|etched|fullart|textless|borderless/;
+const SPECIAL_PROMO = /boosterfun|surgefoil|galaxyfoil|textured|serialized|confettifoil|halofoil|rainbowfoil|poster|convention|stamped|prerelease|datestamped|promopack/;
+
+function magicPrintRank(c) {
+  let r = SET_TIER[c.set_type] ?? 3;
+  if (c.promo || c.variation || c.full_art || c.border_color === 'borderless') r += 1;
+  if ((c.frame_effects || []).some((f) => SPECIAL_FRAME.test(f))) r += 1;
+  if ((c.promo_types || []).some((f) => SPECIAL_PROMO.test(f))) r += 1;
+  if (c.lang && c.lang !== 'en') r += 1;                   // impression étrangère
+  if (c.digital) r += 4;                                     // Arena / MTGO : pas de carte papier
+  if (!c.prices?.eur && !c.prices?.eur_foil) r += 0.5;        // pas de cote Cardmarket
+  return r;
+}
+/** Tri stable : impressions courantes puis le reste, chacun du plus récent au plus ancien. */
+const rankMagicPrints = (list, preferSet) => list.map((c, i) => [
+  (preferSet && c.set === preferSet ? -10 : 0) + magicPrintRank(c), i, c,
+]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
+
+let magicSets = null; // Promise<[{ code, name, set_type, parent_set_code }]>
+function loadMagicSets() {
+  if (!magicSets) {
+    magicSets = getJSON(`${SCRYFALL}/sets`, 1).then((d) => (d?.data || []).map((x) => ({
+      code: String(x.code || '').toLowerCase(), name: String(x.name || ''), type: x.set_type, parent: x.parent_set_code, cards: x.card_count,
+    }))).catch(() => { magicSets = null; return []; });
+  }
+  return magicSets;
+}
+/** Extension Magic désignée par son code (« MH2 ») ou son nom exact (« Modern Horizons 2 »). */
+async function magicSetFor(text) {
+  const t = fold(text);
+  if (!t || t.length > 40) return null;
+  const sets = await loadMagicSets();
+  const code = t.replace(/ /g, '');
+  return sets.find((x) => x.code === code && x.cards > 0)
+    || sets.find((x) => fold(x.name) === t && x.cards > 0) || null;
+}
+
+async function magicSetCards(set) {
+  const q = encodeURIComponent(`e:${set.code}`);
+  const d = await getJSON(`${SCRYFALL}/cards/search?q=${q}&unique=prints&order=set&dir=asc`);
+  const list = d?.data || [];
+  list.setInfo = { code: set.code.toUpperCase(), name: set.name };
+  return list;
+}
+
+async function searchMagic(text) {
+  // « Lightning Bolt M11 » / « Lightning Bolt (2X2) » : le code d'extension en fin de texte privilégie cette version
+  let preferSet = '';
+  const tail = text.match(/^(.{2,}?)\s+\(?([A-Za-z0-9]{3,5})\)?$/);
+  if (tail && (/\d/.test(tail[2]) || tail[2] === tail[2].toUpperCase())) {
+    const set = await magicSetFor(tail[2]);
+    if (set) { preferSet = set.code; text = tail[1]; }
+  }
+  let printsUrl = null;
+  // Code ou nom exact d'extension (« MH2 », « Modern Horizons 2 ») : les cartes de l'extension, dans l'ordre
+  if (!preferSet) {
+    const set = await magicSetFor(text);
+    if (set) return (await magicSetCards(set)).slice(0, 300).map(normalizeMagic);
+  }
+  const named = await getJSON(`${SCRYFALL}/cards/named?fuzzy=${encodeURIComponent(text)}`);
+  // « Ragavan » trouve le jeton du même nom : on préfère alors la vraie carte (« Ragavan, Nimble Pilferer »)
+  const extra = named?.object === 'card' && (/token|emblem|art_series/.test(named.layout || '') || named.set_type === 'token');
+  if (named?.object === 'card' && !extra && String(named.prints_search_uri).startsWith(`${SCRYFALL}/`)) {
+    printsUrl = named.prints_search_uri;
+  } else {
+    // Nom partiel, en français (ou autre langue) : recherche multilingue puis retour au nom anglais
+    const q = encodeURIComponent(text);
+    // classées par proximité du nom (« commence par » et « mot qui commence par » à égalité),
+    // puis par popularité (EDHREC) : « bolt » -> Lightning Bolt avant Bolt Bend
+    const multi = await getJSON(`${SCRYFALL}/cards/search?q=${q}&include_multilingual=true&unique=cards&order=edhrec`);
+    const near = (c) => { const r = nameRank(c.printed_name || c.name, text); return r === 2 ? 1 : r; };
+    const cards = (multi?.data || []).map((c, i) => [near(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
+    if (!cards.length) {
+      if (!extra) return [];
+      printsUrl = named.prints_search_uri; // seul le jeton porte ce nom
+    } else if (cards.length > 1 && near(cards[0]) === near(cards[1])) {
+      return cards.slice(0, 60).map(normalizeMagic); // plusieurs cartes possibles : une ligne par carte
+    } else {
+      // une seule carte nettement en tête : toutes ses versions
+      printsUrl = `${SCRYFALL}/cards/search?q=${encodeURIComponent(`!"${cards[0].name}"`)}&unique=prints&order=released`;
+    }
+  }
+  const prints = await getJSON(printsUrl);
+  return rankMagicPrints(prints?.data || [], preferSet).slice(0, 60).map(normalizeMagic);
+}
+
+/* ---------------- Prix du price guide Cardmarket (servis avec l'appli) ---------------- */
+// Ligne d'un produit (tools/build-index.mjs, writePrices) :
+//   [moyenne, plus bas, tendance, moy. 1 j, moy. 7 j, moy. 30 j, tendance foil (Pokémon : reverse holo),
+//    Pokémon seulement : moyenne, plus bas, moy. 1 j, moy. 7 j, moy. 30 j reverse holo]
+
+/** Prix, cours et versions d'une fiche à partir d'une ligne du price guide. */
+function guidePrices(row, alt) {
+  const [avg, low, trendP, avg1, avg7, avg30, altTrend] = (row || []).map(num);
+  const prices = [];
+  const add = (label, v, main) => { if (v !== null && v !== undefined && (v > 0 || main)) prices.push({ label, value: v, main: !!main }); };
+  add('Prix tendance', trendP, true);
+  add('Prix de vente moyen', avg);
+  add('Prix le plus bas', low);
+  add('Moyenne 1 jour', avg1);
+  add('Moyenne 7 jours', avg7);
+  add('Moyenne 30 jours', avg30);
+  add(alt.priceLabel, altTrend);
+  const trend = [['−30 j', avg30], ['−7 j', avg7], ['−1 j', avg1], ['Tendance', trendP]]
+    .filter(([, v]) => v > 0).map(([label, v]) => ({ label, v }));
+  return {
+    prices, trend,
+    mainPrice: trendP || avg7 || avg || null,
+    finishes: finishes([['normal', 'Normale', trendP], [alt.id, alt.label, altTrend]]),
+  };
+}
+
+const isoDay = (d) => (typeof d === 'string' && /^\d{4}[-/]\d{2}[-/]\d{2}/.test(d) ? d.slice(0, 10).replace(/\//g, '-') : '');
+/** Cote de plus de 7 jours : affichée comme ancienne, jamais comme le prix du jour. */
+export const isStaleDate = (iso) => !!iso && Date.now() - Date.parse(`${iso}T00:00:00Z`) > 7 * 864e5;
+
+/* ---------------- Pokémon (recherche pokemontcg.io + price guide Cardmarket) ---------------- */
+
+let pkmGuide = null; // Promise<{ date, sets, prices } | null>
+/** Price guide Pokémon : liens carte ↔ produit et prix du jour. null si indisponible (on retentera). */
+export function loadPokemonGuide() {
+  if (!pkmGuide) {
+    const json = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
+    pkmGuide = Promise.all([json('data/pokemon-cm.json'), json('data/pokemon-prices.json')])
+      .then(([cm, pr]) => {
+        if (!cm?.sets || !pr?.prices || !isoDay(pr.date)) throw new Error('price guide');
+        return { date: isoDay(pr.date), sets: cm.sets, prices: pr.prices };
+      })
+      .catch(() => { pkmGuide = null; return null; });
+  }
+  return pkmGuide;
+}
+
+/** Ligne du price guide d'une carte pokemontcg.io : undefined = carte non reliée, null = reliée sans prix. */
+export function pokemonGuideRow(guide, id) {
+  if (!guide || typeof id !== 'string') return undefined;
+  const cut = id.lastIndexOf('-');
+  const idProduct = guide.sets[id.slice(0, cut)]?.[id.slice(cut + 1)];
+  if (!idProduct) return undefined;
+  return Object.hasOwn(guide.prices, idProduct) ? guide.prices[idProduct] : null;
+}
+
+const PKM_ALT = { id: 'reverse', label: 'Reverse holo', priceLabel: 'Tendance reverse holo' };
+/** Champs de prix d'une carte Pokémon reliée au price guide (null si elle ne l'est pas). */
+function pokemonGuideFields(guide, id) {
+  const row = pokemonGuideRow(guide, id);
+  if (row === undefined) return null;
+  return { ...guidePrices(row, PKM_ALT), priceDate: guide.date, priceSource: 'le price guide Cardmarket' };
+}
+
+const PKM_LABELS = [
+  ['trendPrice', 'Prix tendance', true],
+  ['averageSellPrice', 'Prix de vente moyen'],
+  ['lowPrice', 'Prix le plus bas'],
+  ['avg1', 'Moyenne 1 jour'],
+  ['avg7', 'Moyenne 7 jours'],
+  ['avg30', 'Moyenne 30 jours'],
+  ['reverseHoloTrend', 'Tendance reverse holo'],
+];
+
+/** Repli : cotes republiées par pokemontcg.io (souvent vieilles de plusieurs mois), toujours datées. */
+function pokemontcgFields(c) {
+  const p = c.cardmarket?.prices || {};
+  const prices = [];
+  for (const [key, label, main] of PKM_LABELS) {
+    const v = num(p[key]);
+    if (v !== null && (v > 0 || main)) prices.push({ label, value: v, main: !!main });
+  }
+  const trend = [
+    ['−30 j', num(p.avg30)],
+    ['−7 j', num(p.avg7)],
+    ['−1 j', num(p.avg1)],
+    ['Tendance', num(p.trendPrice)],
+  ].filter(([, v]) => v !== null && v > 0).map(([label, v]) => ({ label, v }));
+  const date = isoDay(c.cardmarket?.updatedAt);
+  const main = num(p.trendPrice) || num(p.averageSellPrice) || num(p.avg7) || null;
+  return {
+    prices, trend, mainPrice: main,
+    finishes: finishes([['normal', 'Normale', num(p.trendPrice)], ['reverse', 'Reverse holo', num(p.reverseHoloTrend)]]),
+    priceDate: date || undefined,
+    priceStale: main !== null && (!date || isStaleDate(date)) ? true : undefined,
+    priceSource: 'pokemontcg.io',
+  };
+}
+
+function normalizePokemon(c, guide) {
+  const f = pokemonGuideFields(guide, c.id) || pokemontcgFields(c);
+  return {
+    id: c.id,
+    game: 'pokemon',
+    name: c.name,
+    set: c.set?.name,
+    setCode: c.set?.ptcgoCode || c.set?.id?.toUpperCase(),
+    number: c.number && c.set?.printedTotal ? `${c.number}/${c.set.printedTotal}` : c.number,
+    rarity: c.rarity,
+    released: c.set?.releaseDate,
+    image: c.images?.small || null,
+    imageLarge: c.images?.large || c.images?.small || null,
+    cardmarketUrl: safeUrl(c.cardmarket?.url, { game: 'pokemon', name: c.name }),
+    supertype: c.supertype,
+    ...f,
+  };
+}
+
+const PKM_SELECT = 'id,name,number,rarity,set,images,cardmarket,supertype';
+
+async function pokemonQuery(q, orderBy = '-set.releaseDate', pageSize = 60) {
+  const url = `${POKEMON}/cards?q=${encodeURIComponent(q)}&orderBy=${orderBy}&pageSize=${pageSize}&select=${PKM_SELECT}`;
+  // une seule nouvelle tentative : si le service est en panne, on se replie vite sur la base locale
+  const data = await getJSON(url, 1);
+  return data?.data || [];
+}
+
+// pokemontcg.io tombe parfois (500 pendant des heures) : après un échec, on passe directement
+// par la base locale pendant une minute au lieu de refaire attendre chaque recherche.
+let pkmDownUntil = 0;
+export const POKEMON_OFFLINE_NOTICE = 'Prix Pokémon momentanément indisponibles : cartes tirées de la base de l\'appli, sans prix. Réessayez plus tard pour voir les cotes.';
+const pokemonFallbackNotice = (date) => `Recherche Pokémon momentanément réduite : cartes tirées de la base de l'appli, avec les prix Cardmarket du ${date.split('-').reverse().join('/')}.`;
+
+let pkmSets = null;
+function pokemonSetFor(text) {
+  if (!pkmSets) {
+    pkmSets = getJSON(`${POKEMON}/sets?select=id,name,ptcgoCode&pageSize=250`, 1).then((d) => d?.data || [])
+      .catch(() => { pkmSets = null; return []; });
+  }
+  const t = fold(text), code = t.replace(/ /g, '');
+  return pkmSets.then((sets) => sets.find((x) => fold(x.ptcgoCode) === code || fold(x.id) === code)
+    || sets.find((x) => fold(x.name) === t) || null);
+}
+
+/* ----- Noms français des Pokémon (data/pokemon-fr.json : { "Dracaufeu": "Charizard", … }) ----- */
+// Les API ne connaissent que les noms anglais : une requête en français est traduite avant la recherche,
+// et les résultats reçoivent un champ facultatif `nameFr` (« Dracaufeu ex ») pour l'affichage.
+let frNames = null;
+function loadFrNames() {
+  if (!frNames) {
+    frNames = fetch('data/pokemon-fr.json').then((r) => { if (!r.ok) throw new Error('noms'); return r.json(); })
+      .then((map) => {
+        const fr = [], toFr = new Map(), en = new Set();
+        for (const [f, e] of Object.entries(map)) {
+          if (typeof f !== 'string' || typeof e !== 'string') continue;
+          fr.push([fold(f), e, f]); toFr.set(fold(e), f); en.add(fold(e));
+        }
+        return { fr, byFr: new Map(fr.map(([k, e]) => [k, e])), toFr, en };
+      })
+      .catch(() => { frNames = null; return null; });
+  }
+  return frNames;
+}
+
+/** « dracaufeu ex » -> « Charizard ex », « Évoli » -> « Eevee », « Dracau » -> « Charizard » ; sinon le texte tel quel. */
+async function frToEn(text) {
+  const m = await loadFrNames();
+  if (!m) return text;
+  const q = fold(text);
+  if (!q || m.en.has(q)) return text; // déjà un nom anglais
+  const words = q.split(' ');
+  for (let n = words.length; n >= 1; n--) { // nom français suivi d'un suffixe (« ex », « VMAX », « GX »…)
+    const en = m.byFr.get(words.slice(0, n).join(' '));
+    if (en) return [en, ...words.slice(n)].join(' ');
+  }
+  // début de nom français (« Dracau », « Salam ») s'il ne commence pas aussi un nom anglais
+  if (words.length === 1 && q.length >= 4 && ![...m.en].some((e) => e.startsWith(q))) {
+    const hits = m.fr.filter(([f]) => f.startsWith(q)).sort((a, b) => a[0].length - b[0].length);
+    if (hits.length) return hits[0][1]; // le plus court : le plus proche de ce qui est tapé
+  }
+  return text;
+}
+
+/** Ajoute `nameFr` aux cartes dont le nom contient une espèce connue (« Charizard ex » -> « Dracaufeu ex »). */
+async function withFrNames(cards) {
+  const m = await loadFrNames();
+  if (!m) return cards;
+  for (const c of cards) {
+    const w = String(c.name || '').split(' ');
+    found: for (let i = 0; i < w.length; i++) {
+      for (let j = w.length; j > i; j--) {
+        const fr = m.toFr.get(fold(w.slice(i, j).join(' ')));
+        if (fr) { c.nameFr = [...w.slice(0, i), fr, ...w.slice(j)].join(' '); break found; }
+      }
+    }
+  }
+  return cards;
+}
+
+async function searchPokemonApi(clean) {
+  const guide = await loadPokemonGuide();
+  const norm = (c) => normalizePokemon(c, guide);
+  let cards = await pokemonQuery(`name:"${clean}"`);
+  if (!cards.length) {
+    // Repli : le mot le plus long avec un joker (gère les erreurs d'OCR en fin de nom)
+    const word = clean.split(/\s+/).sort((a, b) => b.length - a.length)[0];
+    if (word && word.length >= 3) cards = await pokemonQuery(`name:${word}*`);
+  }
+  if (!cards.length && clean.length <= 40) {
+    // Code ou nom d'extension (« PAF », « OBF », « sv3pt5 », « Paldean Fates ») : les cartes de l'extension, dans l'ordre
+    const set = await pokemonSetFor(clean);
+    if (set) return (await pokemonQuery(`set.id:${set.id}`, 'number', 250)).map(norm);
+  }
+  // à proximité égale : les cartes cotées d'abord (les toutes dernières sorties n'ont pas encore de prix)
+  const priced = (c) => { const r = pokemonGuideRow(guide, c.id); return r === undefined ? c.cardmarket?.prices?.trendPrice > 0 : num(r?.[2]) > 0; };
+  return byName(cards, clean, (c) => c.name, (c) => (priced(c) ? 0 : 0.5)).map(norm);
+}
+
+async function searchPokemon(text) {
+  // la syntaxe de recherche de pokemontcg.io refuse certains caractères (\\, ", :, etc.)
+  let clean = text.replace(/[^\p{L}\p{N} '.\-&]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  clean = await frToEn(clean);
+  if (Date.now() >= pkmDownUntil) {
+    try {
+      return await withFrNames(await searchPokemonApi(clean));
+    } catch (e) {
+      if (!(e instanceof ServiceError) || e.status === 429) throw e;
+      pkmDownUntil = Date.now() + 60_000;
+    }
+  }
+  // Repli : base de reconnaissance de l'appli (noms, extensions, numéros, images) + prix du price guide
+  let local;
+  const guide = await loadPokemonGuide();
+  try { local = await withFrNames(await searchPokemonLocal(clean, guide)); } catch { throw new ServiceError(MSG_DOWN, 0); }
+  if (guide) local.notice = pokemonFallbackNotice(guide.date);
+  else { local.notice = POKEMON_OFFLINE_NOTICE; local.offline = true; }
+  return local;
+}
+
+let pkmLocal = null;
+function loadPokemonLocal() {
+  if (!pkmLocal) {
+    pkmLocal = fetch('data/pokemon.json').then((r) => { if (!r.ok) throw new Error('base'); return r.json(); })
+      .then((base) => base.cards.map(([id, name, set, number, img], i) => ({ id, name, set: base.sets[set], setIndex: set, number, img, fname: fold(name), i })))
+      .catch((e) => { pkmLocal = null; throw e; });
+  }
+  return pkmLocal;
+}
+
+function pokemonLocalImage(id, img) {
+  if (img === 1) return `https://images.scrydex.com/pokemon/${id}/small`;
+  if (typeof img === 'string') return safeImage(img);
+  const cut = id.lastIndexOf('-');
+  return `https://images.pokemontcg.io/${id.slice(0, cut)}/${encodeURIComponent(id.slice(cut + 1))}.png`;
+}
+
+function normalizePokemonLocal(r, guide) {
+  const image = safeImage(pokemonLocalImage(r.id, r.img));
+  const large = image && image.includes('images.pokemontcg.io') ? image.replace(/\.png$/, '_hires.png') : image;
+  const card = {
+    id: r.id, game: 'pokemon', name: r.name, set: r.set, setCode: '', number: r.number, rarity: '',
+    image, imageLarge: large,
+    cardmarketUrl: cmSearchUrl('pokemon', r.name),
+    prices: [], mainPrice: null, finishes: [], trend: [],
+  };
+  const f = pokemonGuideFields(guide, r.id);
+  // tirée de la base locale pendant une panne de pokemontcg.io : sans prix si la carte n'est pas reliée au price guide
+  return f ? { ...card, ...f } : { ...card, offline: true };
+}
+
+async function searchPokemonLocal(text, guide) {
+  const rows = await loadPokemonLocal();
+  const q = fold(text);
+  const norm = (r) => normalizePokemonLocal(r, guide);
+  const inSet = rows.filter((r) => fold(r.set) === q); // nom d'extension exact (« Paldean Fates »)
+  if (inSet.length) return inSet.sort((x, y) => String(x.number).localeCompare(String(y.number), 'en', { numeric: true })).slice(0, 300).map(norm);
+  const scored = [];
+  for (const r of rows) {
+    const s = nameRank(r.name, text);
+    if (s < 4) scored.push([s, r.setIndex, r.i, r]); // à égalité : extension la plus récente d'abord
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  return scored.slice(0, 60).map((t) => norm(t[3]));
+}
+
+/* ---------------- Yu-Gi-Oh! (YGOPRODeck) ---------------- */
+// Règles YGOPRODeck : pas d'affichage direct de leurs images (miniatures hébergées dans data/yugioh/),
+// 20 requêtes/s au maximum : on ne les appelle que pour la carte scannée ou cherchée.
+
+export const ygoImage = (imageId) => `data/yugioh/${imageId}.webp`;
+
+function normalizeYugioh(c, imageId) {
+  const cm = num(c.card_prices?.[0]?.cardmarket_price);
+  const sets = c.card_sets || [];
+  const img = imageId || c.card_images?.[0]?.id || c.id;
+  return {
+    id: String(c.id),
+    game: 'yugioh',
+    name: c.name,
+    // le prix vaut pour la réédition la moins chère : on n'affiche donc pas une édition précise
+    set: c.type,
+    setCode: '',
+    number: sets.length ? `${sets.length} édition${sets.length > 1 ? 's' : ''}` : '',
+    rarity: '',
+    priceFrom: true,
+    image: ygoImage(img),
+    imageLarge: ygoImage(img),
+    imageId: String(img),
+    cardmarketUrl: `https://www.cardmarket.com/fr/YuGiOh/Products/Search?searchString=${encodeURIComponent(c.name)}`,
+    prices: cm ? [{ label: 'Cardmarket, à partir de (toutes éditions)', value: cm, main: true }] : [],
+    mainPrice: cm || null,
+    trend: [],
+    editions: sets.map((e) => ({ name: e.set_name, code: e.set_code, rarity: e.set_rarity })),
+    priceLive: true, // YGOPRODeck : prix Cardmarket relevés chaque jour (pas de date par carte)
+    priceSource: 'YGOPRODeck',
+  };
+}
+
+async function ygoQuery(params) {
+  // YGOPRODeck répond 400 quand aucune carte ne correspond
+  const res = await fetch(`${YGO}?${params}`, { headers: { Accept: 'application/json' } }).catch(() => null);
+  if (!res) throw new ServiceError(navigator.onLine === false ? MSG_OFFLINE : MSG_DOWN, 0);
+  if (res.status === 400) return [];
+  if (res.status === 429) throw new ServiceError(MSG_BUSY, 429);
+  if (!res.ok) throw new ServiceError(MSG_DOWN, res.status);
+  return (await res.json()).data || [];
+}
+
+async function searchYugioh(text) {
+  const q = encodeURIComponent(text);
+  let cards = await ygoQuery(`fname=${q}&num=60&offset=0`);
+  if (!cards.length) cards = await ygoQuery(`fname=${q}&language=fr&num=60&offset=0`); // nom français
+  return byName(cards, text).map((c) => normalizeYugioh(c));
+}
+
+/* ---------------- One Piece et Lorcana (base locale + price guide Cardmarket) ---------------- */
+// Aucune API publique ne republie ces prix avec CORS : on sert avec l'appli la liste des cartes
+// (data/<jeu>.json) et le « price guide » quotidien publié par Cardmarket (data/<jeu>-prices.json),
+// relié carte par carte lors de la construction (tools/build-index.mjs).
+
+const LOCAL = { onepiece: 'OnePiece', lorcana: 'Lorcana' };
+const isLocal = (game) => Object.hasOwn(LOCAL, game);
+const localData = {};
+
+function loadLocal(game) {
+  if (!localData[game]) {
+    localData[game] = Promise.all([
+      fetch(`data/${game}.json`).then((r) => { if (!r.ok) throw new Error('Base de cartes introuvable.'); return r.json(); }),
+      fetch(`data/${game}-prices.json`).then((r) => (r.ok ? r.json() : { prices: {} })).catch(() => ({ prices: {} })),
+    ]).then(([base, prices]) => ({
+      date: prices.date,
+      prices: prices.prices || {},
+      rows: base.cards.map(([id, name, set, number, idProduct]) => ({ id, name, set: base.sets[set], number, idProduct })),
+    })).catch((e) => { delete localData[game]; throw e; });
+  }
+  return localData[game];
+}
+
+const FOIL_ALT = { id: 'foil', label: 'Foil', priceLabel: 'Tendance foil' };
+
+function normalizeLocal(game, r, data) {
+  const row = (r.idProduct && data.prices[r.idProduct]) || [];
+  const image = `data/${game}/${r.id}.webp`;
+  // One Piece : le code (OP01-077) identifie la carte dans la recherche Cardmarket
+  const q = game === 'onepiece' ? r.number.split(' ')[0] : r.name;
+  return {
+    id: r.id, game, name: r.name, set: r.set, setCode: '', number: r.number, rarity: '',
+    image, imageLarge: image,
+    cardmarketUrl: `https://www.cardmarket.com/fr/${LOCAL[game]}/Products/Search?searchString=${encodeURIComponent(q)}`,
+    ...guidePrices(row, FOIL_ALT),
+    priceDate: isoDay(data.date) || undefined,
+    priceSource: 'le price guide Cardmarket',
+  };
+}
+
+// Codes d'extension Lorcana (ceux des listes de tournoi et de Cardmarket)
+const LORCANA_CODES = {
+  TFC: 'The First Chapter', ROF: 'Rise of the Floodborn', ROTF: 'Rise of the Floodborn', ITI: 'Into the Inklands',
+  URS: 'Ursula\'s Return', UR: 'Ursula\'s Return', SSK: 'Shimmering Skies', AZS: 'Azurite Sea', ARI: 'Archazia\'s Island',
+  ROJ: 'Reign of Jafar', FAB: 'Fabled', WITW: 'Whispers in the Well', WIW: 'Whispers in the Well', WIN: 'Winterspell',
+};
+const pad = (n, w) => String(n).padStart(w, '0');
+/** Ordre des numéros : « OP05-001 » < « OP05-002 » < « OP05-001 (parallèle) » ; « 4 » < « 4a » < « 12 ». */
+const byNumber = (a, b) => (/parall/.test(a.number) - /parall/.test(b.number)) || a.number.localeCompare(b.number, 'en', { numeric: true });
+
+/** Code tapé -> filtre de lignes : « OP-05 », « op5 », « OP05-077 », « ST-01 », « TFC », « TFC 12 ». */
+function localCodeFilter(game, text, data) {
+  const t = text.trim();
+  if (game === 'onepiece') {
+    const m = t.match(/^(OP|ST|EB|PRB)\s*-?\s*(\d{1,2})(?:\s*-\s*(\d{1,3}))?$/i);
+    if (m) {
+      const prefix = `${m[1].toUpperCase()}${pad(m[2], 2)}-${m[3] ? pad(m[3], 3) : ''}`;
+      return { set: !m[3], test: (r) => r.number.toUpperCase().startsWith(prefix) };
+    }
+    const p = t.match(/^P\s*-\s*(\d{1,3})$/i);
+    if (p) return { set: false, test: (r) => r.number.toUpperCase().startsWith(`P-${pad(p[1], 3)}`) };
+    return null;
+  }
+  if (game === 'lorcana') {
+    const m = t.match(/^([A-Za-z]{2,4})(?:\s*[-#/ ]\s*(\d{1,3}[a-z]?))?$/);
+    if (!m) return null;
+    const code = m[1].toUpperCase();
+    const sets = Object.values(data.setNames);
+    let name = LORCANA_CODES[code];
+    // à défaut : initiales du nom (« TFC » = The First Chapter)
+    if (!name) name = sets.find((s) => fold(s).split(' ').map((w) => w[0]).join('') === code.toLowerCase() && code.length >= 3);
+    if (!name || !sets.includes(name)) return null;
+    const num = m[2] ? m[2].toLowerCase() : '';
+    return { set: !num, test: (r) => r.set === name && (!num || r.number.toLowerCase() === num) };
+  }
+  return null;
+}
+
+async function searchLocal(game, text) {
+  const data = await loadLocal(game);
+  if (!data.setNames) data.setNames = Object.fromEntries([...new Set(data.rows.map((r) => r.set))].map((x) => [fold(x), x]));
+  const q = fold(text);
+  const words = q.split(' ').filter(Boolean);
+
+  // 1) Code d'extension ou de carte
+  const code = localCodeFilter(game, text, data);
+  if (code) {
+    const rows = data.rows.filter(code.test);
+    if (rows.length) {
+      rows.sort(byNumber);
+      return rows.slice(0, code.set ? 300 : 60).map((r) => normalizeLocal(game, r, data));
+    }
+  }
+  // 2) Nom d'extension exact (« Awakening of the New Era », « the first chapter »)
+  const setName = data.setNames[q];
+
+  // 3) Nom de carte : identique, puis commence par, puis mots en début de mot, puis contient (accents et casse ignorés)
+  const scored = [];
+  for (const r of data.rows) {
+    const name = r.fname || (r.fname = fold(r.name));
+    if (!words.every((w) => name.includes(w))) continue;
+    const s = nameRank(r.name, text);
+    scored.push([s + (/parall/.test(r.number) ? 0.5 : 0), r]); // version de base avant les parallèles
+  }
+  if (setName && !scored.some(([s]) => s < 1)) {
+    const rows = data.rows.filter((r) => r.set === setName).sort(byNumber);
+    return rows.slice(0, 300).map((r) => normalizeLocal(game, r, data));
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length);
+  return scored.slice(0, 60).map(([, r]) => normalizeLocal(game, r, data));
+}
+
+/* ---------------- API publique ---------------- */
+
+export async function searchCards(game, text) {
+  if (!text || text.trim().length < 2) throw new Error('Tapez au moins 2 caractères.');
+  text = text.slice(0, 80);
+  if (game === 'yugioh') return searchYugioh(text.trim());
+  if (isLocal(game)) return searchLocal(game, text.trim());
+  return game === 'magic' ? searchMagic(text.trim()) : searchPokemon(text.trim());
+}
+
+/** Fiche à jour d'une carte. imageId : illustration à garder (Yu-Gi-Oh!, illustrations alternatives). */
+export async function fetchCard(game, id, imageId) {
+  if (isLocal(game)) {
+    const data = await loadLocal(game);
+    const r = data.rows.find((x) => x.id === id);
+    return r ? normalizeLocal(game, r, data) : null;
+  }
+  if (game === 'yugioh') {
+    const [c] = await ygoQuery(`id=${encodeURIComponent(id)}`);
+    return c ? normalizeYugioh(c, imageId) : null;
+  }
+  if (game === 'magic') {
+    const c = await getJSON(`${SCRYFALL}/cards/${encodeURIComponent(id)}`);
+    return c ? normalizeMagic(c) : null;
+  }
+  const guide = await loadPokemonGuide();
+  let res;
+  try {
+    res = await getJSON(`${POKEMON}/cards/${encodeURIComponent(id)}?select=${PKM_SELECT}`, 1);
+  } catch (e) {
+    // pokemontcg.io en panne : fiche tirée de la base de l'appli, avec les prix du price guide si la carte y est reliée
+    if (!(e instanceof ServiceError) || e.status === 429 || pokemonGuideRow(guide, id) === undefined) throw e;
+    const r = (await loadPokemonLocal().catch(() => [])).find((x) => x.id === id);
+    if (!r) throw e;
+    return (await withFrNames([normalizePokemonLocal(r, guide)]))[0];
+  }
+  return res?.data ? (await withFrNames([normalizePokemon(res.data, guide)]))[0] : null;
+}

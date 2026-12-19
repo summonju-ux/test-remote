@@ -1,0 +1,1461 @@
+import { searchCards, fetchCard, safeUrl, safeImage } from './api.js';
+import { loadBase, analyze, hashesOf, recognize, SURE, MAYBE } from './recognizer.js';
+import { startDemo } from './demo.js';
+import { $, esc, eur, today, GAME_LABEL, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
+import { initOnboarding } from './onboarding.js';
+import { initFeatures } from './features/index.js';
+const PRICE_SOURCE = { pokemon: 'le price guide Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le price guide Cardmarket', lorcana: 'le price guide Cardmarket' };
+const STORE_KEY = 'cardscan.collection.v1';
+const BATCH_KEY = 'cardscan.batch.v1';
+const params = new URLSearchParams(location.search);
+const DEMO_URL = location.hash === '#demo' || params.has('demo');
+app.demo = DEMO_URL; // la démo n'écrit rien dans le stockage (voir core.store)
+
+/* Stockage local : une valeur abîmée ou un stockage plein ne doit jamais empêcher l'appli de démarrer. */
+function readList(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!Array.isArray(v)) return [];
+    return v.filter((it) => it && typeof it.key === 'string' && it.card && isGame(it.card.game) && typeof it.card.id === 'string'
+      && Number.isInteger(it.qty) && it.qty > 0)
+      .map((it) => ({ ...it,
+        buyPrice: Number.isFinite(it.buyPrice) ? it.buyPrice : undefined,
+        notes: typeof it.notes === 'string' ? it.notes.slice(0, 500) : undefined,
+        history: Array.isArray(it.history) ? it.history.filter((h) => h && Number.isFinite(h.v)) : [],
+        card: { ...it.card,
+          name: String(it.card.name ?? ''), set: String(it.card.set ?? ''), number: String(it.card.number ?? ''),
+          mainPrice: Number.isFinite(it.card.mainPrice) ? it.card.mainPrice : null,
+          prices: Array.isArray(it.card.prices) ? it.card.prices.filter((p) => p && Number.isFinite(p.value)) : [],
+          trend: Array.isArray(it.card.trend) ? it.card.trend.filter((p) => p && Number.isFinite(p.v)) : [] } }));
+  } catch { return []; }
+}
+function store(key, value) {
+  if (DEMO_URL) return true;
+  try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); return true; } catch { return false; }
+}
+
+const state = {
+  game: isGame(localStorage.getItem('cardscan.game')) ? localStorage.getItem('cardscan.game') : 'pokemon',
+  results: [], resultsNotice: '',
+  collection: readList(STORE_KEY),
+  batch: DEMO_URL ? [] : readList(BATCH_KEY), // pile du mode support (« rafale ») ; la démo garde la sienne en mémoire
+  support: params.has('support') || (!DEMO_URL && localStorage.getItem('cardscan.support') === '1'),
+  zone: null,                       // coins mémorisés de la carte en mode support
+  stream: null,
+  searchSeq: 0, // seule la dernière recherche lancée a le droit d'afficher ses résultats
+};
+
+/* ---------------- Collection (stockée sur le téléphone) ---------------- */
+
+function saveCollection() {
+  if (!store(STORE_KEY, state.collection)) setStatus('Stockage du téléphone plein : la collection n\'a pas pu être enregistrée.');
+  renderCollection();
+  emit('collection:change', { items: state.collection });
+}
+function removeItem(item) {
+  state.collection = state.collection.filter((x) => x !== item);
+  saveCollection();
+}
+function findItem(card) { return state.collection.find((it) => it.key === keyOf(card)); }
+function pushHistory(item, value) {
+  if (value === null || value === undefined) return;
+  const d = today();
+  const last = item.history[item.history.length - 1];
+  if (last && last.d === d) last.v = value; else item.history.push({ d, v: value });
+  if (item.history.length > 365) item.history.shift();
+}
+function addToCollection(card, extra = {}) {
+  let item = findItem(card);
+  if (item) item.qty += 1;
+  else {
+    item = { key: keyOf(card), card, qty: 1, addedAt: Date.now(), history: [], ...extra };
+    state.collection.unshift(item);
+  }
+  item.card = card;
+  pushHistory(item, card.mainPrice);
+  saveCollection();
+  return item;
+}
+
+/* ---------------- Rendu ---------------- */
+
+/** Nom français d'un Pokémon (champ facultatif `nameFr`, ajouté par la recherche). */
+const frLine = (card, cls) => (card.nameFr && card.nameFr !== card.name ? `<span class="${cls}" lang="fr">${esc(card.nameFr)}</span>` : '');
+
+function cardRow(card, { qty, delta, item } = {}) {
+  const src = safeImage(card.image);
+  const img = src ? `<img src="${esc(src)}" alt="" loading="lazy">`
+    : `<div class="noimg">${card.kind === 'sealed' ? '<span aria-hidden="true">▣</span>' : ''}</div>`;
+  const price = item ? unitValue(item) : card.mainPrice;
+  const badges = item ? hooks.rowBadges.map((f) => { try { return f(item) || ''; } catch { return ''; } }).join('') : '';
+  const deltaHtml = delta ? `<small class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)} %</small>`
+    : ''; // le jeu n'est pas répété sur chaque ligne : l'écran est déjà filtré par jeu
+  return `<button type="button" class="card-row" data-key="${esc(keyOf(card))}">
+    ${img}
+    <span class="meta">
+      <span class="name">${esc(card.name)}${qty > 1 ? `<span class="qty">×${qty}</span>` : ''}</span>
+      ${frLine(card, 'alt-name')}
+      <span class="set">${esc(card.set || '')}${card.number ? ' · ' + esc(card.number) : ''}${card.rarity ? ' · ' + esc(card.rarity) : ''}</span>
+    </span>
+    <span class="price">${card.priceFrom && price !== null ? '<small class="from">dès</small>' : ''}${eur(price)}${staleTag(card)}${deltaHtml}${badges}</span>
+  </button>`;
+}
+
+const RESULTS_PAGE = 60; // longues listes (codes d'extension « MH2 », « OP-05 »…) : par pages
+function renderResults(query, heading, shown = RESULTS_PAGE) {
+  const box = $('#results');
+  const notice = state.resultsNotice ? `<p class="results__notice" role="note">${esc(state.resultsNotice)}</p>` : '';
+  if (!state.results.length) {
+    box.innerHTML = notice + (query ? `<p class="empty">Aucune carte trouvée pour « ${esc(query)} ».<br>Corrigez le nom ci-dessus ou changez de jeu.</p>` : '');
+    return;
+  }
+  const n = state.results.length;
+  const more = n - shown;
+  box.dataset.query = query || '';
+  box.innerHTML = `<h2>${heading ? esc(heading) : `${n} version${n > 1 ? 's' : ''} de « ${esc(query)} »`}</h2>${notice}`
+    + state.results.slice(0, shown).map((c) => cardRow(c)).join('')
+    + (more > 0 ? `<button type="button" class="btn btn--block results__more" data-results-more="${shown}">Afficher plus (${Math.min(more, RESULTS_PAGE)} sur ${more} restantes)</button>` : '');
+}
+
+function itemDelta(item) {
+  const h = item.history;
+  if (h.length < 2 || !h[0].v) return null;
+  return ((h[h.length - 1].v - h[0].v) / h[0].v) * 100;
+}
+
+/* ----- Collection : en-tête compact, bandeaux, barre d'outils, liste/grille, menu « ⋯ » ----- */
+// Les panneaux des modules (hooks.collectionPanels) choisissent leur place avec `slot` :
+//   'head' (sous le total), 'banner' (bandeau conditionnel), 'toolbar' (barre collante), sinon menu « ⋯ ».
+// hooks.collectionView (portfolio.js) : { display() -> { layout: 'list'|'grid', game }, resetFilters() }.
+const COLL_SLOTS = { head: '#collection-trend', banner: '#collection-banners', toolbar: '#collection-toolbar', menu: '#collection-panels' };
+const COLL_ICON = {
+  bell: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  chev: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+  sealed: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.8l8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="M3.5 7.4L12 12l8.5-4.6M12 12v9.2"/></svg>',
+  empty: '<svg class="empty__icon" aria-hidden="true" viewBox="0 0 48 48"><rect x="12" y="6" width="24" height="34" rx="2.5" stroke-dasharray="4 3"/><path d="M24 17v10M19 22h10"/></svg>',
+};
+const PRICES_AT_KEY = 'cardscan.pricesAt';
+let refreshing = false;
+function collPricesDate() {
+  const at = Number(localStorage.getItem(PRICES_AT_KEY)) || 0;
+  let iso = at ? new Date(at).toISOString().slice(0, 10) : '';
+  for (const it of state.collection) { const h = it.history?.[it.history.length - 1]; if (h?.d && h.d > iso) iso = h.d; }
+  if (!iso) return '';
+  if (iso === today()) return 'cotes du jour';
+  const [y, m, dd] = iso.split('-').map(Number);
+  return `cotes du ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, dd)))}`;
+}
+
+function renderCollection() {
+  const items = state.collection;
+  const total = items.reduce((s, it) => s + itemValue(it), 0);
+  const count = items.reduce((s, it) => s + it.qty, 0);
+  $('#view-collection').classList.toggle('is-empty', !items.length);
+  $('#collection-total').textContent = eur(total);
+  $('#collection-count').textContent = !items.length ? 'Ma collection'
+    : `${items.length} élément${items.length > 1 ? 's' : ''}${count > items.length ? ` (${count} ex.)` : ''}`;
+  const fresh = items.length ? collPricesDate() : '';
+  $('#collection-fresh').textContent = fresh ? ` · ${fresh}` : '';
+  $('#badge').textContent = count ? String(count) : '';
+  renderSplit(items, total);
+  if (!refreshing) $('#btn-refresh').disabled = !items.length;
+  // panneaux des modules, chacun à sa place
+  const html = { head: [], banner: [], toolbar: [], menu: [] };
+  const panels = [...hooks.collectionPanels].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+  for (const p of panels) {
+    const slot = Object.hasOwn(COLL_SLOTS, p.slot) ? p.slot : 'menu';
+    try {
+      const h = p.render(items);
+      if (h) html[slot].push(`<div class="${slot === 'menu' ? 'coll-panel' : `coll-slot coll-slot--${slot}`}" data-panel="${esc(p.id)}">${h}</div>`);
+    } catch (e) { console.error(e); }
+  }
+  for (const [slot, sel] of Object.entries(COLL_SLOTS)) $(sel).innerHTML = html[slot].join('');
+  for (const p of panels) {
+    const el = $(`#view-collection [data-panel="${CSS.escape(p.id)}"]`);
+    if (el) try { p.bind?.(el); } catch (e) { console.error(e); }
+  }
+  // bandeau « alertes déclenchées » : seulement s'il y en a (lu dans le panneau d'alertes du menu)
+  const fired = document.querySelectorAll('#collection-panels [data-mc-ack]').length;
+  if (fired) {
+    $('#collection-banners').insertAdjacentHTML('afterbegin', `<button type="button" class="coll-banner coll-banner--alert" data-open-panel="my-copy-alerts">
+      ${COLL_ICON.bell}<span class="coll-banner__text"><strong>${fired} alerte${fired > 1 ? 's' : ''} de prix déclenchée${fired > 1 ? 's' : ''}</strong></span>
+      <span class="coll-banner__more">Voir</span>${COLL_ICON.chev}</button>`);
+  }
+  renderCollectionList();
+}
+
+/** Barre de répartition de la valeur par jeu (segments à la couleur de chaque jeu) + légende. */
+function renderSplit(items, total) {
+  const box = $('#collection-split');
+  const by = new Map();
+  for (const it of items) by.set(it.card.game, (by.get(it.card.game) || 0) + itemValue(it));
+  const parts = [...by].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  box.hidden = !(total > 0 && parts.length > 1);
+  if (box.hidden) { box.innerHTML = ''; return; }
+  const pc = (v) => `${((v / total) * 100).toFixed(1).replace('.', ',')} %`;
+  // barre (décorative) + une tuile par jeu possédé, à sa couleur : valeur et part du total
+  box.innerHTML = `<div class="coll-split__bar" aria-hidden="true">${parts.map(([g]) => `<span class="coll-split__seg" data-game="${esc(g)}"></span>`).join('')}</div>
+    <ul class="coll-split__legend" aria-label="Valeur par jeu">${parts.map(([g, v]) => `<li class="coll-split__tile" data-game="${esc(g)}"><span class="coll-split__game">${esc(GAME_LABEL[g])}</span> <b class="price">${eur(v)}</b> <span class="coll-split__pc">${pc(v)}</span></li>`).join('')}</ul>`;
+  // largeur de chaque segment : propriété posée par script (CSP : pas d'attribut style)
+  box.querySelectorAll('.coll-split__seg').forEach((el, i) => el.style.setProperty('flex-grow', String(parts[i][1] / total)));
+}
+
+function collThumb(card) {
+  const src = safeImage(card.image);
+  return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`
+    : `<span class="coll-noimg">${card.kind === 'sealed' ? COLL_ICON.sealed : ''}</span>`;
+}
+function collPrice(card, price) {
+  return price === null ? '<span class="price price--sm coll-noprice">—<span class="visually-hidden">sans cote</span></span>'
+    : `<span class="price price--sm">${card.priceFrom ? '<small class="from">dès</small>' : ''}${eur(price)}${staleTag(card)}</span>`;
+}
+/** Ligne de la collection : prix aligné à droite ; pastille de jeu seulement si plusieurs jeux sont affichés. */
+function collRow(it, showGame) {
+  const c = it.card;
+  const d = itemDelta(it);
+  const badges = hooks.rowBadges.map((f) => { try { return f(it) || ''; } catch { return ''; } }).join('');
+  const sub = [c.set, c.number].filter(Boolean).map(esc).join(' · ');
+  return `<button type="button" class="coll-row" data-key="${esc(it.key)}" data-game="${esc(c.game)}">
+    <span class="coll-row__thumb">${collThumb(c)}</span>
+    <span class="coll-row__meta">
+      <span class="coll-row__name">${esc(c.name)}</span>
+      <span class="coll-row__sub">${showGame ? `<span class="game-dot" aria-hidden="true"></span><span class="visually-hidden">${esc(GAME_LABEL[c.game])}, </span>` : ''}${it.qty > 1 ? `<span class="tag coll-qty">×${it.qty}</span>` : ''}<span class="coll-row__set">${sub}</span></span>
+    </span>
+    <span class="coll-row__end">${collPrice(c, unitValue(it))}
+      <span class="coll-row__badges">${d ? `<span class="tag tag--${d > 0 ? 'up' : 'down'}"><span aria-hidden="true">${d > 0 ? '▲' : '▼'}</span><span class="visually-hidden">${d > 0 ? 'hausse' : 'baisse'} de</span> ${Math.abs(d).toFixed(1).replace('.', ',')} %</span>` : ''}${badges}</span>
+    </span>
+  </button>`;
+}
+function collTile(it, showGame) {
+  const c = it.card;
+  return `<button type="button" class="coll-tile" data-key="${esc(it.key)}" data-game="${esc(c.game)}">
+    <span class="coll-tile__img">${collThumb(c)}${it.qty > 1 ? `<span class="tag coll-tile__qty">×${it.qty}</span>` : ''}${showGame ? '<span class="game-dot coll-tile__dot" aria-hidden="true"></span>' : ''}</span>
+    <span class="coll-tile__name">${esc(c.name)}</span>
+    ${collPrice(c, unitValue(it))}
+  </button>`;
+}
+
+/** Ré-affiche seulement la liste (après un changement de tri/filtre), sans toucher aux panneaux. */
+function renderCollectionList() {
+  const list = $('#collection-list');
+  const items = state.collection;
+  let shown = items;
+  if (hooks.collectionTransform) try { shown = hooks.collectionTransform(items); } catch (e) { console.error(e); }
+  let disp = { layout: 'list', game: 'all' };
+  try { disp = { ...disp, ...(hooks.collectionView?.display?.() || {}) }; } catch (e) { console.error(e); }
+  const showGame = disp.game === 'all' && new Set(shown.map((it) => it.card.game)).size > 1;
+  const grid = disp.layout === 'grid' && shown.length > 0;
+  list.classList.toggle('is-grid', grid);
+  if (!items.length) {
+    list.innerHTML = `<div class="empty coll-empty">${COLL_ICON.empty}
+      <p class="empty__title">Votre collection est vide</p>
+      <p class="empty__text">Scannez une carte ou cherchez-la par son nom, puis touchez «&nbsp;Ajouter à ma collection&nbsp;» : sa cote sera suivie ici.</p>
+      <button type="button" class="btn btn--primary" data-coll-act="scan">Scanner une carte</button>
+      <div class="coll-empty__alt">
+        <button type="button" class="btn btn--ghost" data-coll-act="search">Chercher par nom</button>
+        <button type="button" class="btn btn--ghost" data-coll-act="restore">Restaurer une sauvegarde</button>
+      </div></div>`;
+  } else if (!shown.length) {
+    list.innerHTML = `<div class="empty coll-empty coll-empty--filter"><p class="empty__title">Aucun élément ne correspond</p>
+      <p class="empty__text">Modifiez la recherche ou les filtres.</p>
+      <button type="button" class="btn" data-coll-act="reset">Effacer les filtres</button></div>`;
+  } else {
+    list.innerHTML = grid ? shown.map((it) => collTile(it, showGame)).join('') : shown.map((it) => collRow(it, showGame)).join('');
+  }
+}
+
+/** Menu « ⋯ » de la collection (feuille modale). `panelId` : panneau à faire défiler en vue. */
+function openCollectionSheet(panelId) {
+  const dlg = $('#coll-sheet');
+  if (!dlg.open) dlg.showModal();
+  const target = panelId && $(`#collection-panels [data-panel="${CSS.escape(panelId)}"]`);
+  if (target) {
+    target.scrollIntoView({ block: 'start' });
+    const f = target.querySelector('h2, h3');
+    if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); }
+  }
+  return dlg;
+}
+
+/** Petit graphique en ligne (SVG) pour le cours d'une carte. */
+function lineChart(points) {
+  if (points.length < 2) return '';
+  const W = 320, H = 120, P = { l: 8, r: 8, t: 16, b: 22 };
+  const vs = points.map((p) => p.v);
+  let min = Math.min(...vs), max = Math.max(...vs);
+  if (min === max) { min *= 0.9; max *= 1.1 || 1; }
+  const x = (i) => P.l + (i * (W - P.l - P.r)) / (points.length - 1);
+  const y = (v) => P.t + (1 - (v - min) / (max - min)) * (H - P.t - P.b);
+  const up = vs[vs.length - 1] >= vs[0];
+  const color = up ? 'var(--up)' : 'var(--down)';
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const every = Math.ceil(points.length / 6);
+  const labels = points.map((p, i) => (i % every === 0 || i === points.length - 1)
+    ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}">${esc(p.label)}</text>` : '').join('');
+  const dots = points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="3" fill="${color}"><title>${esc(p.label)} : ${eur(p.v)}</title></circle>`).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Évolution du prix">
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    ${dots}${labels}
+    <text x="${W - P.r}" y="11" text-anchor="end">${eur(max)}</text>
+  </svg>`;
+}
+
+/* ---------------- Fiche de la carte (dialog) ---------------- */
+// Au-dessus de la ligne de flottaison : image, nom, prix vedette + variation, versions, courbe.
+// Sections des modules (hooks.detailSections) repliées en lignes résumées ; barre d'action collante en bas.
+
+const ICON = {
+  close: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  chev: '<svg class="dsec__chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+  check: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
+  ext: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  plus: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+};
+const detailUI = { key: null, open: new Set(), period: null, finish: new Map(), opener: null };
+
+/** Date d'une cote (« 2026/07/01 », ISO…) au format français. */
+function fmtDate(s) {
+  if (!s) return '';
+  // « 2026-12-19 » seul serait lu à minuit UTC (la veille sur le continent américain) : midi
+  const iso = String(s).replace(/\//g, '-');
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso);
+  return Number.isNaN(d.getTime()) ? String(s) : d.toLocaleDateString('fr-FR');
+}
+/** Cote ancienne : signalée par la source (pokemontcg.io) ou fiche enregistrée avant priceDate, datée de plus de 7 jours. */
+function isStale(card) {
+  if (card.priceStale) return true;
+  if (card.priceDate || !card.updatedAt) return false;
+  const t = Date.parse(String(card.updatedAt).replace(/\//g, '-'));
+  return Number.isFinite(t) && Date.now() - t > 7 * 864e5;
+}
+/** Date des prix pour la note de bas de fiche : « , mis à jour le 19/12/2026 », « , cote du jour »… */
+function priceWhen(card) {
+  const d = card.priceDate || card.updatedAt; // updatedAt : fiches enregistrées avant priceDate
+  if (isStale(card)) return d ? `, ancienne cote du ${esc(fmtDate(d))}` : ', cote ancienne';
+  if (d) return `, mis à jour le ${esc(fmtDate(d))}`;
+  return card.priceLive ? ', cote du jour' : '';
+}
+/** Ligne de date sous le prix : une cote ancienne est toujours signalée comme telle, jamais comme actuelle. */
+function priceDateHtml(card) {
+  if (card.light) return '';
+  const d = card.priceDate || card.updatedAt;
+  if (isStale(card)) {
+    return `<p class="dt-date dt-date--stale" role="note">${d ? `Ancienne cote du ${esc(fmtDate(d))}` : 'Cote ancienne, non datée'} : ce n'est pas le prix actuel. Vérifiez sur Cardmarket.</p>`;
+  }
+  if (d) return `<p class="dt-date">Prix Cardmarket du ${esc(fmtDate(d))}</p>`;
+  return card.priceLive && Number.isFinite(card.mainPrice) ? '<p class="dt-date">Cote Cardmarket du jour</p>' : '';
+}
+/** Mention courte pour les listes : « cote 11/2025 » quand le prix affiché est ancien. */
+function staleTag(card) {
+  if (!card || !isStale(card) || !Number.isFinite(card.mainPrice)) return '';
+  const d = String(card.priceDate || card.updatedAt || '').replace(/\//g, '-');
+  const label = /^\d{4}-\d{2}/.test(d) ? `cote ${d.slice(5, 7)}/${d.slice(0, 4)}` : 'cote ancienne';
+  return `<small class="stale" title="Ancienne cote : prix actuel indisponible">${label}</small>`;
+}
+const finishList = (card) => (Array.isArray(card?.finishes) ? card.finishes.filter((f) => f && typeof f.id === 'string' && Number.isFinite(f.price)) : []);
+const setLine = (card) => `${esc(card.set || '')}${card.setCode ? ` (${esc(card.setCode)})` : ''}${card.number ? (card.priceFrom ? ' · ' : ' · n° ') + esc(card.number) : ''}`;
+
+/** Séries du graphique : cours Cardmarket (moyennes 30/7/1 j puis tendance) et suivi personnel. */
+function chartSeries(card, item) {
+  const out = [];
+  const t = Array.isArray(card.trend) ? card.trend : [];
+  if (t.length >= 2) {
+    const i7 = t.findIndex((p) => /7 j$/.test(p.label));
+    const has30 = /30 j$/.test(t[0].label);
+    if (has30 && i7 > 0 && t.length - i7 >= 2) out.push({ id: '7j', label: '7 j', title: 'Cours Cardmarket · 7 jours', pts: t.slice(i7), span: 'sur 7 j' });
+    out.push({ id: '30j', label: has30 ? '30 j' : 'Cours', title: has30 ? 'Cours Cardmarket · 30 jours' : 'Cours Cardmarket', pts: t, span: has30 ? 'sur 30 j' : '' });
+  }
+  const h = Array.isArray(item?.history) ? item.history : [];
+  if (h.length >= 2) {
+    out.push({ id: 'mine', label: 'Mon suivi', title: 'Mon suivi (à chaque actualisation)',
+      pts: h.map((x) => ({ label: new Date(x.d).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }), v: x.v })),
+      span: `depuis le ${new Date(h[0].d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}` });
+  }
+  return out;
+}
+function varHtml(series) {
+  if (!series) return '';
+  const a = series.pts[0]?.v, b = series.pts[series.pts.length - 1]?.v;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !a) return '';
+  const p = ((b - a) / a) * 100;
+  if (Math.abs(p) < 0.05) return `<span class="tag">= stable</span> <span class="dt-var__span">${esc(series.span)}</span>`;
+  const up = p > 0;
+  return `<span class="tag tag--${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(p).toFixed(1).replace('.', ',')} %</span> <span class="dt-var__span">${esc(series.span)}</span>`;
+}
+
+/** Sélecteur qui retrouve « la même commande » après un nouvel affichage (focus clavier). */
+function focusKey(el) {
+  if (!el || el === document.body) return null;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  for (const a of ['data-qty', 'data-add', 'data-finish', 'data-period', 'data-retry', 'data-editions']) {
+    if (el.hasAttribute(a)) return `[${a}="${CSS.escape(el.getAttribute(a))}"]`;
+  }
+  const d = el.matches('summary') && el.closest('details[data-dsec]');
+  return d ? `details[data-dsec="${CSS.escape(d.dataset.dsec)}"] > summary` : null;
+}
+
+function dsecHtml(id, title, summary, body, { titleHtml = false } = {}) {
+  return `<details class="dsec" data-dsec="${esc(id)}"${detailUI.open.has(id) ? ' open' : ''}>
+    <summary class="dsec__sum"><span class="dsec__title">${titleHtml ? title : esc(title)}</span>${summary ? `<span class="dsec__val">${esc(summary)}</span>` : ''}${ICON.chev}</summary>
+    ${body}
+  </details>`;
+}
+
+function detailHtml(card, item) {
+  const k = keyOf(card);
+  const fins = finishList(card);
+  const chosen = item ? item.finish : detailUI.finish.get(k);
+  const chosenF = fins.find((f) => f.id === chosen);
+  const heroPrice = chosenF ? chosenF.price : card.mainPrice;
+  const series = chartSeries(card, item);
+  const period = series.find((s) => s.id === detailUI.period) || series.find((s) => s.id === '30j') || series[0];
+  const src = safeImage(card.imageLarge) || safeImage(card.image);
+  const img = src ? `<img src="${esc(src)}" alt="${esc(card.name)}">`
+    : `<div class="noimg big">${card.kind === 'sealed' ? '<span aria-hidden="true">▣</span>' : ''}</div>`;
+  const label = card.priceFrom ? 'À partir de' : 'Prix tendance';
+  const hasPrice = !card.light && Number.isFinite(heroPrice);
+
+  const priceBlock = card.light
+    ? `<p class="dt-loading">Prix en cours de chargement…</p><button type="button" class="btn btn--sm" data-retry>Réessayer</button>`
+    : `<p class="price price--lg price--gold dt-price">${eur(heroPrice)}</p>
+       ${hasPrice ? '' : `<p class="dt-noprice">${card.offline
+        ? 'Prix momentanément indisponibles : le service des prix ne répond pas. Réessayez plus tard ou ouvrez Cardmarket.'
+        : 'Pas encore de prix Cardmarket pour cette version : ouvrez Cardmarket pour voir les offres.'}</p>`}`;
+
+  const versions = fins.length >= 2 ? `<div class="dt-versions">
+      <p class="dt-vlabel" id="dt-vlabel">${item ? 'Version de mon exemplaire' : 'Version'}</p>
+      <div class="dt-chips" role="group" aria-labelledby="dt-vlabel">${fins.map((f) => `<button type="button" class="chip" data-finish="${esc(f.id)}" aria-pressed="${f.id === chosen}">${esc(f.label)}<span class="dt-chip-price">${eur(f.price)}</span></button>`).join('')}</div>
+      ${item && !chosen ? '<p class="dt-vhint">Touchez la version de votre exemplaire : sa valeur en dépend.</p>' : ''}
+    </div>` : '';
+
+  const chart = period ? `<div class="dt-chart">
+      <div class="dt-chart__head"><h3 class="dt-chart__title" data-chart-title>${esc(period.title)}</h3>
+      ${series.length > 1 ? `<div class="seg" role="radiogroup" aria-label="Période du graphique">${series.map((s) => `<button type="button" role="radio" data-period="${s.id}" aria-checked="${s === period}">${esc(s.label)}</button>`).join('')}</div>` : ''}</div>
+      <div data-chart>${lineChart(period.pts)}</div>
+    </div>` : '';
+
+  const others = (card.prices || []).filter((p) => !p.main && Number.isFinite(p.value));
+  const pricesRow = others.length ? dsecHtml('prices', 'Détails des prix', `${others[0].label} ${eur(others[0].value)}${others.length > 1 ? ` · +${others.length - 1}` : ''}`,
+    `<div class="dsec__body"><table class="prices"><tbody>${(card.prices || []).map((p) => `<tr class="${p.main ? 'main' : ''}"><td>${esc(p.label)}</td><td>${eur(p.value)}</td></tr>`).join('')}</tbody></table>
+     <p class="note">Le prix tendance est la référence de Cardmarket ; les moyennes portent sur les ventes conclues.</p></div>`) : '';
+  const editionsRow = card.editions?.length ? dsecHtml('editions', 'Éditions', String(card.editions.length),
+    `<div class="dsec__body"><ul class="editions">${card.editions.slice(0, 40).map((e) => `<li><span>${esc(e.name)}</span><span>${esc(e.code)} · ${esc(e.rarity)}</span></li>`).join('')}</ul></div>`) : '';
+
+  const bar = item
+    ? `<div class="dt-owned" role="group" aria-label="Dans ma collection">
+        <button type="button" class="stepper__btn" data-qty="-1" aria-label="Retirer un exemplaire">−</button>
+        <span class="dt-owned__val"><span class="dt-owned__n">${ICON.check}×${item.qty}</span><span class="dt-owned__label">Dans ma collection</span></span>
+        <button type="button" class="stepper__btn" data-qty="1" aria-label="Ajouter un exemplaire">+</button>
+      </div>`
+    : `<button type="button" class="btn primary dt-add" data-add>${ICON.plus}<span>Ajouter<span class="dt-add__long"> à ma collection</span></span></button>`;
+
+  return `<div class="sheet-inner">
+    <div class="sheet-top">
+      <div>
+        <h2 id="detail-title">${esc(card.name)}</h2>
+        ${frLine(card, 'alt-name dt-alt-name')}
+        <p>${setLine(card)}${card.rarity ? ' · ' + esc(card.rarity) : ''}</p>
+      </div>
+      <button type="button" class="icon-btn icon-btn--round close" data-close aria-label="Fermer la fiche">${ICON.close}</button>
+    </div>
+    <div class="dt-hero">
+      <div class="dt-img">${img}</div>
+      <div class="dt-info">
+        <p class="dt-plabel">${esc(label)}${chosenF ? ` · ${esc(chosenF.label)}` : ''}</p>
+        ${priceBlock}
+        <p class="dt-var" data-var>${hasPrice ? varHtml(period) : ''}</p>
+        ${priceDateHtml(card)}
+      </div>
+    </div>
+    ${versions}
+    ${chart}
+    <div class="dt-sections">
+      ${detailSectionsHtml(card, item)}
+      ${pricesRow}
+      ${editionsRow}
+      ${card.editions ? '' : `<button type="button" class="dt-rowbtn" data-editions><span>Autres éditions de cette carte</span>${ICON.chev}</button>`}
+    </div>
+    ${card.priceFrom ? '<p class="note">Yu-Gi-Oh! : prix de la réédition la moins chère sur Cardmarket. Une édition rare peut valoir bien plus : vérifiez le code d\'édition imprimé sur votre carte.</p>' : ''}
+    <p class="note">Prix Cardmarket en euros${priceWhen(card)}, via ${card.kind === 'sealed' ? 'le price guide Cardmarket' : esc(card.priceSource || PRICE_SOURCE[card.game])}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
+    <div class="dt-bar">
+      <a class="btn dt-cm" href="${esc(safeUrl(card.cardmarketUrl, card))}" target="_blank" rel="noopener noreferrer"><span class="dt-cm__txt">Cardmarket</span>${ICON.ext}<span class="visually-hidden"> (nouvel onglet)</span></a>
+      ${bar}
+    </div>
+  </div>`;
+}
+
+/** Annule un ajout : retire la carte si elle venait d'entrer dans la collection, sinon un exemplaire. */
+function undoAdd(card, wasNew) {
+  const it = findItem(card);
+  if (!it) return;
+  if (wasNew || it.qty <= 1) state.collection = state.collection.filter((x) => x !== it);
+  else it.qty -= 1;
+  saveCollection();
+  if ($('#detail').open && detailUI.key === keyOf(card)) openDetail(card);
+}
+
+/**
+ * Affiche (ou redessine) la fiche. Garde la position de défilement, les sections dépliées et le focus
+ * quand on redessine la même carte. `focus` : sélecteur à focaliser après le rendu.
+ */
+function openDetail(card, { focus } = {}) {
+  const dlg = $('#detail');
+  const body = $('#detail-body');
+  const k = keyOf(card);
+  const same = dlg.open && detailUI.key === k;
+  if (!same) { detailUI.open.clear(); detailUI.period = null; }
+  else body.querySelectorAll('details[data-dsec]').forEach((d) => (d.open ? detailUI.open.add(d.dataset.dsec) : detailUI.open.delete(d.dataset.dsec)));
+  detailUI.key = k;
+  const top = same ? dlg.scrollTop : 0;
+  const act = same && dlg.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+  const item = findItem(card);
+
+  if (isGame(card.game)) dlg.dataset.game = card.game; // la fiche prend la couleur du jeu de la carte (collection multi-jeux)
+  else delete dlg.dataset.game;
+  body.innerHTML = detailHtml(card, item);
+  dlg.removeAttribute('aria-label');
+  dlg.setAttribute('aria-label', `Fiche : ${card.name}`); // decks.js reconnaît la fiche ouverte par ce libellé
+  for (const sec of hooks.detailSections) {
+    const el = body.querySelector(`[data-section="${CSS.escape(sec.id)}"]`);
+    if (el) try { sec.bind?.(el, card, item, () => openDetail(card)); } catch (e) { console.error(e); }
+  }
+  // prix pas chargés (service lent) : on relance tout seul une fois
+  if (card.light && !card.retried) {
+    card.retried = true;
+    setTimeout(() => { if (dlg.open && detailUI.key === k) body.querySelector('[data-retry]')?.click(); }, 1200);
+  }
+  dlg.onclick = (e) => detailClick(e, card);
+  if (!dlg.open) {
+    const a = document.activeElement;
+    detailUI.opener = a && a !== document.body && !dlg.contains(a) ? a : null;
+    state.demoCtl?.pause(); // la démo attend que l'utilisateur ait fini de lire
+    dlg.showModal();
+    dlg.scrollTop = 0;
+    $('#detail-body .close')?.focus({ preventScroll: true });
+  } else {
+    dlg.scrollTop = top;
+    const target = (focus && body.querySelector(focus)) || (act && body.querySelector(act));
+    target?.focus({ preventScroll: true });
+  }
+}
+
+function detailClick(e, card) {
+  const dlg = $('#detail');
+  if (e.target === dlg || e.target.closest('[data-close]')) return dlg.close();
+  const k = keyOf(card);
+  if (e.target.closest('[data-add]')) {
+    const fin = detailUI.finish.get(k);
+    addToCollection(card, fin ? { finish: fin } : {});
+    detailUI.finish.delete(k);
+    openDetail(card, { focus: '[data-qty="1"]' });
+    toast('Ajoutée', { tone: 'success', actions: [
+      { label: 'Annuler', onClick: () => undoAdd(card, true) },
+      ...(card.kind === 'sealed' || innerWidth < 380 ? [] : [{ label: 'Préciser', onClick: () => { // petits écrans : pas la place pour 2 actions
+        if (!dlg.open || detailUI.key !== k) return;
+        const d = $('#detail details[data-dsec="my-copy"]');
+        if (d) { d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' }); d.querySelector('select, input')?.focus({ preventScroll: true }); }
+      } }]),
+    ] });
+    return;
+  }
+  const fin = e.target.closest('[data-finish]');
+  if (fin) {
+    const id = fin.dataset.finish;
+    if (!finishList(card).some((f) => f.id === id)) return;
+    const it = findItem(card);
+    if (it) { if (it.finish === id) return; it.finish = id; saveCollection(); }
+    else detailUI.finish.set(k, detailUI.finish.get(k) === id ? undefined : id);
+    openDetail(card, { focus: `[data-finish="${CSS.escape(id)}"]` });
+    return;
+  }
+  const per = e.target.closest('[data-period]');
+  if (per) {
+    detailUI.period = per.dataset.period;
+    const s = chartSeries(card, findItem(card)).find((x) => x.id === detailUI.period);
+    if (!s) return;
+    const root = $('#detail-body');
+    root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-checked', String(b === per)));
+    root.querySelector('[data-chart]').innerHTML = lineChart(s.pts);
+    root.querySelector('[data-chart-title]').textContent = s.title;
+    const v = root.querySelector('[data-var]'); if (v && root.querySelector('.dt-price')) v.innerHTML = varHtml(s);
+    return;
+  }
+  const retry = e.target.closest('[data-retry]');
+  if (retry) {
+    retry.disabled = true; retry.textContent = 'Chargement…';
+    refreshCard(card).then((full) => {
+      if (!full) throw new Error('introuvable');
+      replaceCard(card, full);
+      const item = findItem(full);
+      if (item) { item.card = full; pushHistory(item, full.mainPrice); saveCollection(); }
+      const b = state.batch.find((x) => x.key === keyOf(full));
+      if (b) { b.card = full; saveBatch(); }
+      if (dlg.open && detailUI.key === keyOf(full)) openDetail(full);
+    }).catch(() => { if (retry.isConnected) { retry.disabled = false; retry.textContent = 'Réessayer'; } });
+    return;
+  }
+  if (e.target.closest('[data-editions]')) { dlg.close(); showView('scan'); if (card.game !== state.game) setGame(card.game); runSearch(card.name.replace(/ \(.*\)$/, '')); return; }
+  const q = e.target.closest('[data-qty]');
+  if (q) {
+    const it = findItem(card);
+    if (!it) return;
+    const d = Number(q.dataset.qty);
+    if (it.qty + d <= 0) {
+      state.collection = state.collection.filter((x) => x !== it);
+      saveCollection();
+      openDetail(card, { focus: '[data-add]' });
+      toast('Retirée de votre collection', { action: 'Annuler', onAction: () => {
+        if (findItem(card)) return;
+        it.qty = 1; state.collection.unshift(it); saveCollection();
+        if (dlg.open && detailUI.key === k) openDetail(card);
+      } });
+      return;
+    }
+    it.qty += d;
+    saveCollection();
+    openDetail(card, { focus: `[data-qty="${q.dataset.qty}"]` });
+  }
+}
+
+/** Sections des modules : une ligne repliable (titre + résumé) qui s'ouvre à la demande. */
+function detailSectionsHtml(card, item) {
+  return [...hooks.detailSections].sort((a, b) => (a.order ?? 50) - (b.order ?? 50)).map((sec) => {
+    let h;
+    try { h = sec.render(card, item); } catch (e) { console.error(e); return ''; }
+    if (!h) return '';
+    // titre : `title` du module, sinon son premier intertitre ; sans titre, la section reste affichée telle quelle
+    let title = typeof sec.title === 'function' ? sec.title(card, item) : sec.title;
+    let titleHtml = false;
+    if (!title) {
+      const m = /<h[234][^>]*>([\s\S]*?)<\/h[234]>/i.exec(h);
+      if (m) { title = m[1].replace(/<[^>]*>/g, '').trim(); titleHtml = true; } // déjà échappé par le module
+    }
+    const body = `<div class="detail-section dsec__body" data-section="${esc(sec.id)}">${h}</div>`;
+    if (!title) return `<section class="detail-section" data-section="${esc(sec.id)}">${h}</section>`;
+    let sum = '';
+    try { sum = sec.summary?.(card, item) || ''; } catch (e) { console.error(e); }
+    return dsecHtml(sec.id, title, sum, body, { titleHtml });
+  }).join('');
+}
+
+/** Cote à jour d'une carte ou d'un produit : modules spécialisés d'abord (produits scellés…), puis les API. */
+async function refreshCard(card) {
+  const prov = hooks.priceProviders.find((p) => { try { return p.test(card); } catch { return false; } });
+  if (prov) return prov.fetch(card);
+  return fetchCard(card.game, card.id, card.imageId);
+}
+
+/* ---------------- Recherche ---------------- */
+
+const setStatus = (msg) => { $('#scan-status').textContent = msg; };
+
+/** Fait défiler un élément sous la barre du haut, sans qu'il passe sous la barre d'onglets. */
+function revealTop(el) {
+  if (!el) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+}
+
+async function runSearch(text) {
+  text = text.trim();
+  if (!text) return;
+  if (text.length < 2) { setStatus('Tapez au moins 2 caractères.'); return; }
+  $('#search-input').value = text;
+  closePeek();
+  const seq = ++state.searchSeq;
+  setStatus(`Recherche des prix pour « ${text} »…`);
+  $('#results').setAttribute('aria-busy', 'true');
+  try {
+    const results = await searchCards(state.game, text);
+    if (seq !== state.searchSeq) return; // une recherche plus récente a été lancée
+    state.results = results;
+    state.resultsNotice = results.notice || ''; // Pokémon : base locale sans prix pendant une panne
+    setStatus(state.results.length ? `${state.results.length} résultat${state.results.length > 1 ? 's' : ''} : touchez la bonne version.` : '');
+    renderResults(text);
+    if (state.results.length === 1) openDetail(state.results[0]);
+    else revealTop($('#search-form')); // petits écrans : les résultats remontent sous le champ, au-dessus des onglets
+  } catch (e) {
+    if (seq !== state.searchSeq) return;
+    console.error(e);
+    state.results = []; state.resultsNotice = '';
+    const busy = e.status === 429;
+    $('#results').innerHTML = `<div class="empty"><p class="empty__title">${busy ? 'Trop de recherches d\'un coup' : `Les prix ${esc(GAME_LABEL[state.game])} ne répondent pas`}</p>
+      <p class="empty__text">${esc(e.status !== undefined && e.message ? e.message : 'Le service de prix est momentanément indisponible ou la connexion est coupée.')}</p>
+      <button type="button" class="btn" data-retry-search="${esc(text)}">Réessayer</button></div>`;
+    setStatus('Recherche impossible pour le moment.');
+    revealTop($('#search-form'));
+  } finally {
+    if (seq === state.searchSeq) $('#results').removeAttribute('aria-busy');
+  }
+}
+
+/** Ouvre la recherche par nom (depuis le scanner, la feuille de résultat ou l'accueil). */
+function focusSearch(prefill) {
+  closePeek();
+  if (typeof prefill === 'string') $('#search-input').value = prefill;
+  showView('scan');
+  revealTop($('#search-form'));
+  $('#search-input').focus({ preventScroll: true });
+}
+
+/* ---------------- Résultat d'un scan : feuille « peek » non modale ---------------- */
+// Reconnaissance sûre : vignette, nom, extension/n°, prix vedette, versions, « + Ajouter » et « Détails ».
+// Reconnaissance incertaine : carrousel de 2 à 4 candidates (extension + n°) et « Chercher par nom ».
+// Le scan continue derrière ; dès que l'utilisateur touche la feuille, elle est « épinglée » (scan et démo en pause).
+const peek = { cards: [], card: null, sure: false, finish: null, pinned: false, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+// durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
+const SLAM_MS = 900, PUNCH_MS = 700;
+
+
+function peekThumb(card, cls) {
+  const src = safeImage(card.image);
+  return src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<span class="${cls} noimg" aria-hidden="true"></span>`;
+}
+
+function renderPeek() {
+  const el = $('#scan-sheet');
+  const fk = el.contains(document.activeElement) ? focusKeyPeek(document.activeElement) : null;
+  if (!peek.cards.length && !peek.fail) {
+    el.hidden = true; el.innerHTML = '';
+    document.body.classList.remove('has-peek');
+    return;
+  }
+  el.hidden = false;
+  document.body.classList.add('has-peek');
+  const close = `<button type="button" class="icon-btn icon-btn--round peek__close" data-peek-close aria-label="Fermer et reprendre le scan">${ICON.close}</button>`;
+  // La feuille « claque » à l'arrivée d'une nouvelle carte. Elle est redessinée quand les prix ou le nom
+  // français arrivent : le mouvement reprend alors là où il en était (délai négatif posé plus bas).
+  const now = performance.now();
+  const slam = now - peek.slamAt < SLAM_MS;
+  if (peek.fail) {
+    el.innerHTML = `<div class="peek peek--fail">${close}
+      <p class="peek__q">Carte non reconnue</p>
+      <p class="peek__text">Cadrez toute la carte, à plat et sans reflet, puis réessayez. Ou cherchez-la par son nom.</p>
+      <div class="peek__actions"><button type="button" class="btn" data-peek-search>Chercher par nom</button></div>
+    </div>`;
+  } else if (peek.card) {
+    const c = peek.card;
+    const item = findItem(c);
+    const fins = finishList(c);
+    const f = fins.find((x) => x.id === peek.finish);
+    const price = f ? f.price : c.mainPrice;
+    const found = peek.sure && Number.isFinite(peek.ms)
+      ? `<p class="peek__found${slam ? ' is-new' : ''}">Carte <b>trouvée</b></p>` : '';
+    if (peek.punch && !c.light && Number.isFinite(price)) { peek.punch = false; peek.punchAt = now; } // le prix frappe dès qu'il est connu
+    const punch = !c.light && Number.isFinite(price) && now - peek.punchAt < PUNCH_MS;
+    el.innerHTML = `<div class="peek${slam ? ' is-new' : ''}">${close}${found}
+      <div class="peek__main">
+        <button type="button" class="peek__thumbbtn" data-peek-detail tabindex="-1" aria-hidden="true">${peekThumb(c, 'peek__thumb')}</button>
+        <div class="peek__meta">
+          <p class="peek__eyebrow">${peek.sure ? 'Carte reconnue' : 'Votre choix'}${item ? ` <span class="tag tag--up">×${item.qty} en collection</span>` : ''}</p>
+          <h2 class="peek__name" id="peek-name">${esc(c.name)}</h2>
+          ${frLine(c, 'alt-name')}
+          <p class="peek__set">${setLine(c)}</p>
+          <p class="peek__price price price--lg price--gold${punch ? ' is-punch' : ''}">${c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small>' : ''}${punch ? `<span class="peek__amount" data-v="${price}" aria-hidden="true">${eur(price)}</span><span class="visually-hidden">${eur(price)}</span>` : eur(price)}${staleTag(c)}`}</p>
+        </div>
+      </div>
+      ${fins.length >= 2 ? `<div class="peek__chips" role="group" aria-label="Version">${fins.map((x) => `<button type="button" class="chip" data-peek-finish="${esc(x.id)}" aria-pressed="${x.id === peek.finish}">${esc(x.label)} <span class="dt-chip-price">${eur(x.price)}</span></button>`).join('')}</div>` : ''}
+      <div class="peek__actions">
+        <button type="button" class="btn" data-peek-detail aria-describedby="peek-name">Détails</button>
+        <button type="button" class="btn primary" data-peek-add aria-describedby="peek-name">${ICON.plus}Ajouter</button>
+      </div>
+      ${!peek.sure && peek.cards.length > 1 ? '<button type="button" class="peek__link" data-peek-back>‹ Autres possibilités</button>' : ''}
+    </div>`;
+  } else {
+    el.innerHTML = `<div class="peek peek--pick${slam ? ' is-new' : ''}">${close}
+      <p class="peek__q" id="peek-q">Laquelle est-ce ?</p>
+      <ul class="peek__carousel" aria-labelledby="peek-q">${peek.cards.map((c, i) => `<li><button type="button" class="cand" data-cand="${i}">
+          ${peekThumb(c, 'cand__img')}
+          <span class="cand__code">${esc(c.setCode || c.set || '')}${c.number ? ` · ${esc(c.number)}` : ''}</span>
+          <span class="cand__name">${esc(c.name)}</span>
+          <span class="cand__price price price--sm">${c.light ? '…' : eur(c.mainPrice)}</span>
+        </button></li>`).join('')}</ul>
+      <button type="button" class="peek__link" data-peek-search>Aucune de ces cartes ? Chercher par nom</button>
+    </div>`;
+  }
+  const t = fk && el.querySelector(fk);
+  t?.focus({ preventScroll: true });
+  if (slam) {
+    el.querySelector('.peek').style.animationDelay = `${-(now - peek.slamAt)}ms`;
+    const st = el.querySelector('.peek__found.is-new');
+    if (st) st.style.animationDelay = `${120 - (now - peek.slamAt)}ms`;
+  }
+  const amount = el.querySelector('.is-punch .peek__amount');
+  if (amount) {
+    amount.closest('.peek__price').style.animationDelay = `${90 - (now - peek.punchAt)}ms`;
+    countUp(amount, Number(amount.dataset.v), peek.punchAt);
+  }
+}
+
+/** Le prix vedette « défile » de 0 à sa valeur (≈ 0,6 s, décélération forte) ; immédiat si l'utilisateur réduit les animations. */
+function countUp(node, value, t0) {
+  if (!Number.isFinite(value) || value <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const final = node.textContent, dur = 620;
+  const step = (now) => {
+    if (!node.isConnected) return;
+    const k = Math.min(1, (now - t0) / dur);
+    node.textContent = k < 1 ? eur(value * (1 - (1 - k) ** 4)) : final;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  step(performance.now());
+}
+
+/** Éclair à la couleur du jeu sur la caméra au moment où une nouvelle carte est reconnue. */
+function flashCamera() {
+  const cam = $('.camera');
+  if (!cam) return;
+  cam.classList.remove('hit');
+  void cam.offsetWidth; // relance l'animation
+  cam.classList.add('hit');
+  clearTimeout(flashCamera.t);
+  flashCamera.t = setTimeout(() => cam.classList.remove('hit'), 900);
+}
+function focusKeyPeek(el) {
+  for (const a of ['data-peek-add', 'data-peek-detail', 'data-peek-finish', 'data-cand', 'data-peek-close', 'data-peek-search', 'data-peek-back']) {
+    if (el.hasAttribute(a)) return `[${a}="${CSS.escape(el.getAttribute(a))}"]`;
+  }
+  return null;
+}
+
+function showPeek(cards, { sure, ms = null }) {
+  const prev = peek.card || peek.cards[0];
+  peek.fresh = !(prev && cards[0] && keyOf(prev) === keyOf(cards[0]) && peek.sure === sure);
+  peek.cards = cards; peek.sure = sure; peek.fail = false; peek.finish = null; peek.ms = ms;
+  peek.card = sure ? cards[0] : null;
+  if (peek.fresh) peek.slamAt = performance.now();
+  if (peek.fresh && sure) { peek.punch = true; flashCamera(); }
+  renderPeek();
+}
+function showPeekFail() { peek.cards = []; peek.card = null; peek.fail = true; renderPeek(); }
+
+/** Ferme la feuille ; `resume` : le scan et la démo reprennent. */
+function closePeek({ restoreFocus = false } = {}) {
+  const had = !$('#scan-sheet').hidden;
+  const inside = $('#scan-sheet').contains(document.activeElement);
+  peek.cards = []; peek.card = null; peek.fail = false; peek.finish = null;
+  if (peek.pinned) { peek.pinned = false; if (!$('#detail').open) state.demoCtl?.resume(); }
+  renderPeek();
+  if (had && (inside || restoreFocus)) ($('#btn-scan').disabled ? $('#btn-find') : $('#btn-scan')).focus({ preventScroll: true });
+}
+function pinPeek() {
+  if (peek.pinned || $('#scan-sheet').hidden) return;
+  peek.pinned = true;
+  state.demoCtl?.pause();
+}
+
+/** Une carte complète (prix) remplace sa version légère partout où elle est affichée. */
+function replaceCard(old, full) {
+  const k = keyOf(old);
+  state.results = state.results.map((c) => (c === old || keyOf(c) === k ? full : c));
+  const was = peek.cards.length;
+  peek.cards = peek.cards.map((c) => (c === old || keyOf(c) === k ? full : c));
+  if (peek.card && keyOf(peek.card) === k) peek.card = full;
+  if (was) renderPeek();
+}
+
+function peekAdd() {
+  const c = peek.card;
+  if (!c) return;
+  const wasNew = !findItem(c);
+  addToCollection(c, peek.finish ? { finish: peek.finish } : {});
+  if (!state.demo) navigator.vibrate?.(40);
+  toast(`Ajoutée : ${c.name}`, { tone: 'success', action: 'Annuler', onAction: () => undoAdd(c, wasNew) });
+  setStatus(`Ajoutée à la collection : ${c.name}. Montrez la carte suivante.`);
+  closePeek({ restoreFocus: true });
+}
+
+$('#scan-sheet').addEventListener('pointerdown', pinPeek);
+$('#scan-sheet').addEventListener('focusin', pinPeek);
+$('#scan-sheet').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closePeek({ restoreFocus: true }); } });
+$('#scan-sheet').addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.hasAttribute('data-peek-close')) return closePeek({ restoreFocus: true });
+  if (t.hasAttribute('data-peek-add')) return peekAdd();
+  if (t.hasAttribute('data-peek-detail')) { if (peek.card) openDetail(peek.card); return; }
+  if (t.hasAttribute('data-peek-search')) return focusSearch(peek.cards[0]?.name.replace(/ \(.*\)$/, '') || $('#search-input').value);
+  if (t.hasAttribute('data-peek-back')) { peek.card = null; peek.finish = null; renderPeek(); $('#scan-sheet [data-cand]')?.focus(); return; }
+  if (t.dataset.peekFinish) { peek.finish = peek.finish === t.dataset.peekFinish ? null : t.dataset.peekFinish; renderPeek(); return; }
+  if (t.dataset.cand) {
+    const c = peek.cards[Number(t.dataset.cand)];
+    if (c) { peek.card = c; peek.finish = null; renderPeek(); $('#scan-sheet [data-peek-add]')?.focus(); }
+  }
+});
+
+/* ---------------- Caméra & scan ---------------- */
+
+/** Coupe la caméra (mode démo, appli en arrière-plan, nouvelle demande). */
+function stopCamera() {
+  state.stream?.getTracks().forEach((t) => t.stop());
+  state.stream = null;
+  state.track = null;
+  $('#video').srcObject = null;
+  $('#btn-torch').hidden = true;
+}
+
+function startDemoMode() {
+  stopCamera();
+  state.demoCtl?.stop();
+  state.demo = true;
+  state.demoCtl = startDemo($('#demo-canvas'), state.game);
+  $('.camera').classList.add('live', 'demo');
+  $('#btn-scan').disabled = false; $('#btn-scan').removeAttribute('title');
+  scan.shownId = null;
+  prepareBase().then(startAutoScan);
+}
+
+async function startCamera() {
+  state.demoCtl?.stop(); state.demo = false; $('.camera').classList.remove('demo');
+  stopCamera();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setStatus("La caméra n'est pas disponible ici (il faut une page en HTTPS). Importez une photo à la place.");
+    return;
+  }
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false,
+    });
+    const video = $('#video');
+    video.srcObject = state.stream;
+    state.track = state.stream.getVideoTracks()[0];
+    // mise au point continue (utile de près, dans le support) et lampe si le téléphone les propose
+    const caps = state.track?.getCapabilities?.() || {};
+    if (caps.focusMode?.includes('continuous')) state.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    $('#btn-torch').hidden = !caps.torch;
+    $('#btn-torch').setAttribute('aria-pressed', 'false');
+    await video.play();
+    $('.camera').classList.add('live');
+    $('#btn-scan').disabled = false; $('#btn-scan').removeAttribute('title');
+    await prepareBase();
+    startAutoScan();
+  } catch (e) {
+    console.error(e);
+    setStatus("Accès à la caméra refusé. Autorisez-le dans le navigateur, ou importez une photo.");
+  }
+}
+
+/** Source d'image active : la caméra, ou la table virtuelle du mode démo. */
+function source() {
+  if (state.demo) { const c = $('#demo-canvas'); return { el: c, w: c.width, h: c.height }; }
+  const v = $('#video'); return { el: v, w: v.videoWidth, h: v.videoHeight };
+}
+
+/** Zone du cadre de visée en coordonnées de la source (gestion de object-fit: cover). */
+function frameInVideo({ el, w: vw, h: vh }) {
+  const vr = el.getBoundingClientRect();
+  const fr = $('#frame').getBoundingClientRect();
+  const scale = Math.max(vr.width / vw, vr.height / vh);
+  const ox = (vr.width - vw * scale) / 2, oy = (vr.height - vh * scale) / 2;
+  return [(fr.left - vr.left - ox) / scale, (fr.top - vr.top - oy) / scale, fr.width / scale, fr.height / scale];
+}
+
+/** Dessine le contour de la carte détectée par-dessus la vidéo. */
+function drawQuad(quad, { zone = false } = {}) {
+  const src = source(), cv = $('#overlay');
+  const r = src.el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, r.width, r.height);
+  $('.camera').classList.toggle('found', !!quad && !zone);
+  if (!quad) return;
+  const scale = Math.max(r.width / src.w, r.height / src.h);
+  const ox = (r.width - src.w * scale) / 2, oy = (r.height - src.h * scale) / 2;
+  ctx.beginPath();
+  quad.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](ox + x * scale, oy + y * scale));
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  if (zone) { // zone mémorisée du mode support : contour discret en pointillés
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = 'rgba(242, 181, 68, 0.8)'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+    return;
+  }
+  ctx.fillStyle = 'rgba(92, 200, 160, 0.18)';
+  ctx.strokeStyle = '#5cc8a0';
+  ctx.lineWidth = 3;
+  ctx.fill(); ctx.stroke();
+}
+
+/** Carte « légère » issue de la base, complétée ensuite par les prix. */
+function cardFromMeta(game, [id, name, set, number, image]) {
+  const imageId = game === 'yugioh' ? image.match(/(\d+)\.webp$/)?.[1] : undefined;
+  if (game === 'yugioh') number = ''; // l'édition exacte n'est pas identifiable (même illustration)
+  return { id, game, name, set, number, image, imageLarge: image, imageId, prices: [], mainPrice: null, trend: [], light: true,
+    cardmarketUrl: `https://www.cardmarket.com/fr/${CM_GAME[game]}/Products/Search?searchString=${encodeURIComponent(name)}` };
+}
+
+const DEBUG = new URLSearchParams(location.search).has('debug');
+const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: null, misses: 0 };
+
+/** Affiche le résultat d'un scan (feuille « peek ») et va chercher les prix des candidates. */
+async function showMatches(matches, { auto, ms } = {}) {
+  const game = state.game;
+  // on ne garde que les candidats crédibles et proches du meilleur
+  const good = matches.length ? matches.filter((m) => m.score <= MAYBE && m.score <= matches[0].score + 35) : [];
+  if (!good.length) {
+    setStatus('Carte non reconnue. Cadrez toute la carte, à plat, sans reflet, ou cherchez-la par son nom.');
+    if (!auto) showPeekFail();
+    return;
+  }
+  // une même illustration peut exister dans plusieurs extensions : on garde l'ordre des scores
+  const seq = ++state.searchSeq;
+  const cands = good.slice(0, 4).map((m) => cardFromMeta(game, m.meta));
+  const sure = good[0].score <= SURE || cands.length === 1;
+  state.results = cands; state.resultsNotice = '';
+  setStatus(sure ? `Reconnue : ${cands[0].name}` : 'Plusieurs cartes possibles : choisissez la bonne.');
+  $('#search-input').value = cands[0].name;
+  $('#results').innerHTML = '';
+  showPeek(cands, { sure, ms });
+  if (sure && !state.demo) navigator.vibrate?.(60);
+  // prix (en parallèle)
+  await Promise.all(cands.map(async (c) => {
+    try {
+      const full = await fetchCard(game, c.id, c.imageId);
+      if (full && seq === state.searchSeq) replaceCard(c, full);
+    } catch (e) { console.warn(e); }
+  }));
+}
+
+async function scanOnce({ auto = false } = {}) {
+  const src = source();
+  if (scan.busy || !src.w) return;
+  scan.busy = true;
+  try {
+    await loadBase(state.game);
+    const zone = auto && state.support ? state.zone : null;
+    const t0 = performance.now();
+    const { hashes, quad } = analyze(src.el, src.w, src.h, frameInVideo(src), zone);
+    drawQuad(quad || zone, { zone: !quad });
+    const game = state.game;
+    const matches = await recognize(game, hashes);
+    const ms = performance.now() - t0; // temps réel de reconnaissance de cette image
+    if (game !== state.game) return; // jeu changé pendant l'analyse
+    const best = matches[0];
+    if (DEBUG) console.log('[scan]', quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'affichée:', scan.shownId, 'ratés:', scan.misses);
+    if (auto) {
+      // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
+      if (!best || best.score > SURE) { if (++scan.misses >= 3) scan.shownId = null; }
+      else scan.misses = 0;
+      if (best && best.meta[0] === scan.shownId) return;
+      // en continu : on n'ouvre que si la même carte est vue deux fois de suite (ou très sûre)
+      const stable = best && best.score <= SURE && (best.meta[0] === scan.lastId || best.score <= SURE - 30);
+      scan.lastId = best && best.score <= SURE ? best.meta[0] : null;
+      if (!stable) return;
+      scan.lastId = null;
+      scan.shownId = best.meta[0];
+      if (state.support) { // rafale : pas de fiche, la carte rejoint la pile et le scan continue
+        if (quad) state.zone = quad;
+        addToBatch(best.meta);
+        return;
+      }
+      // une carte : la feuille de résultat s'affiche (ou se met à jour) et le scan continue derrière
+    }
+    await showMatches(matches, { auto, ms });
+  } catch (e) {
+    console.error(e);
+    setStatus(e.message || 'Une erreur est survenue, réessayez.');
+  } finally {
+    scan.busy = false;
+  }
+}
+
+/* ---------------- Mode « Rafale avec support » : pile de cartes ---------------- */
+
+const BATCH_OPTS_KEY = 'cardscan.batch-opts.v1';
+const batchOpts = (() => { // réglages appliqués à « Tout ajouter » (état, langue, prix d'achat)
+  try {
+    const v = JSON.parse(localStorage.getItem(BATCH_OPTS_KEY) || '{}') || {};
+    return { condition: CONDITIONS.some((c) => c.id === v.condition) ? v.condition : '',
+      lang: LANGS.some(([k]) => k === v.lang) ? v.lang : '', buyPrice: Number.isFinite(v.buyPrice) && v.buyPrice >= 0 ? v.buyPrice : undefined };
+  } catch { return { condition: '', lang: '' }; }
+})();
+let batchBump = null; // clé de la ligne qui vient d'être re-scannée (signal visuel)
+
+function saveBatch() { if (!state.demo && !DEMO_URL) store(BATCH_KEY, state.batch); renderBatch(); }
+
+function batchRow(it) {
+  const c = it.card;
+  const unit = c.light ? null : c.mainPrice;
+  const n = esc(c.name);
+  return `<li class="brow${batchBump === it.key ? ' is-bumped' : ''}" data-key="${esc(it.key)}">
+    <button type="button" class="brow__open" data-batch-open aria-label="Fiche : ${n}">${peekThumb(c, 'brow__img')}</button>
+    <span class="brow__meta"><span class="brow__name">${n}</span><span class="brow__set">${setLine(c)}</span>
+      ${batchBump === it.key ? `<span class="brow__dup tag tag--gold">Scannée à nouveau · ×${it.qty}</span>` : ''}</span>
+    <span class="brow__price"><span class="price price--sm">${c.light ? '…' : eur(unit)}</span>${it.qty > 1 && Number.isFinite(unit) ? `<small>×${it.qty} = ${eur(unit * it.qty)}</small>` : ''}</span>
+    <span class="brow__ctrl">
+      <span class="stepper" role="group" aria-label="Quantité : ${n}">
+        <button type="button" class="stepper__btn" data-batch-qty="-1" aria-label="Un exemplaire de moins : ${n}"${it.qty <= 1 ? ' disabled' : ''}>−</button>
+        <span class="stepper__val" aria-live="polite">${it.qty}</span>
+        <button type="button" class="stepper__btn" data-batch-qty="1" aria-label="Un exemplaire de plus : ${n}">+</button>
+      </span>
+      <button type="button" class="icon-btn brow__rm" data-batch-rm aria-label="Retirer de la rafale : ${n}">${ICON.close}</button>
+    </span>
+  </li>`;
+}
+
+function renderBatch() {
+  const total = state.batch.reduce((s, it) => s + (it.card.mainPrice || 0) * it.qty, 0);
+  const count = state.batch.reduce((s, it) => s + it.qty, 0);
+  const countTxt = `${count} carte${count > 1 ? 's' : ''}`;
+  $('#batch-total').textContent = eur(total);
+  $('#batch-count').textContent = countTxt;
+  $('#batch-hud-count').textContent = countTxt;
+  $('#batch-hud-total').textContent = eur(total);
+  $('#btn-batch-add').disabled = !count;
+  $('#btn-batch-clear').disabled = !count;
+  const list = $('#batch-list');
+  const fk = list.contains(document.activeElement) ? document.activeElement : null;
+  const fa = fk && fk.closest('.brow') && [...fk.attributes].find((a) => a.name.startsWith('data-batch'));
+  const fkSel = fa ? [fk.closest('.brow').dataset.key, `${fa.name}="${CSS.escape(fa.value)}"`] : null;
+  list.innerHTML = count ? state.batch.map(batchRow).join('')
+    : '<li class="empty">Posez le téléphone sur un support et glissez les cartes une à une sous l\'objectif : chacune est reconnue et s\'ajoute ici avec son prix.</li>';
+  if (fkSel) {
+    const row = list.querySelector(`.brow[data-key="${CSS.escape(fkSel[0])}"]`);
+    const t = row && (row.querySelector(`[${fkSel[1]}]:not(:disabled)`) || row.querySelector('[data-batch-qty="1"]'));
+    (t || $('#btn-batch-add')).focus({ preventScroll: true });
+  }
+  $('#batch-opts-sum').textContent = batchOptsSummary();
+}
+
+function batchOptsSummary() {
+  const parts = [];
+  if (batchOpts.condition) parts.push(conditionOf(batchOpts.condition).short);
+  if (batchOpts.lang) parts.push(LANGS.find(([k]) => k === batchOpts.lang)?.[1]);
+  if (Number.isFinite(batchOpts.buyPrice)) parts.push(`${eur(batchOpts.buyPrice)} pièce`);
+  return parts.length ? parts.join(' · ') : 'État, langue, prix d\'achat';
+}
+
+function initBatchOpts() {
+  $('#batch-condition').innerHTML = '<option value="">Non précisé</option>' + conditionOptions();
+  $('#batch-opts-hint').textContent += ` ${CONDITION_HINT}`;
+  $('#batch-lang').innerHTML = '<option value="">Non précisée</option>' + LANGS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  $('#batch-condition').value = batchOpts.condition;
+  $('#batch-lang').value = batchOpts.lang;
+  $('#batch-buy').value = Number.isFinite(batchOpts.buyPrice) ? String(batchOpts.buyPrice).replace('.', ',') : '';
+  const save = () => { store(BATCH_OPTS_KEY, batchOpts); $('#batch-opts-sum').textContent = batchOptsSummary(); };
+  $('#batch-condition').addEventListener('change', (e) => { batchOpts.condition = e.target.value; save(); });
+  $('#batch-lang').addEventListener('change', (e) => { batchOpts.lang = e.target.value; save(); });
+  $('#batch-buy').addEventListener('change', (e) => {
+    const raw = e.target.value.replace(/[\s\u00a0€]/g, '').replace(',', '.');
+    const v = raw ? Number(raw) : undefined;
+    if (raw && (!/^\d+(\.\d{0,2})?$/.test(raw) || !Number.isFinite(v))) { e.target.setAttribute('aria-invalid', 'true'); return; }
+    e.target.removeAttribute('aria-invalid');
+    batchOpts.buyPrice = v;
+    save();
+  });
+}
+
+async function addToBatch(meta) {
+  const game = state.game;
+  const card = cardFromMeta(game, meta);
+  let it = state.batch.find((x) => x.key === keyOf(card));
+  const dup = !!it;
+  if (it) { it.qty += 1; state.batch = [it, ...state.batch.filter((x) => x !== it)]; } // remonte en tête
+  else { it = { key: keyOf(card), card, qty: 1 }; state.batch.unshift(it); }
+  batchBump = dup ? it.key : null;
+  saveBatch();
+  if (!state.demo) navigator.vibrate?.(dup ? [40, 60, 40] : 40);
+  const cam = $('.camera');
+  cam.classList.remove('added', 'added--dup'); void cam.offsetWidth; cam.classList.add('added');
+  if (dup) {
+    cam.classList.add('added--dup');
+    setStatus(`Déjà dans la rafale : ${card.name}, maintenant ×${it.qty}.`);
+    const ref = it;
+    toast(`${card.name} scannée à nouveau : ×${it.qty}`, { action: 'Annuler', onAction: () => {
+      if (!state.batch.includes(ref)) return;
+      ref.qty -= 1;
+      if (ref.qty <= 0) state.batch = state.batch.filter((x) => x !== ref);
+      batchBump = null; saveBatch();
+    } });
+  } else setStatus(`Ajoutée à la rafale : ${card.name}`);
+  if (!it.card.light) return;
+  try {
+    const full = await fetchCard(game, card.id, card.imageId);
+    if (full) { it.card = full; saveBatch(); if (!dup) setStatus(`Ajoutée à la rafale : ${full.name} · ${eur(full.mainPrice)}`); }
+  } catch (e) { console.warn(e); }
+}
+
+const MODE_HELP = {
+  one: 'Une fiche courte s\'affiche pour chaque carte reconnue.',
+  batch: 'Téléphone posé sur un support : glissez les cartes une à une, chacune rejoint la liste sans ouvrir de fiche.',
+};
+function setSupport(on) {
+  state.support = on;
+  if (!state.demo && !DEMO_URL) store('cardscan.support', on ? '1' : '0');
+  state.zone = null;
+  scan.shownId = null;
+  $('#btn-support').setAttribute('aria-checked', String(on));
+  $('#btn-mode-one').setAttribute('aria-checked', String(!on));
+  $('#btn-support').tabIndex = on ? 0 : -1;
+  $('#btn-mode-one').tabIndex = on ? -1 : 0;
+  $('#mode-help').textContent = on ? MODE_HELP.batch : MODE_HELP.one;
+  document.body.classList.toggle('support', on);
+  $('#batch').hidden = !on;
+  $('#batch-hud').hidden = !on;
+  $('.hint').textContent = on ? 'Glissez les cartes une à une dans le cadre' : 'Montrez la carte, même de travers';
+  if (on) { closePeek(); renderBatch(); }
+  if (state.stream || state.demo) setStatus(on ? 'Rafale : chaque carte reconnue rejoint la liste ci-dessous.' : '');
+}
+
+function startAutoScan() {
+  clearInterval(scan.timer);
+  scan.paused = false;
+  drawQuad(null);
+  // en pause tant qu'une fiche est ouverte ou que l'utilisateur manipule la feuille de résultat
+  scan.timer = setInterval(() => { if (!$('#detail').open && !peek.pinned && document.visibilityState === 'visible' && $('#view-scan').classList.contains('active')) scanOnce({ auto: true }); }, 700);
+}
+function pauseAutoScan() { clearInterval(scan.timer); scan.paused = true; }
+
+function scanVideo() {
+  $('#btn-scan').classList.add('busy');
+  scanOnce().finally(() => $('#btn-scan').classList.remove('busy'));
+}
+
+function scanFile(file) {
+  if (!file) return;
+  if (file.type && !file.type.startsWith('image/')) { setStatus("Ce fichier n'est pas une image."); return; }
+  const img = new Image();
+  img.onload = async () => {
+    // Photo importée : on suppose la carte à peu près plein cadre
+    try {
+      setStatus('Analyse de la photo…');
+      await loadBase(state.game, setStatus);
+      const w = img.naturalWidth, h = img.naturalHeight;
+      // bords détectés automatiquement ; sinon on suppose la carte plein cadre
+      const t0 = performance.now();
+      const { hashes, quad } = analyze(img, w, h, [0, 0, w, h]);
+      // la carte peut remplir toute la photo (scan, image du web) : un faux contour ne doit pas l'emporter
+      if (quad) hashes.push(...hashesOf(img, 0, 0, w, h));
+      const matches = await recognize(state.game, hashes);
+      await showMatches(matches, { ms: performance.now() - t0 });
+    } catch (e) { setStatus(e.message || 'Une erreur est survenue, réessayez.'); }
+    URL.revokeObjectURL(img.src);
+  };
+  img.onerror = () => { setStatus("Ce fichier n'est pas une image lisible."); URL.revokeObjectURL(img.src); };
+  img.src = URL.createObjectURL(file);
+}
+
+async function prepareBase() {
+  try {
+    await loadBase(state.game, setStatus);
+    if (state.stream || state.demo) setStatus(state.demo ? 'Démo : les cartes sont détectées et reconnues en direct.' : 'Montrez une carte : ses bords sont détectés et elle est reconnue automatiquement.');
+    else setStatus('');
+  } catch (e) { setStatus(e.message || 'Une erreur est survenue, réessayez.'); }
+}
+
+/* ---------------- Actualisation des cotes ---------------- */
+
+async function refreshPrices() {
+  const btn = $('#btn-refresh');
+  const prog = $('#refresh-progress');
+  if (!state.collection.length || refreshing) return;
+  refreshing = true;
+  btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.classList.add('is-busy');
+  let done = 0, failed = 0, updated = 0;
+  const n = state.collection.length;
+  for (const item of [...state.collection]) {
+    prog.textContent = `${++done}/${n}`;
+    btn.setAttribute('aria-label', `Actualisation des cotes : ${done} sur ${n}`);
+    try {
+      const fresh = await refreshCard(item.card);
+      if (fresh) { item.card = fresh; pushHistory(item, fresh.mainPrice); updated++; } else failed++; // introuvable (produit retiré…)
+    } catch { failed++; }
+    await new Promise((r) => setTimeout(r, 120)); // politesse envers les API
+  }
+  refreshing = false;
+  if (updated) store(PRICES_AT_KEY, String(Date.now()));
+  prog.textContent = '';
+  btn.removeAttribute('aria-busy'); btn.classList.remove('is-busy');
+  btn.setAttribute('aria-label', 'Actualiser les cotes');
+  saveCollection();
+  emit('prices:refreshed', { updated, failed });
+  toast(failed ? `Cotes actualisées : ${updated} à jour, ${failed} introuvable${failed > 1 ? 's' : ''} ou injoignable${failed > 1 ? 's' : ''}.`
+    : `Cotes à jour (${updated} élément${updated > 1 ? 's' : ''}).`, { tone: failed && !updated ? 'error' : 'success' });
+}
+
+/* ---------------- Navigation & évènements ---------------- */
+
+const gamePicker = initGamePicker($('#game-picker'), (g) => setGame(g));
+function setGame(game) {
+  if (!isGame(game) || (game === state.game && state.results.length)) return;
+  state.game = game;
+  if (!state.demo && !DEMO_URL) store('cardscan.game', game); // la démo ne touche pas au choix de l'utilisateur
+  state.zone = null;
+  state.searchSeq++; // les réponses en cours pour l'ancien jeu seront ignorées
+  document.body.dataset.game = game; // couleur du jeu (--game) pour toute l'interface
+  syncThemeColor();
+  gamePicker.update(game);
+  emit('game:change', { game });
+  state.results = []; state.resultsNotice = '';
+  renderResults('');
+  closePeek();
+  $('#search-input').value = '';
+  if (state.stream || state.demo) prepareBase();
+  if (state.demo) startDemoMode(); // relance la table virtuelle avec les cartes du jeu choisi
+}
+
+/** Barre d'état du téléphone : couleur du jeu sur Scanner / Explorer (barre du haut colorée), encre ailleurs. */
+function syncThemeColor() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  const colored = ['scan', 'explore'].includes(document.body.dataset.view);
+  meta.content = (colored && getComputedStyle(document.body).getPropertyValue('--game').trim()) || '#15110c';
+}
+
+function showView(name) {
+  document.querySelectorAll('main > .view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
+  document.querySelectorAll('.tabbar [data-view]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === name);
+    b.setAttribute('aria-current', b.dataset.view === name ? 'page' : 'false');
+  });
+  // body[data-view] : le sélecteur de jeu n'est visible que sur Scanner / Explorer (css/style.css)
+  document.body.dataset.view = name;
+  syncThemeColor();
+  const v = hooks.views.find((x) => x.id === name);
+  if (v) try { v.show?.($(`#view-${name}`)); } catch (e) { console.error(e); }
+  emit('view:show', { id: name });
+  window.scrollTo(0, 0);
+}
+
+/** Onglets ajoutés par les modules : une section dans <main> et un bouton dans la barre du bas. */
+function mountViews() {
+  for (const v of hooks.views) {
+    const sec = document.createElement('section');
+    sec.id = `view-${v.id}`; sec.className = 'view'; sec.setAttribute('aria-label', v.label);
+    $('main').appendChild(sec);
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.view = v.id;
+    b.innerHTML = `${v.icon || ''}<span>${esc(v.label)}</span>`;
+    $('.tabbar').appendChild(b);
+    try { v.mount(sec); } catch (e) { console.error(e); }
+  }
+}
+
+$('.tabbar').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) showView(b.dataset.view); });
+$('#btn-start-cam').addEventListener('click', startCamera);
+$('#btn-demo').addEventListener('click', startDemoMode);
+$('#btn-scan').addEventListener('click', scanVideo);
+$('#file-input').addEventListener('change', (e) => { scanFile(e.target.files[0]); e.target.value = ''; }); // même fichier réimportable
+$('#search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch($('#search-input').value); });
+$('#btn-refresh').addEventListener('click', refreshPrices);
+$('#detail').addEventListener('close', () => {
+  if (!peek.pinned) state.demoCtl?.resume();
+  if ((state.stream || state.demo) && scan.paused) setTimeout(startAutoScan, state.demo ? 400 : 1200);
+  // focus rendu à la commande qui a ouvert la fiche (ou à son équivalent si la liste a été redessinée)
+  const o = detailUI.opener;
+  detailUI.opener = null;
+  if (document.activeElement && document.activeElement !== document.body && !$('#detail').contains(document.activeElement)) return;
+  const k = detailUI.key && CSS.escape(detailUI.key);
+  const alt = o?.isConnected ? o : k && ($(`.view.active [data-key="${k}"]`) || $(`.view.active .brow[data-key="${k}"] [data-batch-open]`));
+  (alt || ($('#scan-sheet [data-peek-detail]:not([tabindex])')) || $('.tabbar .active'))?.focus({ preventScroll: true });
+});
+$('#results').addEventListener('click', (e) => {
+  const row = e.target.closest('.card-row');
+  const card = row && state.results.find((c) => keyOf(c) === row.dataset.key);
+  if (card) openDetail(card);
+});
+$('#btn-support').addEventListener('click', () => setSupport(true));
+$('#btn-mode-one').addEventListener('click', () => setSupport(false));
+$('#scan-mode').addEventListener('keydown', (e) => { // groupe radio : flèches pour changer de mode
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  e.preventDefault();
+  setSupport(!state.support);
+  (state.support ? $('#btn-support') : $('#btn-mode-one')).focus();
+});
+$('#btn-find').addEventListener('click', () => focusSearch());
+$('#btn-batch-review').addEventListener('click', () => { revealTop($('#batch')); $('#btn-batch-add').focus({ preventScroll: true }); });
+$('#results').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-retry-search]');
+  if (b) { runSearch(b.dataset.retrySearch); return; }
+  const m = e.target.closest('[data-results-more]');
+  if (m) { // page suivante : le focus passe sur la première nouvelle ligne
+    const from = Number(m.dataset.resultsMore);
+    renderResults($('#results').dataset.query, null, from + RESULTS_PAGE);
+    $('#results').querySelectorAll('.card-row')[from]?.focus();
+  }
+});
+on('collection:change', () => { if (peek.card) renderPeek(); });
+$('#btn-torch').addEventListener('click', () => {
+  const on = $('#btn-torch').getAttribute('aria-pressed') !== 'true';
+  state.track?.applyConstraints({ advanced: [{ torch: on }] })
+    .then(() => $('#btn-torch').setAttribute('aria-pressed', String(on))).catch(() => {});
+});
+$('#btn-batch-add').addEventListener('click', () => {
+  let n = 0;
+  // réglages de lot : appliqués aux cartes qui entrent dans la collection
+  const extra = {};
+  if (batchOpts.condition) extra.condition = batchOpts.condition;
+  if (batchOpts.lang) extra.lang = batchOpts.lang;
+  if (Number.isFinite(batchOpts.buyPrice)) extra.buyPrice = batchOpts.buyPrice;
+  for (const it of state.batch) for (let i = 0; i < it.qty; i++, n++) addToCollection(it.card, { ...extra });
+  batchBump = null;
+  state.batch = []; saveBatch();
+  toast(`${n} carte${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''} à la collection`, { tone: 'success', action: 'Voir', onAction: () => showView('collection') });
+});
+$('#btn-batch-clear').addEventListener('click', () => {
+  if (state.batch.length && !confirm('Vider la rafale ?')) return;
+  state.batch = []; saveBatch();
+});
+$('#batch-list').addEventListener('click', (e) => {
+  const row = e.target.closest('.brow');
+  const it = row && state.batch.find((x) => x.key === row.dataset.key);
+  if (!it) return;
+  if (e.target.closest('[data-batch-open]')) { openDetail(it.card); return; }
+  const q = e.target.closest('[data-batch-qty]');
+  if (q) { it.qty = Math.max(1, it.qty + Number(q.dataset.batchQty)); batchBump = null; saveBatch(); return; }
+  if (e.target.closest('[data-batch-rm]')) {
+    const i = state.batch.indexOf(it);
+    state.batch = state.batch.filter((x) => x !== it);
+    batchBump = null; saveBatch();
+    const next = $('#batch-list .brow:nth-child(' + (Math.min(i, state.batch.length - 1) + 1) + ') [data-batch-rm]');
+    (next || $('#btn-mode-one'))?.focus({ preventScroll: true });
+    toast(`Retirée de la rafale : ${it.card.name}`, { action: 'Annuler', onAction: () => {
+      if (state.batch.includes(it)) return;
+      state.batch.splice(Math.min(i, state.batch.length), 0, it); saveBatch();
+    } });
+  }
+});
+// caméra coupée quand l'appli passe en arrière-plan, relancée au retour
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && state.stream) { stopCamera(); state.resumeCamera = true; }
+  else if (document.visibilityState === 'visible' && state.resumeCamera) { state.resumeCamera = false; startCamera(); }
+});
+$('#collection-list').addEventListener('click', (e) => {
+  const act = e.target.closest('[data-coll-act]')?.dataset.collAct;
+  if (act === 'scan') { showView('scan'); return; }
+  if (act === 'search') { focusSearch(); return; }
+  if (act === 'restore') { openCollectionSheet('pf-backup'); $('#collection-panels [data-panel="pf-backup"] input[type="file"]')?.click(); return; }
+  if (act === 'reset') { hooks.collectionView?.resetFilters?.(); return; }
+  const row = e.target.closest('.coll-row, .coll-tile');
+  const item = row && state.collection.find((it) => it.key === row.dataset.key);
+  if (item) openDetail(item.card);
+});
+$('#btn-coll-menu').addEventListener('click', () => openCollectionSheet());
+$('#collection-banners').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-open-panel]');
+  if (b) openCollectionSheet(b.dataset.openPanel);
+});
+$('#coll-sheet').addEventListener('click', (e) => {
+  // bouton Fermer, ou toucher le fond (hors de la feuille)
+  if (e.target.closest('[data-sheet-close]') || e.target === e.currentTarget) e.currentTarget.close();
+});
+$('#coll-sheet').addEventListener('close', () => { renderCollection(); $('#btn-coll-menu').focus({ preventScroll: true }); });
+
+Object.assign(app, {
+  state, openDetail, addToCollection, findItem, saveCollection, removeItem, refreshCard, searchCards,
+  showView, setStatus: (m) => setStatus(m), setGame, toast, focusSearch, startCamera, startDemoMode, showScanResult: (cards, { sure = cards.length === 1 } = {}) => { showView('scan'); showPeek(cards, { sure }); }, cardRow, lineChart, loadBase, pushHistory, renderCollection, renderCollectionList, openCollectionSheet,
+});
+initFeatures(app);
+mountViews();
+
+if (isGame(params.get('game'))) state.game = params.get('game');
+setGame(state.game);
+renderCollection();
+initBatchOpts();
+setSupport(state.support);
+if (DEMO_URL) startDemoMode();
+initOnboarding(app);
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

@@ -1,0 +1,70 @@
+/* Styles du module « my-copy » : versions, mon exemplaire, alertes de prix */
+
+.mc-h { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--fs-xs); color: var(--text-3); font-weight: var(--fw-black);
+  text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.mc-hint { color: var(--text-3); font-size: var(--fs-xs); margin: 6px 0 0; }
+.mc-tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--gold-text);
+  font-size: var(--fs-2xs); font-weight: var(--fw-black); text-transform: none; letter-spacing: 0; vertical-align: 1px; }
+.mc-h .mc-tag { margin-left: 0; }
+.mc-msg { min-height: 1.2em; margin: 6px 0 0; font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--up); }
+.mc-msg.bad { color: var(--down); }
+
+/* Mon exemplaire */
+.mc-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.mc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mc-field.mc-wide { grid-column: 1 / -1; }
+.mc-field label { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-2); }
+.mc-count { font-variant-numeric: tabular-nums; }
+.mc-field select, .mc-field input, .mc-field textarea { width: 100%; min-height: var(--control-h); padding: 8px 12px; border: 2px solid var(--line-strong);
+  border-radius: var(--r-md); background: var(--surface-1); color: var(--text); font: inherit; font-size: var(--fs-base); font-weight: var(--fw-semibold); }
+.mc-field textarea { resize: vertical; min-height: 64px; }
+.mc-field [aria-invalid="true"] { border-color: var(--down); }
+.mc-result { margin-top: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-1); }
+.mc-summary { display: grid; gap: 4px; margin: 0; font-variant-numeric: tabular-nums; }
+.mc-summary div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.mc-summary dt { color: var(--muted); font-size: var(--fs-sm); }
+.mc-summary dd { margin: 0; font-family: var(--font-display); font-weight: var(--fw-black); font-stretch: 112%; text-align: right; }
+.mc-summary .mc-pl.up dd { color: var(--up); }
+.mc-summary .mc-pl.down dd { color: var(--down); }
+.mc-summary small { font-weight: 400; }
+.mc-result .mc-hint { margin-top: 4px; }
+
+/* Alerte de prix (fiche) */
+.mc-tag.on { color: var(--gold-text); background: var(--gold-tint); }
+.mc-alert-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-top: 10px; }
+.mc-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.mc-actions .btn { flex: 1 1 auto; min-height: 44px; }
+.mc-fired { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 8px 8px 8px 16px;
+  border-radius: var(--r-lg); border: 0; background: var(--cream); color: var(--ink); --focus: var(--cream); }
+.mc-fired .btn { color: var(--ink); border-color: var(--ink); }
+.mc-fired p { margin: 0; font-size: var(--fs-sm); }
+.mc-fired .btn { min-height: 44px; flex: none; }
+@media (max-width: 350px) { .mc-form, .mc-alert-form { grid-template-columns: minmax(0, 1fr); } }
+
+/* Panneau « Alertes » de la collection */
+.mc-phead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.mc-ptitle { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-md); font-weight: var(--fw-black); font-stretch: 112%; text-transform: uppercase; }
+.mc-ptitle .mc-bell { width: 18px; height: 18px; stroke: var(--accent); }
+.mc-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--gold-text); cursor: pointer; font-size: var(--fs-sm); font-weight: var(--fw-bold); white-space: nowrap; }
+.mc-alist { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.mc-all { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.mc-arow { display: flex; align-items: center; gap: 8px; }
+.mc-aopen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px; border: 0; border-radius: var(--r-md);
+  background: none; cursor: pointer; text-align: left; }
+.mc-aopen:hover { background: var(--surface-2); }
+.mc-aopen img, .mc-noimg { width: 30px; flex: none; aspect-ratio: 63 / 88; object-fit: cover; border-radius: var(--r-xs); background: var(--surface-2); }
+.mc-ameta { min-width: 0; display: flex; flex-direction: column; }
+.mc-aname { font-weight: var(--fw-black); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-awhat { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.mc-abtn { flex: none; min-height: 44px; min-width: 56px; padding: 8px 10px; font-size: var(--fs-sm); }
+.mc-pfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.mc-pfoot .btn { min-height: 44px; }
+.mc-pfoot .mc-hint { margin: 0; }
+
+/* Badges des lignes de collection */
+.card-row .price small.mc-badges { display: flex; justify-content: flex-end; gap: 4px; margin-top: 3px; }
+.mc-b { display: inline-flex; align-items: center; padding: 0 6px; min-height: 20px; border-radius: var(--r-pill); border: 1.5px solid var(--line-strong);
+  color: var(--muted); font-size: var(--fs-2xs); font-weight: var(--fw-black); line-height: 1.4; letter-spacing: .02em; }
+.mc-bell { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mc-bb { padding: 0 3px; }
+.mc-bb.hot { color: var(--on-gold); background: var(--accent); border-color: var(--accent); }
