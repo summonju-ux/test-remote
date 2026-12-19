@@ -234,7 +234,7 @@ body.has-peek #view-scan { padding-bottom: 300px; } /* le contenu du scanner res
   width: 84px; height: 84px; margin: 0; border-radius: 50%; background: var(--cream); color: var(--ink); border: 2px solid var(--ink);
   font-size: 11px; font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: .06em; line-height: 1.05; text-align: center;
   transform: rotate(10deg); box-shadow: var(--pop); pointer-events: none; }
-.peek__found b { display: block; font-size: 21px; font-stretch: var(--wide); letter-spacing: -.03em; text-transform: none; }
+.peek__found b { display: block; font-size: 14px; font-stretch: var(--wide); letter-spacing: -.03em; text-transform: none; }
 .peek__found.is-new { animation: sticker-in 420ms var(--ease-pop) 120ms backwards; }
 @keyframes sticker-in { from { opacity: 0; transform: rotate(-30deg) scale(.3); } }
 /* L'instant « trouvée » : éclair rayé à la couleur du jeu sur la caméra, la feuille claque en place

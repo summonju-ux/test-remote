@@ -706,8 +706,6 @@ const peek = { cards: [], card: null, sure: false, finish: null, pinned: false, 
 // durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
 const SLAM_MS = 900, PUNCH_MS = 700;
 
-/** Temps de reconnaissance mesuré (analyse de l'image + recherche), pour l'autocollant « Trouvée 0,08 s ». */
-const fmtSec = (ms) => `${(ms / 1000).toFixed(ms < 95 ? 2 : 1).replace('.', ',')} s`;
 
 function peekThumb(card, cls) {
   const src = safeImage(card.image);
@@ -742,7 +740,7 @@ function renderPeek() {
     const f = fins.find((x) => x.id === peek.finish);
     const price = f ? f.price : c.mainPrice;
     const found = peek.sure && Number.isFinite(peek.ms)
-      ? `<p class="peek__found${slam ? ' is-new' : ''}">Trouvée<span class="visually-hidden"> en</span> <b>${fmtSec(peek.ms)}</b></p>` : '';
+      ? `<p class="peek__found${slam ? ' is-new' : ''}">Carte <b>trouvée</b></p>` : '';
     if (peek.punch && !c.light && Number.isFinite(price)) { peek.punch = false; peek.punchAt = now; } // le prix frappe dès qu'il est connu
     const punch = !c.light && Number.isFinite(price) && now - peek.punchAt < PUNCH_MS;
     el.innerHTML = `<div class="peek${slam ? ' is-new' : ''}">${close}${found}

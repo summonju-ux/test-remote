@@ -55,13 +55,12 @@
     const coll = $('.scan__coll');
     const add = $('.scan__btn--add');
     const out = {
-      state: $('.scan__state'), t: $('.scan__t'), thumb: $('.scan__thumb'), name: $('.scan__name'), alt: $('.scan__alt'),
+      state: $('.scan__state'), thumb: $('.scan__thumb'), name: $('.scan__name'), alt: $('.scan__alt'),
       set: $('.scan__set'), price: $('.scan__price'), count: $('.scan__count'), total: $('.scan__total'),
     };
     const games = [...hero.querySelectorAll('.games-line li')];
     const eur = eurFmt;
     animated = true;
-    const secs = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const easeOut = (x) => 1 - (1 - x) ** 3;
     const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
@@ -105,10 +104,8 @@
       cls(frame, 'is-on', lt >= T.detect && lt < T.exit);
       cls(frame, 'is-ok', lt >= T.ok && lt < T.exit);
 
-      // Chronomètre réel : de la carte en place jusqu'à la cote affichée
+      // Fin du comptage du prix
       const stop = T.detect + c.secs * 1000;
-      const el = lt < T.detect ? 0 : Math.min(lt, stop) - T.detect;
-      text(out.t, `${secs.format(lt >= T.exit ? 0 : el / 1000)}\u00a0s`);
 
       cls(peek, 'is-up', lt >= T.ok && lt < T.exit);
       const p = clamp01((lt - T.count) / (stop - T.count));
