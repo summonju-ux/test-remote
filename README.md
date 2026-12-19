@@ -96,6 +96,9 @@ node build-index.mjs lorcana
 # tous les prix du jour (rapide, à lancer chaque jour) : Pokémon, One Piece, Lorcana,
 # cotes de la page de présentation (data/landing-prices.json) et produits scellés des 5 jeux
 npm run prices            # ou : node build-prices.mjs pokemon onepiece lorcana && node build-sealed.mjs
+# → fait automatiquement chaque nuit (05:17 UTC) par la GitHub Action « Prix Cardmarket quotidiens »
+#   (.github/workflows/prix-cardmarket.yml sur la branche main), qui pousse les nouveaux prix sur gh-pages.
+#   Lancement manuel : onglet Actions → Prix Cardmarket quotidiens → Run workflow.
 
 # liens cartes Pokémon ↔ produits Cardmarket (data/pokemon-cm.json) : à relancer à chaque nouvelle extension
 npm run pokemon-map       # liens existants gardés ; --fresh pour tout recalculer
