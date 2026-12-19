@@ -27,20 +27,22 @@ Cardmarket ne délivre plus de clés d'API aux nouveaux développeurs. L'applica
 
 | Jeu | Source | Données Cardmarket |
 |---|---|---|
-| Pokémon | [pokemontcg.io](https://pokemontcg.io) | tendance, vente moyenne, prix bas, moyennes 1/7/30 j, reverse holo, lien produit |
+| Pokémon | [price guide Cardmarket](https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json) (fichier quotidien), cartes et images via [pokemontcg.io](https://pokemontcg.io) | tendance, vente moyenne, prix bas, moyennes 1/7/30 j, reverse holo |
 | Magic | [Scryfall](https://scryfall.com/docs/api) | prix tendance normal et foil, lien produit |
 | Yu-Gi-Oh! | [YGOPRODeck](https://ygoprodeck.com/api-guide/) | prix Cardmarket le plus bas toutes éditions confondues, liste des éditions |
 | One Piece, Lorcana | [price guide Cardmarket](https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_18.json) (fichier quotidien), cartes via [optcgapi.com](https://optcgapi.com) et [Lorcast](https://lorcast.com) | tendance, vente moyenne, prix bas, moyennes 1/7/30 j, tendance foil, par version (normale, parallèle, Enchanted…) |
 
 Aucune clé ni aucun serveur ne sont nécessaires : tout tourne dans le navigateur.
 
-Le price guide de Cardmarket n'est pas lisible depuis un navigateur (pas d'en-têtes CORS) : pour One Piece et Lorcana, les prix sont donc copiés dans `data/<jeu>-prices.json` lors de la mise à jour (voir plus bas) et datés dans la fiche. Chaque carte est reliée à son produit Cardmarket par son code (One Piece) ou son nom complet (Lorcana) ; quand une carte existe en plusieurs versions, elles sont associées par rang de prix, et un lien dont le prix s'écarte trop de la cote américaine de la source est retiré (mieux vaut « pas de prix » qu'un prix faux). Environ 90 % des cartes One Piece et 96 % des cartes Lorcana ont un prix.
+Le price guide de Cardmarket n'est pas lisible depuis un navigateur (pas d'en-têtes CORS) : pour Pokémon, One Piece et Lorcana, les prix sont donc copiés dans `data/<jeu>-prices.json` lors de la mise à jour (`npm run prices`, voir plus bas) et datés dans la fiche. Chaque carte est reliée à son produit Cardmarket par son code (One Piece) ou son nom complet (Lorcana) ; quand une carte existe en plusieurs versions, elles sont associées par rang de prix, et un lien dont le prix s'écarte trop de la cote américaine de la source est retiré (mieux vaut « pas de prix » qu'un prix faux). Environ 90 % des cartes One Piece et 96 % des cartes Lorcana ont un prix.
+
+Pokémon : les cotes que republie pokemontcg.io (`cardmarket.prices`) ne sont plus mises à jour (les plus récentes datent de juillet 2026, aucune pour les extensions Méga-Évolution). Les cartes pokemontcg.io sont donc reliées aux produits Cardmarket par `tools/build-pokemon-map.mjs` (`data/pokemon-cm.json`) : extension Cardmarket qui partage le plus de cartes (nom + attaques), puis, dans l'extension, même nom et mêmes attaques dans l'ordre des numéros ; l'ancienne cote pokemontcg.io sert de contrôle (écart aberrant = lien retiré). 96 % des cartes sont reliées. Pour les autres, la fiche montre l'ancienne cote pokemontcg.io avec sa date, signalée comme ancienne, jamais comme le prix du jour.
 
 ## Comment marche la reconnaissance
 
 1. **Base de cartes** (`data/`) : pour chaque carte existante, on a téléchargé son image et calculé une *empreinte visuelle* (hash perceptuel DCT de 256 bits sur l'illustration et de 256 bits sur la carte entière). La base contient seulement ces empreintes et le nom, l'extension et le numéro de chaque carte : environ 1,5 Mo pour Pokémon, 5 Mo pour Magic et 1,2 Mo pour Yu-Gi-Oh!, moins de 0,5 Mo pour One Piece et Lorcana, téléchargés une seule fois.
 2. **Au scan** : plusieurs fois par seconde, l'application **détecte les bords de la carte** n'importe où dans l'image (contours de Sobel, droites de Hough, recherche du quadrilatère aux proportions d'une carte, affinage sur le bord extérieur), la **redresse** (correction de perspective), calcule son empreinte et la compare à toute la base. Sans bords détectés, elle se rabat sur le cadre de visée. Quand la même carte ressort avec un score sûr, sa fiche s'ouvre toute seule.
-3. **Prix** : récupérés en direct pour la carte reconnue (Scryfall / pokemontcg.io / YGOPRODeck, qui republient les prix Cardmarket), ou lus dans le price guide servi avec l'appli (One Piece, Lorcana).
+3. **Prix** : récupérés en direct pour la carte reconnue (Scryfall / YGOPRODeck, qui republient les prix Cardmarket), ou lus dans le price guide servi avec l'appli (Pokémon, One Piece, Lorcana).
 
 Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, reflet, compression) :
 
@@ -91,9 +93,12 @@ node build-index.mjs yugioh
 node build-index.mjs onepiece
 node build-index.mjs lorcana
 
-# prix One Piece / Lorcana seuls (rapide, à lancer chaque jour par exemple)
-node build-prices.mjs onepiece
-node build-prices.mjs lorcana
+# tous les prix du jour (rapide, à lancer chaque jour) : Pokémon, One Piece, Lorcana,
+# cotes de la page de présentation (data/landing-prices.json) et produits scellés des 5 jeux
+npm run prices            # ou : node build-prices.mjs pokemon onepiece lorcana && node build-sealed.mjs
+
+# liens cartes Pokémon ↔ produits Cardmarket (data/pokemon-cm.json) : à relancer à chaque nouvelle extension
+npm run pokemon-map       # liens existants gardés ; --fresh pour tout recalculer
 
 # catalogue et prix des produits scellés des 5 jeux (data/sealed-<jeu>.json)
 npm run sealed            # ou : node build-sealed.mjs pokemon magic …
@@ -161,11 +166,14 @@ js/features/decks.js     onglet Decks
 js/features/sealed.js    onglet Scellés (produits scellés)
 css/features.css      styles communs aux modules
 css/features/*.css    styles de chaque module (my-copy, portfolio, sets, decks, sealed)
-data/                 base d'empreintes (<jeu>.bin/.json), prix One Piece/Lorcana (<jeu>-prices.json), miniatures
+data/                 base d'empreintes (<jeu>.bin/.json), prix Pokémon/One Piece/Lorcana (<jeu>-prices.json), miniatures
+data/pokemon-cm.json  liens carte Pokémon (id pokemontcg.io) → produit Cardmarket
+data/landing-prices.json cotes du jour des cartes de la page de présentation
 data/sealed-<jeu>.json produits scellés et leurs prix Cardmarket (price guide)
 demo/                 images des cartes de la démo hébergées avec l'appli
 tools/build-index.mjs construction de la base (Node + sharp)
-tools/build-prices.mjs mise à jour des seuls prix One Piece / Lorcana
+tools/build-prices.mjs mise à jour des prix (price guide du jour), npm run prices
+tools/build-pokemon-map.mjs + pokemon-cardmarket.mjs  liens cartes Pokémon → produits Cardmarket (npm run pokemon-map)
 tools/build-sealed.mjs catalogue des produits scellés (npm run sealed)
 tools/build-pokemon-fr.mjs  table nom français → anglais des Pokémon (npm run pokemon-fr)
 support/              CardScan Dock : modèle OpenSCAD et fichiers STL
@@ -197,4 +205,4 @@ Le mode démo n'écrit rien. La sauvegarde JSON reprend la collection, l'histori
 - Distinguer les éditions d'une même illustration (symbole d'extension, numéro).
 - Synchronisation de la collection entre appareils (compte utilisateur + base de données).
 - Autres jeux : Star Wars: Unlimited, Digimon, Dragon Ball Super (même méthode que One Piece et Lorcana).
-- Mise à jour quotidienne automatique des prix One Piece / Lorcana (GitHub Actions + `build-prices.mjs`).
+- Mise à jour quotidienne automatique des prix (GitHub Actions + `npm run prices`).

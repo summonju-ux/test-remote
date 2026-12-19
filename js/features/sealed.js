@@ -165,6 +165,8 @@ function toCard(p, data) {
     prices, mainPrice: main, trend,
     cardmarketUrl: `https://www.cardmarket.com/fr/${CM_GAME[data.game]}/Products/Search?searchString=${encodeURIComponent(p.name)}`,
     updatedAt: frDate(data.date),
+    priceDate: /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data.date : undefined,
+    priceSource: 'le price guide Cardmarket',
   };
 }
 

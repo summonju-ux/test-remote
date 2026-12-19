@@ -2,16 +2,43 @@
 // 1. Hero : reconstitution animée d'un scan (carte visée → bords détectés → reconnue → cote → ajoutée),
 //    en boucle sur trois jeux. Purement décorative (aria-hidden, texte équivalent dans la légende),
 //    en pause hors écran ou onglet masqué, figée sur l'état final si « mouvement réduit ».
+//    Les cotes sont celles du jour, lues dans data/landing-prices.json (écrit par tools/build-prices.mjs
+//    avec le price guide Cardmarket servi à l'appli) ; les valeurs ci-dessous ne servent qu'en secours.
 // 2. Démo : la vraie appli en mode démo dans un iframe, lancée dès qu'elle apparaît à l'écran.
 
 /* ---------------- 1. Séquence de scan du hero ---------------- */
 {
-  // Cartes et cotes réelles, telles qu'affichées par l'appli le 18/12/2026 (prix tendance Cardmarket).
+  // Cartes réelles ; prix tendance Cardmarket de secours (price guide du 19/12/2026), remplacés au chargement
   const CARDS = [
-    { game: 'pokemon', name: 'Charizard', alt: 'Dracaufeu', set: 'Base (BS) · n° 4/102', price: 4184.60, secs: 1.7, img: 'landing/pokemon-base1-4.jpg' },
-    { game: 'magic', name: 'The One Ring', alt: 'L\'Anneau Unique', set: 'The Lord of the Rings: Tales of Middle-earth (LTR) · n° 246', price: 108.61, secs: 1.9, img: 'landing/magic-ltr-246.jpg' },
-    { game: 'lorcana', name: 'Mickey Mouse', alt: 'Brave Little Tailor', set: 'The First Chapter · n° 115', price: 4.60, secs: 1.6, img: 'demo/lorcana-crd_e74ef94562b9440e8dd95ada098728d6.jpg' },
+    { game: 'pokemon', name: 'Charizard', alt: 'Dracaufeu', set: 'Base (BS) · n° 4/102', price: 224.45, secs: 1.7, img: 'landing/pokemon-base1-4.jpg' },
+    { game: 'magic', name: 'The One Ring', alt: 'L\'Anneau Unique', set: 'The Lord of the Rings: Tales of Middle-earth (LTR) · n° 246', price: 108.01, secs: 1.9, img: 'landing/magic-ltr-246.jpg' },
+    { game: 'lorcana', name: 'Mickey Mouse', alt: 'Brave Little Tailor', set: 'The First Chapter · n° 115', price: 4.76, secs: 1.6, img: 'demo/lorcana-crd_e74ef94562b9440e8dd95ada098728d6.jpg' },
   ];
+  const eurFmt = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+  const cumul = () => CARDS.reduce((a, c, i) => (a.push((a[i - 1] || 0) + c.price), a), []);
+  let totals = cumul();
+  let animated = false;
+  // Cotes du jour : légende datée, texte équivalent, et état figé (mouvement réduit) mis à jour
+  fetch('data/landing-prices.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d || typeof d.prices !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) return;
+    for (const c of CARDS) {
+      const v = Number(d.prices[c.game]);
+      if (Number.isFinite(v) && v > 0 && v < 1e7) c.price = Math.round(v * 100) / 100;
+    }
+    totals = cumul();
+    const date = d.date.split('-').reverse().join('/');
+    const when = document.getElementById('hero-price-date');
+    if (when) when.textContent = `Prix Cardmarket du ${date}`;
+    const sr = document.getElementById('hero-sr');
+    if (sr) {
+      sr.textContent = `Animation : un téléphone vise une carte, ses bords sont détectés, elle est reconnue en moins de deux secondes et sa cote s'affiche. `
+        + `Charizard (Dracaufeu, Set de base) à ${eurFmt.format(CARDS[0].price)}, The One Ring à ${eurFmt.format(CARDS[1].price)}, `
+        + `Mickey Mouse - Brave Little Tailor à ${eurFmt.format(CARDS[2].price)}, ajoutées une à une à la collection. Prix Cardmarket du ${date}.`;
+    }
+    if (!animated) { // scène figée : première carte affichée
+      document.querySelectorAll('#scan .scan__price, #scan .scan__total').forEach((el) => { el.textContent = eurFmt.format(CARDS[0].price); });
+    }
+  }).catch(() => { /* hors ligne : valeurs de secours */ });
   // Repères d'une carte (ms depuis son entrée)
   const T = { detect: 650, match: 1150, ok: 1750, count: 1850, press: 3350, add: 3560, addDur: 650, exit: 5700, next: 6300 };
   const CYCLE = T.next * CARDS.length;
@@ -32,11 +59,11 @@
       set: $('.scan__set'), price: $('.scan__price'), count: $('.scan__count'), total: $('.scan__total'),
     };
     const games = [...hero.querySelectorAll('.games-line li')];
-    const eur = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+    const eur = eurFmt;
+    animated = true;
     const secs = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const easeOut = (x) => 1 - (1 - x) ** 3;
     const clamp01 = (x) => Math.min(1, Math.max(0, x));
-    const totals = CARDS.reduce((a, c, i) => (a.push((a[i - 1] || 0) + c.price), a), []);
 
     // Écrit seulement ce qui change (évite les recalculs de style inutiles)
     const memo = new Map();

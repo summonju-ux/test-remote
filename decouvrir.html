@@ -70,7 +70,7 @@
             <div class="scan__coll is-on">
               <span class="scan__added">Ajoutée</span>
               <span class="scan__colllabel">Collection <b class="scan__count">(1)</b></span>
-              <span class="scan__total price">4&nbsp;184,60&nbsp;€</span>
+              <span class="scan__total price">224,45&nbsp;€</span>
             </div>
             <div class="scan__peek is-up">
               <div class="scan__main">
@@ -80,7 +80,7 @@
                   <p class="scan__name">Charizard</p>
                   <p class="scan__alt">Dracaufeu</p>
                   <p class="scan__set">Base (BS) · n° 4/102</p>
-                  <p class="scan__price price">4&nbsp;184,60&nbsp;€</p>
+                  <p class="scan__price price">224,45&nbsp;€</p>
                 </div>
               </div>
               <div class="scan__actions"><span class="scan__btn">Détails</span><span class="scan__btn scan__btn--add">+ Ajouter</span></div>
@@ -89,8 +89,8 @@
         </div>
       </div>
       <figcaption>
-        <span class="sr-only">Animation : un téléphone vise une carte, ses bords sont détectés, elle est reconnue en moins de deux secondes et sa cote s'affiche. Charizard (Dracaufeu, Set de base) à 4&nbsp;184,60&nbsp;€, The One Ring à 108,61&nbsp;€, Mickey Mouse - Brave Little Tailor à 4,60&nbsp;€, ajoutées une à une à la collection.</span>
-        Reconstitution d'un scan. Cartes et cotes réelles, telles qu'affichées par l'appli le 18/12/2026 (prix tendance Cardmarket).
+        <span class="sr-only" id="hero-sr">Animation : un téléphone vise une carte, ses bords sont détectés, elle est reconnue en moins de deux secondes et sa cote s'affiche. Charizard (Dracaufeu, Set de base) à 224,45&nbsp;€, The One Ring à 108,01&nbsp;€, Mickey Mouse - Brave Little Tailor à 4,76&nbsp;€, ajoutées une à une à la collection. Prix Cardmarket du 19/12/2026.</span>
+        Reconstitution d'un scan avec de vraies cartes. <span id="hero-price-date">Prix Cardmarket du 19/12/2026</span> (prix tendance).
       </figcaption>
     </figure>
 
@@ -197,7 +197,7 @@
         <span class="ledger__name">Pokémon</span>
         <span class="ledger__count"><b>20&nbsp;724</b> cartes</span>
         <span class="ledger__rate"><b>86&nbsp;%</b> au 1<sup>er</sup> essai</span>
-        <span class="ledger__src">Prix Cardmarket via pokemontcg.io, reverse holo compris</span>
+        <span class="ledger__src">Price guide Cardmarket, reverse holo compris ; recherche en français</span>
       </li>
       <li data-game="magic">
         <span class="ledger__name">Magic</span>
@@ -297,7 +297,7 @@
     <div class="trust">
       <div>
         <h3>Des prix Cardmarket, sourcés</h3>
-        <p>Les cotes en euros publiées par Cardmarket, relayées par Scryfall, pokemontcg.io et YGOPRODeck, ou lues dans le price guide quotidien de Cardmarket. Chaque fiche renvoie vers l'offre pour vérifier édition, langue et état.</p>
+        <p>Les cotes en euros publiées par Cardmarket, relayées par Scryfall et YGOPRODeck, ou lues dans le price guide quotidien de Cardmarket, datées dans chaque fiche. Chaque fiche renvoie vers l'offre pour vérifier édition, langue et état.</p>
       </div>
       <div>
         <h3>Vos photos ne partent nulle part</h3>
@@ -391,7 +391,7 @@
       <h2 id="t-faq">Avant de sortir le classeur.</h2>
     </div>
     <div class="faq">
-      <details><summary>D'où viennent les prix&nbsp;?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic, pokemontcg.io pour Pokémon et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère), récupérés au moment du scan. Pour One Piece et Lorcana, c'est le « price guide » que Cardmarket publie chaque jour, mis à jour avec l'appli et daté dans la fiche.</p></details>
+      <details><summary>D'où viennent les prix&nbsp;?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère), récupérés au moment du scan. Pour Pokémon, One Piece et Lorcana, c'est le « price guide » que Cardmarket publie chaque jour, mis à jour avec l'appli et daté dans la fiche.</p></details>
       <details><summary>Mes photos sont-elles envoyées quelque part&nbsp;?</summary><p>Non. La détection et la reconnaissance se font sur le téléphone, à partir d'une base d'empreintes téléchargée une fois (1,5&nbsp;Mo pour Pokémon, 5&nbsp;Mo pour Magic, 1,2&nbsp;Mo pour Yu-Gi-Oh!, moins de 0,5&nbsp;Mo pour One Piece et Lorcana). Seul l'identifiant de la carte reconnue sert à demander son prix.</p></details>
       <details><summary>Faut-il installer une application&nbsp;?</summary><p>Non : CardScan fonctionne dans le navigateur du téléphone. Vous pouvez l'ajouter à l'écran d'accueil pour l'ouvrir comme une application, même hors ligne pour l'interface.</p></details>
       <details><summary>Et si ma carte n'est pas reconnue&nbsp;?</summary><p>Posez-la sur un fond uni, sans reflet, avec toute la carte visible. Les cartes sombres « full art » sur un fond sombre restent le cas le plus difficile. Vous pouvez toujours chercher la carte par son nom, ou par son code pour One Piece.</p></details>
@@ -430,7 +430,7 @@
         </ul>
       </nav>
     </div>
-    <p class="foot__legal">Projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall, pokemontcg.io et YGOPRODeck. Données de cartes One Piece et Lorcana : optcgapi.com et Lorcast.</p>
+    <p class="foot__legal">Projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall et YGOPRODeck. Données de cartes : pokemontcg.io (Pokémon), optcgapi.com (One Piece) et Lorcast (Lorcana).</p>
   </div>
 </footer>
 

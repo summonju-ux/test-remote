@@ -1,10 +1,10 @@
 // Module « sets » : séries à compléter.
 // Onglet « Séries » : liste des extensions d'un jeu (celles où l'on possède des cartes en tête, avec leur
 // progression), puis le détail d'une extension carte par carte : ce que l'on a, ce qui manque, ce que ça vaut.
-// Sources : Pokémon → pokemontcg.io ; Magic → Scryfall ; Yu-Gi-Oh! → YGOPRODeck ;
+// Sources : Pokémon → pokemontcg.io (cartes) + price guide Cardmarket (prix, voir api.js) ; Magic → Scryfall ; Yu-Gi-Oh! → YGOPRODeck ;
 // One Piece et Lorcana → base locale (data/<jeu>.json) + price guide Cardmarket (data/<jeu>-prices.json).
 import { esc, eur, GAME_LABEL, CM_GAME, isGame, keyOf, itemValue, load, store, on } from '../core.js';
-import { safeUrl, safeImage, ygoImage, fold, nameRank } from '../api.js';
+import { safeUrl, safeImage, ygoImage, fold, nameRank, loadPokemonGuide, pokemonGuideRow } from '../api.js';
 
 const SCRYFALL = 'https://api.scryfall.com';
 const PTCG = 'https://api.pokemontcg.io/v2';
@@ -16,7 +16,7 @@ const SPACING = 120;     // ms minimum entre deux appels au même service
 const MAGIC_TYPES = new Set(['expansion', 'core', 'masters', 'draft_innovation', 'commander', 'funny', 'starter',
   'duel_deck', 'from_the_vault', 'premium_deck', 'spellbook', 'arsenal', 'box', 'masterpiece', 'planechase', 'archenemy', 'eternal']);
 const SOURCE = {
-  pokemon: 'Prix tendance Cardmarket via pokemontcg.io.',
+  pokemon: 'Prix tendance du price guide Cardmarket',
   magic: 'Prix Cardmarket via Scryfall (version normale, sinon foil).',
   yugioh: 'Yu-Gi-Oh! : prix Cardmarket de la réédition la moins chère, via YGOPRODeck. Une carte possédée compte dans chaque série où elle a été imprimée (l\'édition exacte n\'est pas enregistrée).',
   onepiece: 'Prix tendance du price guide Cardmarket',
@@ -176,6 +176,10 @@ function light(game, o) {
 const CARD_LOADERS = {
   async pokemon(set, onPage) {
     const out = [];
+    // Prix : price guide Cardmarket du jour. Carte non reliée : pas de prix plutôt que la cote
+    // pokemontcg.io, figée depuis des mois (la fiche de la carte l'affiche, datée et signalée).
+    const guide = await loadPokemonGuide();
+    const guidePrice = (id) => { const r = pokemonGuideRow(guide, id); return r ? pos(r[2]) ?? pos(r[4]) ?? pos(r[0]) : null; };
     try {
       for (let page = 1; page <= 8; page++) {
         const q = encodeURIComponent(`set.id:${set.id}`);
@@ -183,20 +187,19 @@ const CARD_LOADERS = {
         const data = d?.data || [];
         for (const c of data) {
           if (!c || typeof c.id !== 'string') continue;
-          const p = c.cardmarket?.prices || {};
           out.push(light('pokemon', {
             id: c.id, name: c.name, set: set.name, setCode: set.code, number: c.number, rarity: c.rarity,
             image: safeImage(c.images?.small), imageLarge: safeImage(c.images?.large || c.images?.small),
-            mainPrice: pos(p.trendPrice) ?? pos(p.averageSellPrice) ?? pos(p.avg7),
+            mainPrice: guidePrice(c.id),
             cardmarketUrl: safeUrl(c.cardmarket?.url, { game: 'pokemon', name: c.name }),
           }));
         }
         onPage?.(out, d?.totalCount || out.length);
         if (!d || data.length < 250 || out.length >= (d.totalCount || 0)) break;
       }
-      return { cards: out };
+      return { cards: out, priceDate: guide?.date };
     } catch (e) {
-      // pokemontcg.io tombe parfois : on montre quand même la liste des cartes (base locale), sans prix
+      // pokemontcg.io tombe parfois : on montre quand même la liste des cartes (base locale), avec les prix du price guide
       const loc = await loadLocal('pokemon').catch(() => null);
       const idx = loc ? loc.bySet.findIndex((rows) => rows[0] && rows[0][0].startsWith(`${set.id}-`) && rows[0][0].lastIndexOf('-') === set.id.length) : -1;
       if (idx < 0) throw e;
@@ -204,9 +207,9 @@ const CARD_LOADERS = {
         const cut = id.lastIndexOf('-');
         const image = typeof img === 'string' ? safeImage(img) : img === 1 ? `https://images.scrydex.com/pokemon/${id}/small`
           : `https://images.pokemontcg.io/${id.slice(0, cut)}/${encodeURIComponent(id.slice(cut + 1))}.png`;
-        return light('pokemon', { id, name, set: set.name, setCode: set.code, number: String(number).split('/')[0], image });
+        return light('pokemon', { id, name, set: set.name, setCode: set.code, number: String(number).split('/')[0], image, mainPrice: guidePrice(id) });
       });
-      return { cards, noPrices: e.message || 'Prix indisponibles.' };
+      return guide ? { cards, priceDate: guide.date } : { cards, noPrices: e.message || 'Prix indisponibles.' };
     }
   },
   async magic(set, onPage) {
@@ -534,7 +537,7 @@ function updateSet(entry) {
   }
 
   const rest = sorted.length - shown.length;
-  const srcNote = ui.game === 'onepiece' || ui.game === 'lorcana'
+  const srcNote = ui.game === 'onepiece' || ui.game === 'lorcana' || (ui.game === 'pokemon' && entry.priceDate)
     ? `${SOURCE[ui.game]}${entry.priceDate ? ` du ${new Date(`${entry.priceDate}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}.` : SOURCE[ui.game];
   r.querySelector('[data-foot]').innerHTML = `
     ${rest > 0 ? `<button type="button" class="btn ghost sets-more" data-more>Afficher ${Math.min(PAGE, rest)} cartes de plus <span>(${rest} restantes)</span></button>` : ''}

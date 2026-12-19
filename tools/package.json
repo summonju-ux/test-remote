@@ -9,9 +9,10 @@
     "build:yugioh": "node build-index.mjs yugioh",
     "build:onepiece": "node build-index.mjs onepiece",
     "build:lorcana": "node build-index.mjs lorcana",
-    "prices": "node build-prices.mjs onepiece && node build-prices.mjs lorcana",
+    "prices": "node build-prices.mjs && node build-sealed.mjs",
     "sealed": "node build-sealed.mjs",
-    "pokemon-fr": "node build-pokemon-fr.mjs"
+    "pokemon-fr": "node build-pokemon-fr.mjs",
+    "pokemon-map": "node build-pokemon-map.mjs"
   },
   "dependencies": { "sharp": "0.35.6" }
 }

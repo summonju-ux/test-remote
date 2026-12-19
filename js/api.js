@@ -1,11 +1,14 @@
 // Accès aux prix Cardmarket.
-// Cardmarket n'ouvre plus son API aux nouveaux développeurs : on passe par deux
-// API publiques gratuites qui republient les prix Cardmarket (en euros) :
-//  - Magic : Scryfall (prices.eur / eur_foil viennent de Cardmarket)
-//  - Pokémon : pokemontcg.io (champ cardmarket.prices)
+// Cardmarket n'ouvre plus son API aux nouveaux développeurs : on passe par des API publiques gratuites
+// qui republient les prix Cardmarket (en euros), ou par le « price guide » quotidien publié par Cardmarket :
+//  - Magic : Scryfall (prices.eur / eur_foil viennent de Cardmarket, mis à jour chaque jour)
+//  - Pokémon : price guide Cardmarket servi avec l'appli (data/pokemon-prices.json, relié carte par carte
+//    par data/pokemon-cm.json) ; pokemontcg.io pour la recherche et les images. Ses propres cotes
+//    (cardmarket.prices) ne servent qu'en dernier recours, datées et signalées comme anciennes.
 //  - Yu-Gi-Oh! : YGOPRODeck (card_prices.cardmarket_price : le plus bas toutes éditions confondues)
-//  - One Piece et Lorcana : « price guide » quotidien publié par Cardmarket, servi avec l'appli
-// Les trois API renvoient aussi le lien direct vers la fiche Cardmarket.
+//  - One Piece et Lorcana : price guide Cardmarket servi avec l'appli
+// Toute fiche porte la date de ses prix : priceDate (AAAA-MM-JJ) ou priceLive (cote du jour d'une API),
+// et priceStale quand la cote est ancienne (jamais présentée comme actuelle).
 
 const SCRYFALL = 'https://api.scryfall.com';
 const POKEMON = 'https://api.pokemontcg.io/v2';
@@ -127,6 +130,8 @@ function normalizeMagic(c) {
     typeLine: c.type_line || face.type_line || '',
     finishes: finishes([['normal', 'Normale', eur], ['foil', 'Foil', foil]]),
     trend: [], // Scryfall ne fournit qu'un prix instantané
+    priceLive: true, // Scryfall republie les prix Cardmarket chaque jour (pas de date par carte)
+    priceSource: 'Scryfall',
   };
 }
 
@@ -223,7 +228,69 @@ async function searchMagic(text) {
   return rankMagicPrints(prints?.data || [], preferSet).slice(0, 60).map(normalizeMagic);
 }
 
-/* ---------------- Pokémon (pokemontcg.io) ---------------- */
+/* ---------------- Prix du price guide Cardmarket (servis avec l'appli) ---------------- */
+// Ligne d'un produit (tools/build-index.mjs, writePrices) :
+//   [moyenne, plus bas, tendance, moy. 1 j, moy. 7 j, moy. 30 j, tendance foil (Pokémon : reverse holo),
+//    Pokémon seulement : moyenne, plus bas, moy. 1 j, moy. 7 j, moy. 30 j reverse holo]
+
+/** Prix, cours et versions d'une fiche à partir d'une ligne du price guide. */
+function guidePrices(row, alt) {
+  const [avg, low, trendP, avg1, avg7, avg30, altTrend] = (row || []).map(num);
+  const prices = [];
+  const add = (label, v, main) => { if (v !== null && v !== undefined && (v > 0 || main)) prices.push({ label, value: v, main: !!main }); };
+  add('Prix tendance', trendP, true);
+  add('Prix de vente moyen', avg);
+  add('Prix le plus bas', low);
+  add('Moyenne 1 jour', avg1);
+  add('Moyenne 7 jours', avg7);
+  add('Moyenne 30 jours', avg30);
+  add(alt.priceLabel, altTrend);
+  const trend = [['−30 j', avg30], ['−7 j', avg7], ['−1 j', avg1], ['Tendance', trendP]]
+    .filter(([, v]) => v > 0).map(([label, v]) => ({ label, v }));
+  return {
+    prices, trend,
+    mainPrice: trendP || avg7 || avg || null,
+    finishes: finishes([['normal', 'Normale', trendP], [alt.id, alt.label, altTrend]]),
+  };
+}
+
+const isoDay = (d) => (typeof d === 'string' && /^\d{4}[-/]\d{2}[-/]\d{2}/.test(d) ? d.slice(0, 10).replace(/\//g, '-') : '');
+/** Cote de plus de 7 jours : affichée comme ancienne, jamais comme le prix du jour. */
+export const isStaleDate = (iso) => !!iso && Date.now() - Date.parse(`${iso}T00:00:00Z`) > 7 * 864e5;
+
+/* ---------------- Pokémon (recherche pokemontcg.io + price guide Cardmarket) ---------------- */
+
+let pkmGuide = null; // Promise<{ date, sets, prices } | null>
+/** Price guide Pokémon : liens carte ↔ produit et prix du jour. null si indisponible (on retentera). */
+export function loadPokemonGuide() {
+  if (!pkmGuide) {
+    const json = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
+    pkmGuide = Promise.all([json('data/pokemon-cm.json'), json('data/pokemon-prices.json')])
+      .then(([cm, pr]) => {
+        if (!cm?.sets || !pr?.prices || !isoDay(pr.date)) throw new Error('price guide');
+        return { date: isoDay(pr.date), sets: cm.sets, prices: pr.prices };
+      })
+      .catch(() => { pkmGuide = null; return null; });
+  }
+  return pkmGuide;
+}
+
+/** Ligne du price guide d'une carte pokemontcg.io : undefined = carte non reliée, null = reliée sans prix. */
+export function pokemonGuideRow(guide, id) {
+  if (!guide || typeof id !== 'string') return undefined;
+  const cut = id.lastIndexOf('-');
+  const idProduct = guide.sets[id.slice(0, cut)]?.[id.slice(cut + 1)];
+  if (!idProduct) return undefined;
+  return Object.hasOwn(guide.prices, idProduct) ? guide.prices[idProduct] : null;
+}
+
+const PKM_ALT = { id: 'reverse', label: 'Reverse holo', priceLabel: 'Tendance reverse holo' };
+/** Champs de prix d'une carte Pokémon reliée au price guide (null si elle ne l'est pas). */
+function pokemonGuideFields(guide, id) {
+  const row = pokemonGuideRow(guide, id);
+  if (row === undefined) return null;
+  return { ...guidePrices(row, PKM_ALT), priceDate: guide.date, priceSource: 'le price guide Cardmarket' };
+}
 
 const PKM_LABELS = [
   ['trendPrice', 'Prix tendance', true],
@@ -235,22 +302,33 @@ const PKM_LABELS = [
   ['reverseHoloTrend', 'Tendance reverse holo'],
 ];
 
-function normalizePokemon(c) {
+/** Repli : cotes republiées par pokemontcg.io (souvent vieilles de plusieurs mois), toujours datées. */
+function pokemontcgFields(c) {
   const p = c.cardmarket?.prices || {};
   const prices = [];
   for (const [key, label, main] of PKM_LABELS) {
     const v = num(p[key]);
     if (v !== null && (v > 0 || main)) prices.push({ label, value: v, main: !!main });
   }
-  // Points du « cours » fournis par Cardmarket : moyennes 30 j, 7 j, 1 j, puis tendance
   const trend = [
     ['−30 j', num(p.avg30)],
     ['−7 j', num(p.avg7)],
     ['−1 j', num(p.avg1)],
     ['Tendance', num(p.trendPrice)],
   ].filter(([, v]) => v !== null && v > 0).map(([label, v]) => ({ label, v }));
-
+  const date = isoDay(c.cardmarket?.updatedAt);
   const main = num(p.trendPrice) || num(p.averageSellPrice) || num(p.avg7) || null;
+  return {
+    prices, trend, mainPrice: main,
+    finishes: finishes([['normal', 'Normale', num(p.trendPrice)], ['reverse', 'Reverse holo', num(p.reverseHoloTrend)]]),
+    priceDate: date || undefined,
+    priceStale: main !== null && (!date || isStaleDate(date)) ? true : undefined,
+    priceSource: 'pokemontcg.io',
+  };
+}
+
+function normalizePokemon(c, guide) {
+  const f = pokemonGuideFields(guide, c.id) || pokemontcgFields(c);
   return {
     id: c.id,
     game: 'pokemon',
@@ -263,12 +341,8 @@ function normalizePokemon(c) {
     image: c.images?.small || null,
     imageLarge: c.images?.large || c.images?.small || null,
     cardmarketUrl: safeUrl(c.cardmarket?.url, { game: 'pokemon', name: c.name }),
-    updatedAt: c.cardmarket?.updatedAt,
-    prices,
-    mainPrice: main,
     supertype: c.supertype,
-    finishes: finishes([['normal', 'Normale', num(p.trendPrice)], ['reverse', 'Reverse holo', num(p.reverseHoloTrend)]]),
-    trend,
+    ...f,
   };
 }
 
@@ -285,6 +359,7 @@ async function pokemonQuery(q, orderBy = '-set.releaseDate', pageSize = 60) {
 // par la base locale pendant une minute au lieu de refaire attendre chaque recherche.
 let pkmDownUntil = 0;
 export const POKEMON_OFFLINE_NOTICE = 'Prix Pokémon momentanément indisponibles : cartes tirées de la base de l\'appli, sans prix. Réessayez plus tard pour voir les cotes.';
+const pokemonFallbackNotice = (date) => `Recherche Pokémon momentanément réduite : cartes tirées de la base de l'appli, avec les prix Cardmarket du ${date.split('-').reverse().join('/')}.`;
 
 let pkmSets = null;
 function pokemonSetFor(text) {
@@ -353,6 +428,8 @@ async function withFrNames(cards) {
 }
 
 async function searchPokemonApi(clean) {
+  const guide = await loadPokemonGuide();
+  const norm = (c) => normalizePokemon(c, guide);
   let cards = await pokemonQuery(`name:"${clean}"`);
   if (!cards.length) {
     // Repli : le mot le plus long avec un joker (gère les erreurs d'OCR en fin de nom)
@@ -362,10 +439,11 @@ async function searchPokemonApi(clean) {
   if (!cards.length && clean.length <= 40) {
     // Code ou nom d'extension (« PAF », « OBF », « sv3pt5 », « Paldean Fates ») : les cartes de l'extension, dans l'ordre
     const set = await pokemonSetFor(clean);
-    if (set) return (await pokemonQuery(`set.id:${set.id}`, 'number', 250)).map(normalizePokemon);
+    if (set) return (await pokemonQuery(`set.id:${set.id}`, 'number', 250)).map(norm);
   }
   // à proximité égale : les cartes cotées d'abord (les toutes dernières sorties n'ont pas encore de prix)
-  return byName(cards, clean, (c) => c.name, (c) => (c.cardmarket?.prices?.trendPrice ? 0 : 0.5)).map(normalizePokemon);
+  const priced = (c) => { const r = pokemonGuideRow(guide, c.id); return r === undefined ? c.cardmarket?.prices?.trendPrice > 0 : num(r?.[2]) > 0; };
+  return byName(cards, clean, (c) => c.name, (c) => (priced(c) ? 0 : 0.5)).map(norm);
 }
 
 async function searchPokemon(text) {
@@ -381,11 +459,12 @@ async function searchPokemon(text) {
       pkmDownUntil = Date.now() + 60_000;
     }
   }
-  // Repli : base de reconnaissance de l'appli (noms, extensions, numéros, images ; pas de prix)
+  // Repli : base de reconnaissance de l'appli (noms, extensions, numéros, images) + prix du price guide
   let local;
-  try { local = await withFrNames(await searchPokemonLocal(clean)); } catch { throw new ServiceError(MSG_DOWN, 0); }
-  local.notice = POKEMON_OFFLINE_NOTICE;
-  local.offline = true;
+  const guide = await loadPokemonGuide();
+  try { local = await withFrNames(await searchPokemonLocal(clean, guide)); } catch { throw new ServiceError(MSG_DOWN, 0); }
+  if (guide) local.notice = pokemonFallbackNotice(guide.date);
+  else { local.notice = POKEMON_OFFLINE_NOTICE; local.offline = true; }
   return local;
 }
 
@@ -406,30 +485,33 @@ function pokemonLocalImage(id, img) {
   return `https://images.pokemontcg.io/${id.slice(0, cut)}/${encodeURIComponent(id.slice(cut + 1))}.png`;
 }
 
-function normalizePokemonLocal(r) {
+function normalizePokemonLocal(r, guide) {
   const image = safeImage(pokemonLocalImage(r.id, r.img));
   const large = image && image.includes('images.pokemontcg.io') ? image.replace(/\.png$/, '_hires.png') : image;
-  return {
+  const card = {
     id: r.id, game: 'pokemon', name: r.name, set: r.set, setCode: '', number: r.number, rarity: '',
     image, imageLarge: large,
     cardmarketUrl: cmSearchUrl('pokemon', r.name),
     prices: [], mainPrice: null, finishes: [], trend: [],
-    offline: true, // tirée de la base locale pendant une panne du service des prix
   };
+  const f = pokemonGuideFields(guide, r.id);
+  // tirée de la base locale pendant une panne de pokemontcg.io : sans prix si la carte n'est pas reliée au price guide
+  return f ? { ...card, ...f } : { ...card, offline: true };
 }
 
-async function searchPokemonLocal(text) {
+async function searchPokemonLocal(text, guide) {
   const rows = await loadPokemonLocal();
   const q = fold(text);
+  const norm = (r) => normalizePokemonLocal(r, guide);
   const inSet = rows.filter((r) => fold(r.set) === q); // nom d'extension exact (« Paldean Fates »)
-  if (inSet.length) return inSet.sort((x, y) => String(x.number).localeCompare(String(y.number), 'en', { numeric: true })).slice(0, 300).map(normalizePokemonLocal);
+  if (inSet.length) return inSet.sort((x, y) => String(x.number).localeCompare(String(y.number), 'en', { numeric: true })).slice(0, 300).map(norm);
   const scored = [];
   for (const r of rows) {
     const s = nameRank(r.name, text);
     if (s < 4) scored.push([s, r.setIndex, r.i, r]); // à égalité : extension la plus récente d'abord
   }
   scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-  return scored.slice(0, 60).map((t) => normalizePokemonLocal(t[3]));
+  return scored.slice(0, 60).map((t) => norm(t[3]));
 }
 
 /* ---------------- Yu-Gi-Oh! (YGOPRODeck) ---------------- */
@@ -460,6 +542,8 @@ function normalizeYugioh(c, imageId) {
     mainPrice: cm || null,
     trend: [],
     editions: sets.map((e) => ({ name: e.set_name, code: e.set_code, rarity: e.set_rarity })),
+    priceLive: true, // YGOPRODeck : prix Cardmarket relevés chaque jour (pas de date par carte)
+    priceSource: 'YGOPRODeck',
   };
 }
 
@@ -503,23 +587,10 @@ function loadLocal(game) {
   return localData[game];
 }
 
-const frDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '');
+const FOIL_ALT = { id: 'foil', label: 'Foil', priceLabel: 'Tendance foil' };
 
 function normalizeLocal(game, r, data) {
-  // [moyenne, plus bas, tendance, moy. 1 j, moy. 7 j, moy. 30 j, tendance foil]
-  const p = (r.idProduct && data.prices[r.idProduct]) || [];
-  const [avg, low, trendP, avg1, avg7, avg30, foil] = p.map(num);
-  const prices = [];
-  const add = (label, v, main) => { if (v !== null && v !== undefined && (v > 0 || main)) prices.push({ label, value: v, main: !!main }); };
-  add('Prix tendance', trendP, true);
-  add('Prix de vente moyen', avg);
-  add('Prix le plus bas', low);
-  add('Moyenne 1 jour', avg1);
-  add('Moyenne 7 jours', avg7);
-  add('Moyenne 30 jours', avg30);
-  add('Tendance foil', foil);
-  const trend = [['−30 j', avg30], ['−7 j', avg7], ['−1 j', avg1], ['Tendance', trendP]]
-    .filter(([, v]) => v > 0).map(([label, v]) => ({ label, v }));
+  const row = (r.idProduct && data.prices[r.idProduct]) || [];
   const image = `data/${game}/${r.id}.webp`;
   // One Piece : le code (OP01-077) identifie la carte dans la recherche Cardmarket
   const q = game === 'onepiece' ? r.number.split(' ')[0] : r.name;
@@ -527,11 +598,9 @@ function normalizeLocal(game, r, data) {
     id: r.id, game, name: r.name, set: r.set, setCode: '', number: r.number, rarity: '',
     image, imageLarge: image,
     cardmarketUrl: `https://www.cardmarket.com/fr/${LOCAL[game]}/Products/Search?searchString=${encodeURIComponent(q)}`,
-    updatedAt: frDate(data.date) || undefined,
-    prices,
-    mainPrice: trendP || avg7 || avg || null,
-    finishes: finishes([['normal', 'Normale', trendP], ['foil', 'Foil', foil]]),
-    trend,
+    ...guidePrices(row, FOIL_ALT),
+    priceDate: isoDay(data.date) || undefined,
+    priceSource: 'le price guide Cardmarket',
   };
 }
 
@@ -632,6 +701,16 @@ export async function fetchCard(game, id, imageId) {
     const c = await getJSON(`${SCRYFALL}/cards/${encodeURIComponent(id)}`);
     return c ? normalizeMagic(c) : null;
   }
-  const res = await getJSON(`${POKEMON}/cards/${encodeURIComponent(id)}?select=${PKM_SELECT}`);
-  return res?.data ? (await withFrNames([normalizePokemon(res.data)]))[0] : null;
+  const guide = await loadPokemonGuide();
+  let res;
+  try {
+    res = await getJSON(`${POKEMON}/cards/${encodeURIComponent(id)}?select=${PKM_SELECT}`, 1);
+  } catch (e) {
+    // pokemontcg.io en panne : fiche tirée de la base de l'appli, avec les prix du price guide si la carte y est reliée
+    if (!(e instanceof ServiceError) || e.status === 429 || pokemonGuideRow(guide, id) === undefined) throw e;
+    const r = (await loadPokemonLocal().catch(() => [])).find((x) => x.id === id);
+    if (!r) throw e;
+    return (await withFrNames([normalizePokemonLocal(r, guide)]))[0];
+  }
+  return res?.data ? (await withFrNames([normalizePokemon(res.data, guide)]))[0] : null;
 }

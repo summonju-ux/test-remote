@@ -4,7 +4,7 @@ import { startDemo } from './demo.js';
 import { $, esc, eur, today, GAME_LABEL, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
 import { initOnboarding } from './onboarding.js';
 import { initFeatures } from './features/index.js';
-const PRICE_SOURCE = { pokemon: 'pokemontcg.io', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le price guide Cardmarket', lorcana: 'le price guide Cardmarket' };
+const PRICE_SOURCE = { pokemon: 'le price guide Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le price guide Cardmarket', lorcana: 'le price guide Cardmarket' };
 const STORE_KEY = 'cardscan.collection.v1';
 const BATCH_KEY = 'cardscan.batch.v1';
 const params = new URLSearchParams(location.search);
@@ -97,7 +97,7 @@ function cardRow(card, { qty, delta, item } = {}) {
       ${frLine(card, 'alt-name')}
       <span class="set">${esc(card.set || '')}${card.number ? ' · ' + esc(card.number) : ''}${card.rarity ? ' · ' + esc(card.rarity) : ''}</span>
     </span>
-    <span class="price">${card.priceFrom && price !== null ? '<small class="from">dès</small>' : ''}${eur(price)}${deltaHtml}${badges}</span>
+    <span class="price">${card.priceFrom && price !== null ? '<small class="from">dès</small>' : ''}${eur(price)}${staleTag(card)}${deltaHtml}${badges}</span>
   </button>`;
 }
 
@@ -190,7 +190,7 @@ function collThumb(card) {
 }
 function collPrice(card, price) {
   return price === null ? '<span class="price price--sm coll-noprice">—<span class="visually-hidden">sans cote</span></span>'
-    : `<span class="price price--sm">${card.priceFrom ? '<small class="from">dès</small>' : ''}${eur(price)}</span>`;
+    : `<span class="price price--sm">${card.priceFrom ? '<small class="from">dès</small>' : ''}${eur(price)}${staleTag(card)}</span>`;
 }
 /** Ligne de la collection : prix aligné à droite ; pastille de jeu seulement si plusieurs jeux sont affichés. */
 function collRow(it, showGame) {
@@ -299,8 +299,41 @@ const detailUI = { key: null, open: new Set(), period: null, finish: new Map(), 
 /** Date d'une cote (« 2026/07/01 », ISO…) au format français. */
 function fmtDate(s) {
   if (!s) return '';
-  const d = new Date(String(s).replace(/\//g, '-'));
+  // « 2026-12-19 » seul serait lu à minuit UTC (la veille sur le continent américain) : midi
+  const iso = String(s).replace(/\//g, '-');
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso);
   return Number.isNaN(d.getTime()) ? String(s) : d.toLocaleDateString('fr-FR');
+}
+/** Cote ancienne : signalée par la source (pokemontcg.io) ou fiche enregistrée avant priceDate, datée de plus de 7 jours. */
+function isStale(card) {
+  if (card.priceStale) return true;
+  if (card.priceDate || !card.updatedAt) return false;
+  const t = Date.parse(String(card.updatedAt).replace(/\//g, '-'));
+  return Number.isFinite(t) && Date.now() - t > 7 * 864e5;
+}
+/** Date des prix pour la note de bas de fiche : « , mis à jour le 19/12/2026 », « , cote du jour »… */
+function priceWhen(card) {
+  const d = card.priceDate || card.updatedAt; // updatedAt : fiches enregistrées avant priceDate
+  if (isStale(card)) return d ? `, ancienne cote du ${esc(fmtDate(d))}` : ', cote ancienne';
+  if (d) return `, mis à jour le ${esc(fmtDate(d))}`;
+  return card.priceLive ? ', cote du jour' : '';
+}
+/** Ligne de date sous le prix : une cote ancienne est toujours signalée comme telle, jamais comme actuelle. */
+function priceDateHtml(card) {
+  if (card.light) return '';
+  const d = card.priceDate || card.updatedAt;
+  if (isStale(card)) {
+    return `<p class="dt-date dt-date--stale" role="note">${d ? `Ancienne cote du ${esc(fmtDate(d))}` : 'Cote ancienne, non datée'} : ce n'est pas le prix actuel. Vérifiez sur Cardmarket.</p>`;
+  }
+  if (d) return `<p class="dt-date">Prix Cardmarket du ${esc(fmtDate(d))}</p>`;
+  return card.priceLive && Number.isFinite(card.mainPrice) ? '<p class="dt-date">Cote Cardmarket du jour</p>' : '';
+}
+/** Mention courte pour les listes : « cote 11/2025 » quand le prix affiché est ancien. */
+function staleTag(card) {
+  if (!card || !isStale(card) || !Number.isFinite(card.mainPrice)) return '';
+  const d = String(card.priceDate || card.updatedAt || '').replace(/\//g, '-');
+  const label = /^\d{4}-\d{2}/.test(d) ? `cote ${d.slice(5, 7)}/${d.slice(0, 4)}` : 'cote ancienne';
+  return `<small class="stale" title="Ancienne cote : prix actuel indisponible">${label}</small>`;
 }
 const finishList = (card) => (Array.isArray(card?.finishes) ? card.finishes.filter((f) => f && typeof f.id === 'string' && Number.isFinite(f.price)) : []);
 const setLine = (card) => `${esc(card.set || '')}${card.setCode ? ` (${esc(card.setCode)})` : ''}${card.number ? (card.priceFrom ? ' · ' : ' · n° ') + esc(card.number) : ''}`;
@@ -414,7 +447,7 @@ function detailHtml(card, item) {
         <p class="dt-plabel">${esc(label)}${chosenF ? ` · ${esc(chosenF.label)}` : ''}</p>
         ${priceBlock}
         <p class="dt-var" data-var>${hasPrice ? varHtml(period) : ''}</p>
-        ${card.updatedAt ? `<p class="dt-date">Cotes du ${esc(fmtDate(card.updatedAt))}</p>` : ''}
+        ${priceDateHtml(card)}
       </div>
     </div>
     ${versions}
@@ -426,7 +459,7 @@ function detailHtml(card, item) {
       ${card.editions ? '' : `<button type="button" class="dt-rowbtn" data-editions><span>Autres éditions de cette carte</span>${ICON.chev}</button>`}
     </div>
     ${card.priceFrom ? '<p class="note">Yu-Gi-Oh! : prix de la réédition la moins chère sur Cardmarket. Une édition rare peut valoir bien plus : vérifiez le code d\'édition imprimé sur votre carte.</p>' : ''}
-    <p class="note">Prix Cardmarket en euros${card.updatedAt ? `, mis à jour le ${esc(fmtDate(card.updatedAt))}` : ''}, via ${card.kind === 'sealed' ? 'le price guide Cardmarket' : PRICE_SOURCE[card.game]}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
+    <p class="note">Prix Cardmarket en euros${priceWhen(card)}, via ${card.kind === 'sealed' ? 'le price guide Cardmarket' : esc(card.priceSource || PRICE_SOURCE[card.game])}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
     <div class="dt-bar">
       <a class="btn dt-cm" href="${esc(safeUrl(card.cardmarketUrl, card))}" target="_blank" rel="noopener noreferrer"><span class="dt-cm__txt">Cardmarket</span>${ICON.ext}<span class="visually-hidden"> (nouvel onglet)</span></a>
       ${bar}
@@ -688,7 +721,7 @@ function renderPeek() {
           <h2 class="peek__name" id="peek-name">${esc(c.name)}</h2>
           ${frLine(c, 'alt-name')}
           <p class="peek__set">${setLine(c)}</p>
-          <p class="peek__price price price--lg price--gold">${c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small>' : ''}${eur(price)}`}</p>
+          <p class="peek__price price price--lg price--gold">${c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small>' : ''}${eur(price)}${staleTag(c)}`}</p>
         </div>
       </div>
       ${fins.length >= 2 ? `<div class="peek__chips" role="group" aria-label="Version">${fins.map((x) => `<button type="button" class="chip" data-peek-finish="${esc(x.id)}" aria-pressed="${x.id === peek.finish}">${esc(x.label)} <span class="dt-chip-price">${eur(x.price)}</span></button>`).join('')}</div>` : ''}

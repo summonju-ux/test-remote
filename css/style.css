@@ -284,6 +284,9 @@ body.has-peek #view-scan { padding-bottom: 260px; } /* le contenu du scanner res
 .dt-var:empty { display: none; }
 .dt-var__span { color: var(--text-3); font-size: var(--fs-xs); }
 .dt-date { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-xs); }
+/* cote ancienne (pokemontcg.io) : jamais présentée comme le prix du jour */
+.dt-date--stale { padding: 6px var(--sp-2); border-left: 2px solid var(--down); background: color-mix(in srgb, var(--down) 10%, transparent); color: var(--text-2); }
+.price .stale, .card-row .price small.stale { display: block; font-family: var(--font-ui); font-stretch: 100%; font-weight: 400; font-size: var(--fs-2xs); color: var(--down); }
 /* versions */
 .dt-versions { margin-top: var(--sp-4); }
 .dt-vlabel { margin: 0 0 2px; color: var(--text-2); font-size: var(--fs-sm); }

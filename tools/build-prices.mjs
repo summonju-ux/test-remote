@@ -1,12 +1,49 @@
-// Rafraîchit seulement les prix Cardmarket de One Piece et Lorcana (sans recalculer les empreintes).
-//   node build-prices.mjs onepiece|lorcana
+// Rafraîchit les prix servis avec l'appli à partir du « price guide » Cardmarket du jour
+// (sans recalculer les empreintes ni les liens carte ↔ produit).
+//   NODE_USE_ENV_PROXY=1 node build-prices.mjs [pokemon|onepiece|lorcana …]   (sans argument : les trois)
+//   npm run prices   (ces trois jeux + produits scellés des cinq jeux, voir package.json)
+// Sorties : ../data/<jeu>-prices.json, ../data/landing-prices.json (cotes des cartes de la page de présentation)
+// Liens carte ↔ produit : data/onepiece.json, data/lorcana.json (5e colonne), data/pokemon-cm.json (build-pokemon-map.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writePrices } from './build-index.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const game = process.argv[2];
-if (!['onepiece', 'lorcana'].includes(game)) { console.error('Usage : node build-prices.mjs onepiece|lorcana'); process.exit(1); }
-const base = JSON.parse(fs.readFileSync(path.join(here, '..', 'data', `${game}.json`), 'utf8'));
-await writePrices(game, base.cards.map((c) => c[4]).filter(Boolean));
+const DATA = path.join(here, '..', 'data');
+const read = (f) => JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8'));
+const GAMES = ['pokemon', 'onepiece', 'lorcana'];
+const games = process.argv.slice(2).length ? process.argv.slice(2) : GAMES;
+for (const g of games) if (!GAMES.includes(g)) { console.error(`Usage : node build-prices.mjs [${GAMES.join('|')} …]`); process.exit(1); }
+
+for (const game of games) {
+  if (game === 'pokemon') {
+    const cm = read('pokemon-cm.json');
+    await writePrices('pokemon', Object.values(cm.sets).flatMap((m) => Object.values(m)), cm.reverse);
+  } else {
+    await writePrices(game, read(`${game}.json`).cards.map((c) => c[4]).filter(Boolean));
+  }
+}
+
+/* ---- Page de présentation (decouvrir.html) : cotes du jour des trois cartes de l'animation ---- */
+// La page ne peut appeler que son propre site (CSP connect-src 'self') : la cote Magic (Scryfall,
+// qui republie Cardmarket chaque jour) est donc relevée ici, le même jour que le price guide.
+const LANDING = { pokemon: 'base1-4', magic: 'ltr/246', lorcana: 'crd_e74ef94562b9440e8dd95ada098728d6' };
+try {
+  const out = {};
+  const pkm = read('pokemon-prices.json'), cm = read('pokemon-cm.json');
+  const [set, n] = [LANDING.pokemon.slice(0, LANDING.pokemon.lastIndexOf('-')), LANDING.pokemon.slice(LANDING.pokemon.lastIndexOf('-') + 1)];
+  const pRow = pkm.prices[cm.sets[set]?.[n]];
+  if (pRow?.[2] > 0) out.pokemon = pRow[2];
+  const lor = read('lorcana-prices.json');
+  const lRow = lor.prices[read('lorcana.json').cards.find((c) => c[0] === LANDING.lorcana)?.[4]];
+  if (lRow?.[2] > 0) out.lorcana = lRow[2];
+  const res = await fetch(`https://api.scryfall.com/cards/${LANDING.magic}`, { headers: { 'User-Agent': 'CardScanIndexer/1.0', Accept: 'application/json' } });
+  const eur = res.ok ? Number((await res.json()).prices?.eur) : NaN;
+  if (eur > 0) out.magic = eur;
+  const date = [pkm.date, lor.date].sort()[0]; // la plus ancienne des sources
+  fs.writeFileSync(path.join(DATA, 'landing-prices.json'), JSON.stringify({ date, prices: out }));
+  console.log(`Page de présentation : ${JSON.stringify(out)} (${date})`);
+} catch (e) {
+  console.warn(`! Cotes de la page de présentation non mises à jour : ${e.message}`);
+}

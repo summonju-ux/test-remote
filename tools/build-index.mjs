@@ -209,18 +209,34 @@ export async function listLorcana() {
   return cards.map((c) => ({ ...c, meta: [c.id, c.name, c.setName, c.number, null, c.idProduct || null] }));
 }
 
-/** Prix Cardmarket du jour pour les produits reliés (fichier séparé, rafraîchissable seul). */
-export async function writePrices(game, ids) {
-  const { createdAt, priceGuides } = await get(`${CM}/priceGuide/price_guide_${CM_GAME[game]}.json`);
+/**
+ * Prix Cardmarket du jour pour les produits reliés (fichier séparé, rafraîchissable seul : build-prices.mjs).
+ * Ligne par produit : [moyenne, plus bas, tendance, moy. 1 j, moy. 7 j, moy. 30 j, tendance foil]
+ * Pokémon : la 7e colonne est la tendance « reverse holo », suivie de [moyenne, plus bas, moy. 1 j, moy. 7 j,
+ * moy. 30 j] reverse holo — seulement pour les produits de `reverse` (cartes qui existent en reverse holo).
+ * Les colonnes vides en fin de ligne sont omises.
+ */
+const PRICE_GAME = { pokemon: 6, onepiece: 18, lorcana: 19 };
+export async function writePrices(game, ids, reverse = []) {
+  const { createdAt, priceGuides } = await get(`${CM}/priceGuide/price_guide_${PRICE_GAME[game]}.json`);
+  if (!createdAt || !Array.isArray(priceGuides)) throw new Error(`${game} : price guide illisible`);
   const want = new Set(ids);
+  const rev = new Set(reverse);
+  const v = (x) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : null);
   const prices = {};
   for (const p of priceGuides) {
     if (!want.has(p.idProduct)) continue;
-    // [moyenne, plus bas, tendance, moy. 1 j, moy. 7 j, moy. 30 j, tendance foil]
-    prices[p.idProduct] = [p.avg, p.low, p.trend, p.avg1, p.avg7, p.avg30, p['trend-foil'] || null];
+    const row = [p.avg, p.low, p.trend, p.avg1, p.avg7, p.avg30].map(v);
+    if (game === 'pokemon') {
+      if (rev.has(p.idProduct)) row.push(...[p['trend-holo'], p['avg-holo'], p['low-holo'], p['avg1-holo'], p['avg7-holo'], p['avg30-holo']].map(v));
+    } else row.push(v(p['trend-foil']));
+    while (row.length && row[row.length - 1] === null) row.pop();
+    if (row.length) prices[p.idProduct] = row;
   }
-  fs.writeFileSync(path.join(DATA, `${game}-prices.json`), JSON.stringify({ date: createdAt.slice(0, 10), prices }));
-  console.log(`Prix Cardmarket du ${createdAt.slice(0, 10)} : ${Object.keys(prices).length} produits`);
+  const date = createdAt.slice(0, 10);
+  fs.writeFileSync(path.join(DATA, `${game}-prices.json`), JSON.stringify({ date, prices }));
+  console.log(`${game} : prix Cardmarket du ${date}, ${Object.keys(prices).length}/${want.size} produits`);
+  return date;
 }
 
 /* ---------- Empreintes ---------- */
