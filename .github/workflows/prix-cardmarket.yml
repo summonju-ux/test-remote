@@ -1,7 +1,12 @@
 # Met à jour chaque nuit les prix Cardmarket servis par CardScan (GitHub Pages, branche gh-pages).
 # Le price guide public de Cardmarket est publié vers 01:45 UTC ; on passe à 05:17 UTC.
 # Rafraîchit : data/pokemon-prices.json, data/onepiece-prices.json, data/lorcana-prices.json,
-# data/sealed-<jeu>.json (5 jeux) et data/landing-prices.json, puis pousse sur gh-pages si quelque chose a changé.
+# data/sealed-<jeu>.json (5 jeux), data/landing-prices.json et l'historique des cotes data/history/
+# (un relevé par jour, voir tools/build-history.mjs), puis pousse sur gh-pages si quelque chose a changé.
+# Le lundi (ou à la demande), relie d'abord les nouvelles extensions Pokémon aux produits Cardmarket
+# (data/pokemon-cm.json, tools/build-pokemon-map.mjs) : les liens existants ne sont jamais remplacés et,
+# si la couverture baisse de plus de 1 %, le fichier n'est pas modifié et la tâche finit en échec
+# (les prix du jour sont tout de même publiés).
 # Lancement manuel possible : onglet Actions → « Prix Cardmarket quotidiens » → Run workflow.
 name: Prix Cardmarket quotidiens
 
@@ -9,6 +14,11 @@ on:
   schedule:
     - cron: '17 5 * * *'
   workflow_dispatch:
+    inputs:
+      pokemon_map:
+        description: 'Relier aussi les nouvelles extensions Pokémon (fait automatiquement le lundi)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -20,7 +30,7 @@ concurrency:
 jobs:
   prix:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,7 +46,29 @@ jobs:
         working-directory: tools
         run: npm ci
 
-      - name: Prix du jour (cartes, scellés, page de présentation)
+      # Cotes pokemontcg.io servant à contrôler les nouveaux liens (service souvent en panne) :
+      # gardées d'une semaine à l'autre ; sans elles, aucun nouveau lien n'est ajouté.
+      - name: Cache des cotes de contrôle Pokémon
+        uses: actions/cache@v4
+        with:
+          path: data/.cache-pokemon-ref.json
+          key: pokemon-ref-${{ github.run_id }}
+          restore-keys: pokemon-ref-
+
+      - name: Nouvelles extensions Pokémon (le lundi)
+        id: map
+        continue-on-error: true
+        working-directory: tools
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.pokemon_map }}
+        run: |
+          if [ "$(date -u +%u)" = 1 ] || [ "$FORCE" = "true" ]; then
+            npm run pokemon-map
+          else
+            echo "Pas lundi : liens Pokémon inchangés."
+          fi
+
+      - name: Prix du jour (cartes, scellés, page de présentation) et historique
         working-directory: tools
         run: npm run prices
 
@@ -44,10 +76,16 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/*-prices.json data/sealed-*.json data/landing-prices.json
+          git add data/*-prices.json data/sealed-*.json data/landing-prices.json data/pokemon-cm.json data/history
           if git diff --cached --quiet; then
             echo "Aucun changement de prix."
             exit 0
           fi
           git commit -m "Prix Cardmarket du $(date -u +%F)"
           git push origin HEAD:gh-pages
+
+      - name: Signaler l'échec des liens Pokémon
+        if: steps.map.outcome == 'failure'
+        run: |
+          echo "::error::Liens Pokémon ↔ Cardmarket non mis à jour (couverture en baisse ou erreur) : voir l'étape « Nouvelles extensions Pokémon ». Les prix du jour ont été publiés."
+          exit 1
