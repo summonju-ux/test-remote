@@ -162,7 +162,15 @@ export function analyze(source, sw, sh, fallback, zone) {
       hashes.push(cardHash(warpCard(full, W, H, q, CARD_W, CARD_H)));
       hashes.push(cardHash(warpCard(full, W, H, flip180(q), CARD_W, CARD_H))); // carte à l'envers
     }
-    return { hashes: hashes.concat(zoneHashes), quad: c.map(([x, y]) => [x / k, y / k]) };
+    // autres contours plausibles (un trait intérieur de la carte, le bandeau du nom, peut l'emporter sur le vrai bord)
+    for (const alt of det.alts || []) {
+      const q = alt.map(([x, y]) => [x / f, y / f]);
+      hashes.push(cardHash(warpCard(full, W, H, q, CARD_W, CARD_H)));
+      hashes.push(cardHash(warpCard(full, W, H, flip180(q), CARD_W, CARD_H)));
+    }
+    // et le cadre de visée, comme sans bords détectés
+    const extra = fallback && !zone ? hashesOf(source, ...fallback) : [];
+    return { hashes: hashes.concat(zoneHashes, extra), quad: c.map(([x, y]) => [x / k, y / k]) };
   }
   if (zone) return { hashes: zoneHashes, quad: null, zone: true };
   return { hashes: fallback ? hashesOf(source, ...fallback) : [], quad: null };

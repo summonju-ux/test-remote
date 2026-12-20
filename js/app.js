@@ -1116,10 +1116,18 @@ function cardFromMeta(game, [id, name, set, number, image]) {
 }
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
+/** Avance du meilleur résultat sur la première carte d'un autre nom (les réimpressions d'une même carte ne comptent pas). */
+const GAP_OK = 30;
+function nameGap(matches) {
+  const b = matches[0];
+  if (!b) return 0;
+  const other = matches.find((m) => m.meta[1] !== b.meta[1]);
+  return other ? other.score - b.score : 512 - b.score;
+}
 const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: null, misses: 0 };
 
 /** Affiche le résultat d'un scan (feuille « peek ») et va chercher les prix des candidates. */
-async function showMatches(matches, { auto, ms } = {}) {
+async function showMatches(matches, { auto, ms, confident = false } = {}) {
   const game = state.game;
   // on ne garde que les candidats crédibles et proches du meilleur
   const good = matches.length ? matches.filter((m) => m.score <= MAYBE && m.score <= matches[0].score + 35) : [];
@@ -1131,7 +1139,7 @@ async function showMatches(matches, { auto, ms } = {}) {
   // une même illustration peut exister dans plusieurs extensions : on garde l'ordre des scores
   const seq = ++state.searchSeq;
   const cands = good.slice(0, 4).map((m) => applyFr(cardFromMeta(game, m.meta), m.fr)); // m.fr : impression française reconnue
-  const sure = good[0].score <= SURE || cands.length === 1;
+  const sure = good[0].score <= SURE || cands.length === 1 || (confident && good[0].score <= MAYBE);
   state.results = cands; state.resultsNotice = '';
   setStatus(sure ? `Reconnue : ${cands[0].name}` : 'Plusieurs cartes possibles : choisissez la bonne.');
   $('#search-input').value = cands[0].name;
@@ -1162,15 +1170,18 @@ async function scanOnce({ auto = false } = {}) {
     const ms = performance.now() - t0; // temps réel de reconnaissance de cette image
     if (game !== state.game) return; // jeu changé pendant l'analyse
     const best = matches[0];
-    if (DEBUG) console.log('[scan]', quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'affichée:', scan.shownId, 'ratés:', scan.misses);
+    const gap = nameGap(matches);
+    // reconnue : score franc, ou score moyen mais nettement devant toute autre carte (photo réelle : reflets, flou, angle)
+    const confident = !!best && (best.score <= SURE || (best.score <= MAYBE && gap >= GAP_OK));
+    if (DEBUG) console.log('[scan]', quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'écart:', gap, confident ? 'OK' : '', 'affichée:', scan.shownId, 'ratés:', scan.misses);
     if (auto) {
       // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
-      if (!best || best.score > SURE) { if (++scan.misses >= 3) scan.shownId = null; }
+      if (!confident) { if (++scan.misses >= 3) scan.shownId = null; }
       else scan.misses = 0;
       if (best && best.meta[0] === scan.shownId) return;
       // en continu : on n'ouvre que si la même carte est vue deux fois de suite (ou très sûre)
-      const stable = best && best.score <= SURE && (best.meta[0] === scan.lastId || best.score <= SURE - 30);
-      scan.lastId = best && best.score <= SURE ? best.meta[0] : null;
+      const stable = confident && (best.meta[0] === scan.lastId || best.score <= SURE - 30);
+      scan.lastId = confident ? best.meta[0] : null;
       if (!stable) return;
       scan.lastId = null;
       scan.shownId = best.meta[0];
@@ -1181,7 +1192,7 @@ async function scanOnce({ auto = false } = {}) {
       }
       // une carte : la feuille de résultat s'affiche (ou se met à jour) et le scan continue derrière
     }
-    await showMatches(matches, { auto, ms });
+    await showMatches(matches, { auto, ms, confident });
   } catch (e) {
     console.error(e);
     setStatus(e.message || 'Une erreur est survenue, réessayez.');

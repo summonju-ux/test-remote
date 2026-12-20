@@ -150,6 +150,7 @@ function support(near, w, h, p, q, withMag = false) {
   return withMag ? [frac, hit ? sum / hit : 0] : frac;
 }
 
+const ALTS = 3; // quadrilatères candidats conservés
 export function detectCard(rgba, w, h) {
   const g = grayBlur(rgba, w, h);
   const { edge, near, gx, gy, weight } = edges(g, w, h);
@@ -167,6 +168,14 @@ export function detectCard(rgba, w, h) {
   }
 
   let best = null;
+  const top = []; // meilleurs quadrilatères distincts : la reconnaissance choisit celui qui ressemble à une carte connue
+  const keep = (cand) => {
+    const same = (a, b) => a.corners.every((p) => b.corners.some((q) => dist(p, q) < 0.04 * minDim));
+    const i = top.findIndex((t) => same(t, cand));
+    if (i >= 0) { if (cand.score > top[i].score) top[i] = cand; } else top.push(cand);
+    top.sort((a, b) => b.score - a.score);
+    if (top.length > ALTS) top.length = ALTS;
+  };
   const margin = 0.06 * minDim; // une carte peut dépasser un peu du bord de l'image
   for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
     const [a1, a2, ta] = pairs[i], [b1, b2, tb] = pairs[j];
@@ -188,7 +197,8 @@ export function detectCard(rgba, w, h) {
     const mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, my = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
     const off = Math.hypot(mx - w / 2, my - h / 2) / Math.hypot(w / 2, h / 2);
     const bound = area * (1 - Math.abs(ratio - CARD_RATIO)) * (1 - 0.7 * off);
-    if (best && bound <= best.score) continue; // ne peut pas faire mieux, même avec des bords parfaits
+    // ne peut pas entrer dans le trio de tête, même avec des bords parfaits
+    if (top.length >= ALTS && bound <= top[top.length - 1].score) continue;
     const sup = [];
     for (let k = 0; k < 4; k++) {
       sup.push(support(near, w, h, c[k], c[(k + 1) % 4]));
@@ -198,10 +208,12 @@ export function detectCard(rgba, w, h) {
     const mean = (sup[0] + sup[1] + sup[2] + sup[3]) / 4;
     if (mean < 0.55) continue;
     const score = bound * mean * mean;
-    if (!best || score > best.score) best = { corners: c, score, support: mean, sides: s };
+    keep({ corners: c, score, support: mean, sides: s });
   }
+  best = top[0];
   if (!best) return null;
-  return { corners: orient(refine(near, w, h, best.corners)), score: best.score, support: best.support };
+  const alts = top.slice(1).filter((t) => t.score >= 0.25 * best.score).map((t) => orient(refine(near, w, h, t.corners)));
+  return { corners: orient(refine(near, w, h, best.corners)), score: best.score, support: best.support, alts };
 }
 
 /**
