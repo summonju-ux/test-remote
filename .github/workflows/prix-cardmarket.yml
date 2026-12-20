@@ -21,8 +21,8 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
+# Aucun droit par défaut : seul le job de publication reçoit l'écriture.
+permissions: {}
 
 concurrency:
   group: prix-cardmarket
@@ -32,12 +32,17 @@ jobs:
   prix:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      # Actions épinglées par empreinte (tag v4). Le jeton n'est pas laissé dans .git/config :
+      # le code des dépendances npm ne peut pas s'en servir ; il n'est fourni qu'à l'étape de publication.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: gh-pages
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -45,12 +50,12 @@ jobs:
 
       - name: Dépendances des outils
         working-directory: tools
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # Cotes pokemontcg.io servant à contrôler les nouveaux liens (service souvent en panne) :
       # gardées d'une semaine à l'autre ; sans elles, aucun nouveau lien n'est ajouté.
       - name: Cache des cotes de contrôle Pokémon
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: data/.cache-pokemon-ref.json
           key: pokemon-ref-${{ github.run_id }}
@@ -74,6 +79,9 @@ jobs:
         run: npm run prices
 
       - name: Publier si les prix ont changé
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -83,7 +91,7 @@ jobs:
             exit 0
           fi
           git commit -m "Prix Cardmarket du $(date -u +%F)"
-          git push origin HEAD:gh-pages
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:gh-pages
 
       - name: Signaler l'échec des liens Pokémon
         if: steps.map.outcome == 'failure'
