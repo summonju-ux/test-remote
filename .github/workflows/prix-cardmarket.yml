@@ -1,8 +1,9 @@
 # Met à jour chaque nuit les prix Cardmarket servis par CardScan (GitHub Pages, branche gh-pages).
 # Le price guide public de Cardmarket est publié vers 01:45 UTC ; on passe à 05:17 UTC.
 # Rafraîchit : data/pokemon-prices.json, data/onepiece-prices.json, data/lorcana-prices.json,
-# data/sealed-<jeu>.json (5 jeux), data/landing-prices.json et l'historique des cotes data/history/
-# (un relevé par jour, voir tools/build-history.mjs), puis pousse sur gh-pages si quelque chose a changé.
+# data/sealed-<jeu>.json (5 jeux), data/landing-prices.json, l'historique des cotes data/history/
+# (un relevé par jour, voir tools/build-history.mjs), les tendances du marché data/movers-<jeu>.json
+# et le taux de change BCE data/fx.json (tools/build-movers.mjs), puis pousse sur gh-pages si quelque chose a changé.
 # Le lundi (ou à la demande), relie d'abord les nouvelles extensions Pokémon aux produits Cardmarket
 # (data/pokemon-cm.json, tools/build-pokemon-map.mjs) : les liens existants ne sont jamais remplacés et,
 # si la couverture baisse de plus de 1 %, le fichier n'est pas modifié et la tâche finit en échec
@@ -68,7 +69,7 @@ jobs:
             echo "Pas lundi : liens Pokémon inchangés."
           fi
 
-      - name: Prix du jour (cartes, scellés, page de présentation) et historique
+      - name: Prix du jour (cartes, scellés, page de présentation), historique et tendances
         working-directory: tools
         run: npm run prices
 
@@ -76,7 +77,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/*-prices.json data/sealed-*.json data/landing-prices.json data/pokemon-cm.json data/history
+          git add data/*-prices.json data/sealed-*.json data/landing-prices.json data/pokemon-cm.json data/history data/movers-*.json data/fx.json
           if git diff --cached --quiet; then
             echo "Aucun changement de prix."
             exit 0
