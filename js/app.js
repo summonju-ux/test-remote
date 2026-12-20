@@ -1,4 +1,4 @@
-import { searchCards, fetchCard, safeUrl, safeImage } from './api.js';
+import { searchCards, fetchCard, safeUrl, safeImage, largeImage } from './api.js';
 import { loadBase, analyze, hashesOf, recognize, SURE, MAYBE } from './recognizer.js';
 import { startDemo } from './demo.js';
 import { $, esc, eur, today, GAME_LABEL, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
@@ -201,9 +201,21 @@ function renderSplit(items, total) {
   box.querySelectorAll('.coll-split__seg').forEach((el, i) => el.style.setProperty('flex-grow', String(parts[i][1] / total)));
 }
 
-function collThumb(card) {
-  const src = safeImage(card.image);
-  return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`
+/* Grande image indisponible (CDN de la source) : on retombe sur la miniature locale. */
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (t instanceof HTMLImageElement && t.dataset.fallback) {
+    const fb = t.dataset.fallback; delete t.dataset.fallback;
+    t.removeAttribute('srcset'); t.src = fb;
+  }
+}, true);
+/** Miniature de la collection : petite image, et la grande dès que l'écran est dense ou en grille. */
+function collThumb(card, big = false) {
+  const small = safeImage(card.image), large = largeImage(card);
+  const src = big ? (large || small) : small;
+  const hd = !big && large && large !== small ? ` srcset="${esc(small)} 1x, ${esc(large)} 2x"` : '';
+  const fb = small && src !== small ? ` data-fallback="${esc(small)}"` : '';
+  return src ? `<img src="${esc(src)}"${hd}${fb} alt="" loading="lazy" decoding="async">`
     : `<span class="coll-noimg">${card.kind === 'sealed' ? COLL_ICON.sealed : ''}</span>`;
 }
 function collPrice(card, price) {
@@ -230,7 +242,7 @@ function collRow(it, showGame) {
 function collTile(it, showGame) {
   const c = it.card;
   return `<button type="button" class="coll-tile" data-key="${esc(it.key)}" data-game="${esc(c.game)}">
-    <span class="coll-tile__img">${collThumb(c)}${it.qty > 1 ? `<span class="tag coll-tile__qty">×${it.qty}</span>` : ''}${showGame ? '<span class="game-dot coll-tile__dot" aria-hidden="true"></span>' : ''}</span>
+    <span class="coll-tile__img">${collThumb(c, true)}${it.qty > 1 ? `<span class="tag coll-tile__qty">×${it.qty}</span>` : ''}${showGame ? '<span class="game-dot coll-tile__dot" aria-hidden="true"></span>' : ''}</span>
     <span class="coll-tile__name">${esc(c.name)}</span>
     ${collPrice(c, unitValue(it))}
   </button>`;
@@ -514,8 +526,9 @@ function detailHtml(card, item) {
   const heroPrice = chosenF ? chosenF.price : card.mainPrice;
   const series = chartSeries(card, item);
   const period = pickPeriod(series);
-  const src = safeImage(card.imageLarge) || safeImage(card.image);
-  const img = src ? `<img src="${esc(src)}" alt="${esc(card.name)}">`
+  const src = largeImage(card) || safeImage(card.image);
+  const small = safeImage(card.image);
+  const img = src ? `<img src="${esc(src)}"${small && small !== src ? ` data-fallback="${esc(small)}"` : ''} alt="${esc(card.name)}">`
     : `<div class="noimg big">${card.kind === 'sealed' ? '<span aria-hidden="true">▣</span>' : ''}</div>`;
   const label = card.priceFrom ? 'À partir de' : 'Prix tendance';
   const hasPrice = !card.light && Number.isFinite(heroPrice);

@@ -2,7 +2,7 @@
 // Les prix passent toujours par le réseau d'abord ; les fichiers de prix du site (data/*-prices.json,
 // data/pokemon-cm.json…) et l'historique des cotes (data/history/…, mis à jour chaque nuit) sont gardés au
 // passage en secours hors ligne, comme les bases de cartes.
-const CACHE = 'cardscan-v17';
+const CACHE = 'cardscan-v18';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/history.js', 'js/hash.js', 'js/recognizer.js', 'js/detect.js', 'js/demo.js', 'js/frame-guard.js', 'js/core.js', 'css/base.css', 'fonts/archivo.css', 'fonts/archivo-latin.woff2', 'fonts/archivo-latin-ext.woff2', 'js/features/index.js',
   'js/features/my-copy.js', 'js/features/portfolio.js', 'js/features/sets.js', 'js/features/decks.js', 'js/features/sealed.js', 'js/features/explore.js', 'js/onboarding.js',
   'css/features.css', 'css/features/my-copy.css', 'css/features/portfolio.css', 'css/features/sets.css', 'css/features/decks.css', 'css/features/sealed.css', 'css/features/explore.css', 'css/onboarding.css',
