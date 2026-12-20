@@ -68,3 +68,18 @@
 .mc-bell { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mc-bb { padding: 0 3px; }
 .mc-bb.hot { color: var(--on-gold); background: var(--accent); border-color: var(--accent); }
+
+/* Carte gradée (fiche) et badge « PSA 10 » */
+.mc-grade { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mc-check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--text); cursor: pointer; }
+.mc-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
+.mc-grade-form { margin-top: 6px; }
+.mc-grade-form[hidden] { display: none; }
+.mc-grade-form .mc-hint { margin: 0; }
+.mc-field label small { font-weight: var(--fw-regular); color: var(--text-3); }
+.mc-cert-line { margin: 0; }
+.mc-cert-line:empty { display: none; }
+.mc-cert { display: inline-flex; align-items: center; min-height: 44px; color: var(--gold-text); font-size: var(--fs-sm); font-weight: var(--fw-bold);
+  text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.mc-summary dt small { font-weight: var(--fw-regular); }
+.mc-bg { color: var(--text); border-color: var(--text); }

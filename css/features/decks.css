@@ -168,3 +168,8 @@
 .dk-sec.dk-flash { animation: dk-flash .9s var(--ease); }
 @keyframes dk-flash { from { box-shadow: 0 0 0 2px var(--up); } to { box-shadow: 0 0 0 2px transparent; } }
 @media (prefers-reduced-motion: reduce) { .dk-sec.dk-flash { animation: none; } }
+
+/* Cartes manquantes : acheter sur Cardmarket (panneau : css/features/sets.css, .cmx) / copier la liste */
+.dk-buy-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dk-buy-actions .btn { flex: 1 1 12rem; gap: var(--sp-2); }
+.dk-buy[hidden] { display: none; }

@@ -1,14 +1,16 @@
 // Module « explore » : onglet Explorer = catalogues du jeu choisi dans la barre du haut,
-// en deux segments : Séries (js/features/sets.js) | Scellés (js/features/sealed.js).
+// en trois segments : Séries (js/features/sets.js) | Scellés (js/features/sealed.js) | Tendances (js/features/market.js).
 // Chaque segment exporte un « volet » { mount(el), show(), isActive?() } ; le dernier segment ouvert est mémorisé.
 import { $, $$, load, store, hooks } from '../core.js';
 import { pane as setsPane } from './sets.js';
 import { pane as sealedPane } from './sealed.js';
+import { pane as marketPane, init as initMarket } from './market.js';
 
 const SEG_KEY = 'cardscan.explore.v1';
 const SEGMENTS = [
   { id: 'sets', label: 'Séries', pane: setsPane },
   { id: 'sealed', label: 'Scellés', pane: sealedPane },
+  { id: 'market', label: 'Tendances', pane: marketPane },
 ];
 const ICON = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/><path d="M8.5 11h5M11 8.5v5"/></svg>';
 
@@ -72,7 +74,9 @@ function mount(el) {
   });
 }
 
-export function init() {
+export function init(app) {
+  // module « market » (tendances + prix TCGplayer de la fiche) : initialisé ici, avec son volet
+  try { initMarket(app); } catch (e) { console.error('Module market :', e); }
   hooks.views.push({
     id: 'explore',
     label: 'Explorer',

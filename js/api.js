@@ -21,7 +21,7 @@ const YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
 // vers Cardmarket pour les liens, et des hôtes connus (ou les miniatures du site) pour les images.
 
 const CM_PATH = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana' };
-const IMG_HOSTS = ['cards.lorcast.io', 'optcgapi.com', 'images.pokemontcg.io', 'images.scrydex.com', 'cards.scryfall.io'];
+const IMG_HOSTS = ['assets.tcgdex.net', 'cards.lorcast.io', 'optcgapi.com', 'images.pokemontcg.io', 'images.scrydex.com', 'cards.scryfall.io'];
 
 export const cmSearchUrl = (game, q) =>
   `https://www.cardmarket.com/fr/${CM_PATH[game] || 'Pokemon'}/Products/Search?searchString=${encodeURIComponent(q || '')}`;
@@ -61,6 +61,18 @@ export function safeImage(src) {
 const finishes = (list) => list.filter(([, , v]) => Number.isFinite(v) && v > 0).map(([id, label, price]) => ({ id, label, price }));
 
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
+
+/* Prix TCGplayer (marché américain, en dollars), affichés en option dans la fiche (js/features/market.js).
+   Champs facultatifs d'une carte normalisée : usd, usdFoil (nombres > 0), usdDate ('AAAA-MM-JJ', si la source
+   date ses prix ; pokemontcg.io les republie parfois avec des mois de retard). Absents s'il n'y a pas de prix. */
+function usdFields(usd, usdFoil, usdDate) {
+  const o = {};
+  const a = num(usd), b = num(usdFoil);
+  if (a > 0) o.usd = a;
+  if (b > 0) o.usdFoil = b;
+  if ((o.usd || o.usdFoil) && usdDate) o.usdDate = usdDate;
+  return o;
+}
 
 // Messages d'erreur en langage courant (jamais de code HTTP ni de nom d'API à l'écran)
 export const MSG_DOWN = 'Service des prix indisponible, réessayez dans un instant.';
@@ -181,7 +193,7 @@ async function lookupMagicFr(list) {
   } catch { /* nom français facultatif */ }
 }
 
-function normalizeMagic(c) {
+export function normalizeMagic(c) {
   const face = c.image_uris ? c : (c.card_faces && c.card_faces[0]) || {};
   const img = face.image_uris || {};
   const eur = num(c.prices?.eur);
@@ -211,6 +223,7 @@ function normalizeMagic(c) {
     trend: [], // Scryfall ne fournit qu'un prix instantané
     priceLive: true, // Scryfall republie les prix Cardmarket chaque jour (pas de date par carte)
     priceSource: 'Scryfall',
+    ...usdFields(c.prices?.usd, c.prices?.usd_foil ?? c.prices?.usd_etched),
   };
   return setFr(card, frPrinted(c) || (c.oracle_id ? cachedFr(`magic:${c.oracle_id}`) : ''));
 }
@@ -451,10 +464,20 @@ function normalizePokemon(c, guide) {
     cardmarketUrl: safeUrl(c.cardmarket?.url, { game: 'pokemon', name: c.name }),
     supertype: c.supertype,
     ...f,
+    ...pokemonUsd(c.tcgplayer),
   };
 }
 
-const PKM_SELECT = 'id,name,number,rarity,set,images,cardmarket,supertype';
+/** TCGplayer via pokemontcg.io : prix « market » de la version de base (normale, sinon holo…) et du reverse holo. */
+function pokemonUsd(t) {
+  const p = t?.prices;
+  if (!p || typeof p !== 'object') return {};
+  const v = (k) => num(p[k]?.market) || num(p[k]?.mid);
+  const base = ['normal', 'holofoil', '1stEditionHolofoil', 'unlimitedHolofoil', '1stEditionNormal'].map(v).find((x) => x > 0);
+  return usdFields(base, v('reverseHolofoil'), isoDay(t.updatedAt));
+}
+
+const PKM_SELECT = 'id,name,number,rarity,set,images,cardmarket,tcgplayer,supertype';
 
 async function pokemonQuery(q, orderBy = '-set.releaseDate', pageSize = 60) {
   const url = `${POKEMON}/cards?q=${encodeURIComponent(q)}&orderBy=${orderBy}&pageSize=${pageSize}&select=${PKM_SELECT}`;
@@ -672,6 +695,7 @@ function normalizeYugioh(c, imageId) {
     editions: sets.map((e) => ({ name: e.set_name, code: e.set_code, rarity: e.set_rarity })),
     priceLive: true, // YGOPRODeck : prix Cardmarket relevés chaque jour (pas de date par carte)
     priceSource: 'YGOPRODeck',
+    ...usdFields(c.card_prices?.[0]?.tcgplayer_price), // TCGplayer : le moins cher, toutes éditions
   };
   return setFr(card, fr || cachedFr(`yugioh:${c.id}`));
 }

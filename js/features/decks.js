@@ -4,7 +4,8 @@
 // `card` est un instantané léger de la carte (id, game, name, set, number, image, imageId, mainPrice, cardmarketUrl,
 // supertype?, type?) pris à l'ajout ; « Actualiser les prix du deck » le met à jour.
 import { esc, eur, GAME_LABEL, GAMES, isGame, keyOf, load, store, on, hooks, toast } from '../core.js';
-import { safeImage } from '../api.js';
+import { safeImage, largeImage } from '../api.js';
+import { renderBuyPanel, copyText, ICON_CART } from './cm-export.js';
 
 const KEY = 'cardscan.decks.v1';
 const MAX_DECKS = 100;
@@ -17,7 +18,7 @@ const RESULTS_SHOWN = 8; // résultats affichés avant « Afficher les autres »
 let app;
 let decks = [];
 let root = null;                 // <section> de l'onglet
-const ui = { deckId: null, newOpen: false, renaming: null, results: [], resultsFor: '', busy: false, msg: '' };
+const ui = { deckId: null, newOpen: false, renaming: null, results: [], resultsFor: '', busy: false, msg: '', buyOpen: false };
 const lastDeck = {};             // dernier deck choisi par jeu (fiche)
 const fresh = new Map();         // key -> carte complète récupérée pendant la session
 const searchCache = new Map();   // `${game}|${texte}` -> résultats
@@ -350,8 +351,11 @@ async function search(game, text) {
 /* ---------------- Rendu : liste des decks ---------------- */
 
 function thumb(c, cls = 'dk-thumb') {
-  const src = safeImage(c.image);
-  return src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<span class="${cls} dk-noimg" aria-hidden="true"></span>`;
+  // petite image, grande en 2x (écrans denses) ; data-fallback : repli géré par js/app.js
+  const small = safeImage(c.image), large = largeImage(c);
+  const src = small || large;
+  const hd = small && large && large !== small ? ` srcset="${esc(small)} 1x, ${esc(large)} 2x"` : '';
+  return src ? `<img class="${cls}" src="${esc(src)}"${hd} alt="" loading="lazy" decoding="async">` : `<span class="${cls} dk-noimg" aria-hidden="true"></span>`;
 }
 
 function gameOptions(sel) {
@@ -454,6 +458,7 @@ function renderDeck(deck) {
       <div class="dk-dtitle" data-part="title"></div>
     </header>
     <div data-part="summary"></div>
+    <div class="dk-buy" id="dk-buy" data-part="buy" hidden></div>
     <div class="dk-tools">
       <button type="button" class="btn" data-refresh aria-label="Actualiser les prix du deck">Actualiser</button>
       <button type="button" class="btn" data-toggle="import" aria-expanded="false" aria-controls="dk-import">Importer</button>
@@ -517,7 +522,9 @@ function updateDeck(deck) {
       <p><strong>${have} / ${s.count}</strong> possédées${s.missing ? ` · ${plural(s.missing, 'manquante', 'manquantes')}` : ''}</p></div>` : ''}
     <div class="dk-own-mode"><span class="dk-own-label" id="dk-own-label">Compter comme possédée</span>
       ${seg('own-mode', 'Compter comme possédée', [['name', 'Toute version'], ['exact', 'Version exacte']], deck.exact ? 'exact' : 'name')}</div>
-    ${s.missing ? `<button type="button" class="btn btn--block" data-copy-missing>${ICON_COPY}Copier la liste des manquantes</button>` : ''}
+    ${s.missing ? `<div class="dk-buy-actions">
+      <button type="button" class="btn btn--primary" data-buy-toggle aria-expanded="${ui.buyOpen}" aria-controls="dk-buy">${ICON_CART}<span>Acheter sur Cardmarket</span></button>
+      <button type="button" class="btn" data-copy-missing>${ICON_COPY}<span>Copier la liste des manquantes</span></button></div>` : ''}
     <details class="dk-rules"${ui.rulesOpen ? ' open' : ''}>
       <summary>Règles du format${ws.length ? ` <span class="tag tag--down">${plural(ws.length, 'alerte', 'alertes')}</span>` : ''}</summary>
       ${deck.game === 'magic' ? `<div class="dk-own-mode"><span class="dk-own-label">Format</span>
@@ -541,6 +548,24 @@ function updateDeck(deck) {
   }
   renderResults(deck);
   updateExport(deck);
+  updateBuy(deck, own, state, s);
+}
+
+/** Panneau « Acheter sur Cardmarket » (cartes manquantes du deck), ouvert par le bouton du résumé. */
+function updateBuy(deck, own, state, s) {
+  const box = part('buy');
+  if (!box) return;
+  const show = ui.buyOpen && s.missing > 0;
+  box.hidden = !show;
+  if (!show) { box.innerHTML = ''; box.dataset.sig = ''; return; }
+  const lines = deck.cards.filter((l) => state.get(l).missing).map((l) => ({ qty: state.get(l).missing, name: baseName(l.card), number: l.card.number }));
+  const sig = JSON.stringify([lines, s.missingCost, s.missingUnpriced]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  renderBuyPanel(box, {
+    game: deck.game, title: deck.name, count: s.missing, lines, plain: missingText(deck, own),
+    cost: costText(s.missingCost, s.missingUnpriced),
+  });
 }
 
 function lineHtml(l, st) {
@@ -733,18 +758,6 @@ async function refreshDeck(deck) {
   }
 }
 
-/** Copie dans le presse-papiers (repli : zone de texte temporaire) ; renvoie true si c'est fait. */
-async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* refusé : repli */ }
-  const ta = document.createElement('textarea');
-  ta.value = text; ta.setAttribute('readonly', ''); ta.className = 'visually-hidden';
-  document.body.appendChild(ta); ta.select();
-  let ok = false;
-  try { ok = document.execCommand('copy'); } catch { /* refusé */ }
-  ta.remove();
-  return ok;
-}
-
 /** Copie + toast ; si la copie est refusée, montre le texte sélectionné pour une copie à la main. */
 async function copyWithToast(text, okMsg, deck) {
   if (await copyText(text)) { toast(okMsg, { tone: 'success' }); return; }
@@ -783,7 +796,7 @@ function bindView() {
       return;
     }
     if ('newCancel' in ds) { ui.newOpen = false; renderList(); root.querySelector('[data-new]')?.focus(); return; }
-    if (ds.open) { ui.deckId = ds.open; ui.renaming = null; render(); window.scrollTo(0, 0); root.querySelector('.dk-back')?.focus(); return; }
+    if (ds.open) { ui.deckId = ds.open; ui.renaming = null; ui.buyOpen = false; render(); window.scrollTo(0, 0); root.querySelector('.dk-back')?.focus(); return; }
     if (ds.rename) { ui.renaming = ds.rename; renderList(); return; }
     if ('renameCancel' in ds) {
       const id = ui.renaming;
@@ -842,6 +855,13 @@ function bindView() {
       if (ds.fmt === 'commander') deck.format = 'commander'; else delete deck.format;
       save(deck); updateDeck(deck);
       root.querySelector(`[data-fmt="${ds.fmt}"]`)?.focus();
+      return;
+    }
+    if ('buyToggle' in ds) {
+      ui.buyOpen = !ui.buyOpen;
+      updateDeck(deck);
+      root.querySelector('[data-buy-toggle]')?.focus();
+      if (ui.buyOpen) part('buy')?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       return;
     }
     if ('copyMissing' in ds) {

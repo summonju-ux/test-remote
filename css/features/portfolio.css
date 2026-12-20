@@ -285,3 +285,39 @@ button.coll-banner { cursor: pointer; }
   .pf-trend__pct { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .coll-hero__refresh.is-busy svg { animation: none; } }
+
+/* Import depuis une autre appli (js/features/import-ui.js) */
+.imp .pf-actions .btn { min-height: var(--hit); }
+.imp-paste { margin-top: var(--sp-3); }
+.imp-paste[hidden] { display: none; }
+.imp-label { display: block; margin-bottom: 4px; color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.imp-paste textarea, .imp select { width: 100%; min-height: var(--control-h); padding: 8px 12px; border: 2px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--surface-1); color: var(--text); font: inherit; font-size: var(--fs-base); }
+.imp-paste textarea { min-height: 120px; resize: vertical; font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--fs-sm); }
+.imp-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); }
+.imp-row .imp-label { flex: 1 0 100%; margin: 0; }
+.imp-row select { flex: 1 1 160px; width: auto; }
+.imp-row .btn { flex: 1 1 auto; }
+.imp-box { margin-top: var(--sp-3); }
+.imp-box > p { margin: 0 0 var(--sp-2); }
+.imp-k { display: block; color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.imp-format strong { font-family: var(--font-display); font-weight: var(--fw-black); font-stretch: 112%; font-size: var(--fs-md); }
+.imp-counts { font-variant-numeric: tabular-nums; }
+.imp-sum { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin: 0 0 var(--sp-2); padding: 0; }
+.imp-sum li { display: flex; flex-direction: column; padding: var(--sp-2); border-radius: var(--r-md); background: var(--surface-2); font-size: var(--fs-sm); min-width: 0; }
+.imp-sum strong { font-family: var(--font-display); font-weight: var(--fw-black); font-stretch: 112%; font-size: var(--fs-lg, 1.25rem); font-variant-numeric: tabular-nums; }
+.imp-sum small { color: var(--text-2); font-size: var(--fs-xs); }
+.imp-det { margin: var(--sp-2) 0; }
+.imp-det summary { min-height: var(--hit); display: flex; align-items: center; cursor: pointer; font-weight: var(--fw-bold); font-size: var(--fs-sm); }
+.imp-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; font-size: var(--fs-sm); }
+.imp-list li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.imp-list small { display: block; color: var(--text-2); font-size: var(--fs-xs); }
+.imp-line { color: var(--text-3); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.imp-opts { display: grid; gap: 0; margin-top: var(--sp-2); }
+.imp-check { display: flex; align-items: center; gap: 10px; min-height: var(--hit); font-size: var(--fs-md); cursor: pointer; }
+.imp-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
+.imp-progress { display: block; width: 100%; height: 12px; margin: var(--sp-2) 0; accent-color: var(--gold); }
+.imp-prog { color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.imp-stop { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.imp-err { margin-top: var(--sp-2); }
+@media (max-width: 350px) { .imp-sum { grid-template-columns: minmax(0, 1fr); } }

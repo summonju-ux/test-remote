@@ -1,4 +1,4 @@
-/* Onglet Explorer (js/features/explore.js) : segments Séries | Scellés.
+/* Onglet Explorer (js/features/explore.js) : segments Séries | Scellés | Tendances.
    Le jeu se choisit avec le sélecteur global de la barre du haut. */
 .xp-head { position: sticky; top: calc(var(--topbar-h) + var(--safe-t) - 1px); z-index: 4;
   margin: calc(-1 * var(--sp-3)) calc(-1 * var(--gutter)) var(--sp-4); padding: var(--sp-1) var(--gutter) var(--sp-4);

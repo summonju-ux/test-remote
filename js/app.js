@@ -1,5 +1,6 @@
 import { searchCards, fetchCard, safeUrl, safeImage, largeImage } from './api.js';
 import { loadBase, analyze, hashesOf, recognize, SURE, MAYBE } from './recognizer.js';
+import { applyFr } from './fr-cards.js';
 import { startDemo } from './demo.js';
 import { $, esc, eur, today, GAME_LABEL, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
 import { initOnboarding } from './onboarding.js';
@@ -511,6 +512,11 @@ function focusKey(el) {
   return d ? `details[data-dsec="${CSS.escape(d.dataset.dsec)}"] > summary` : null;
 }
 
+/** Lignes de prix complémentaires sous le prix vedette (hooks.priceLines : (card, finish) -> html, ex. TCGplayer). */
+function priceLinesHtml(card, finish) {
+  return (hooks.priceLines || []).map((f) => { try { return f(card, finish) || ''; } catch (e) { console.error(e); return ''; } }).join('');
+}
+
 function dsecHtml(id, title, summary, body, { titleHtml = false } = {}) {
   return `<details class="dsec" data-dsec="${esc(id)}"${detailUI.open.has(id) ? ' open' : ''}>
     <summary class="dsec__sum"><span class="dsec__title">${titleHtml ? title : esc(title)}</span>${summary ? `<span class="dsec__val">${esc(summary)}</span>` : ''}${ICON.chev}</summary>
@@ -579,6 +585,7 @@ function detailHtml(card, item) {
         ${priceBlock}
         <p class="dt-var" data-var>${hasPrice ? varHtml(period) : ''}</p>
         ${priceDateHtml(card)}
+        ${priceLinesHtml(card, chosen)}
       </div>
     </div>
     ${versions}
@@ -702,6 +709,7 @@ function detailClick(e, card) {
     retry.disabled = true; retry.textContent = 'Chargement…';
     refreshCard(card).then((full) => {
       if (!full) throw new Error('introuvable');
+      if (card.printLang) for (const k of ['printLang', 'image', 'imageLarge', 'imageEn', 'imageEnLarge', 'nameFr', 'setFr', 'numberFr', 'imageFr', 'imageFrLarge', 'tcgdexId', 'priceNote']) if (card[k] !== undefined) full[k] = card[k];
       replaceCard(card, full);
       const item = findItem(full);
       if (item) { item.card = full; pushHistory(item, full.mainPrice); saveCollection(); }
@@ -976,7 +984,7 @@ function peekAdd() {
   const c = peek.card;
   if (!c) return;
   const wasNew = !findItem(c);
-  addToCollection(c, peek.finish ? { finish: peek.finish } : {});
+  addToCollection(c, { ...(peek.finish ? { finish: peek.finish } : {}), ...(c.printLang ? { lang: c.printLang } : {}) }); // impression reconnue (ex. française)
   if (!state.demo) navigator.vibrate?.(40);
   toast(`Ajoutée : ${c.name}`, { tone: 'success', action: 'Annuler', onAction: () => undoAdd(c, wasNew) });
   setStatus(`Ajoutée à la collection : ${c.name}. Montrez la carte suivante.`);
@@ -1118,7 +1126,7 @@ async function showMatches(matches, { auto, ms } = {}) {
   }
   // une même illustration peut exister dans plusieurs extensions : on garde l'ordre des scores
   const seq = ++state.searchSeq;
-  const cands = good.slice(0, 4).map((m) => cardFromMeta(game, m.meta));
+  const cands = good.slice(0, 4).map((m) => applyFr(cardFromMeta(game, m.meta), m.fr)); // m.fr : impression française reconnue
   const sure = good[0].score <= SURE || cands.length === 1;
   state.results = cands; state.resultsNotice = '';
   setStatus(sure ? `Reconnue : ${cands[0].name}` : 'Plusieurs cartes possibles : choisissez la bonne.');
@@ -1127,10 +1135,10 @@ async function showMatches(matches, { auto, ms } = {}) {
   showPeek(cands, { sure, ms });
   if (sure && !state.demo) navigator.vibrate?.(60);
   // prix (en parallèle)
-  await Promise.all(cands.map(async (c) => {
+  await Promise.all(cands.map(async (c, i) => {
     try {
       const full = await fetchCard(game, c.id, c.imageId);
-      if (full && seq === state.searchSeq) replaceCard(c, full);
+      if (full && seq === state.searchSeq) replaceCard(c, applyFr(full, good[i].fr));
     } catch (e) { console.warn(e); }
   }));
 }
@@ -1164,7 +1172,7 @@ async function scanOnce({ auto = false } = {}) {
       scan.shownId = best.meta[0];
       if (state.support) { // rafale : pas de fiche, la carte rejoint la pile et le scan continue
         if (quad) state.zone = quad;
-        addToBatch(best.meta);
+        addToBatch(best.meta, best.fr);
         return;
       }
       // une carte : la feuille de résultat s'affiche (ou se met à jour) et le scan continue derrière
@@ -1264,9 +1272,9 @@ function initBatchOpts() {
   });
 }
 
-async function addToBatch(meta) {
+async function addToBatch(meta, fr) {
   const game = state.game;
-  const card = cardFromMeta(game, meta);
+  const card = applyFr(cardFromMeta(game, meta), fr);
   let it = state.batch.find((x) => x.key === keyOf(card));
   const dup = !!it;
   if (it) { it.qty += 1; state.batch = [it, ...state.batch.filter((x) => x !== it)]; } // remonte en tête
@@ -1506,7 +1514,7 @@ $('#btn-batch-add').addEventListener('click', () => {
   if (batchOpts.condition) extra.condition = batchOpts.condition;
   if (batchOpts.lang) extra.lang = batchOpts.lang;
   if (Number.isFinite(batchOpts.buyPrice)) extra.buyPrice = batchOpts.buyPrice;
-  for (const it of state.batch) for (let i = 0; i < it.qty; i++, n++) addToCollection(it.card, { ...extra });
+  for (const it of state.batch) for (let i = 0; i < it.qty; i++, n++) addToCollection(it.card, { ...(it.card.printLang ? { lang: it.card.printLang } : {}), ...extra });
   batchBump = null;
   state.batch = []; saveBatch();
   toast(`${n} carte${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''} à la collection`, { tone: 'success', action: 'Voir', onAction: () => showView('collection') });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://images.pokemontcg.io https://images.scrydex.com https://cards.scryfall.io https://cards.lorcast.io https://optcgapi.com; connect-src 'self' https://api.scryfall.com https://api.pokemontcg.io https://db.ygoprodeck.com; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://images.pokemontcg.io https://images.scrydex.com https://cards.scryfall.io https://cards.lorcast.io https://optcgapi.com https://assets.tcgdex.net; connect-src 'self' https://api.scryfall.com https://api.pokemontcg.io https://db.ygoprodeck.com; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <script src="js/frame-guard.js"></script>
   <meta name="theme-color" content="#15110c">
@@ -133,7 +133,7 @@
           <h2 class="visually-hidden" id="coll-title">Ma collection</h2>
           <p class="coll-hero__meta"><span id="collection-count">0 élément</span><span id="collection-fresh"></span></p>
           <button type="button" class="icon-btn coll-hero__refresh" id="btn-refresh" aria-label="Actualiser les cotes" title="Actualiser les cotes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20 5v6.5h-6.5"/></svg><span class="coll-hero__progress" id="refresh-progress"></span></button>
-          <button type="button" class="icon-btn" id="btn-coll-menu" aria-haspopup="dialog" aria-controls="coll-sheet" aria-label="Plus : alertes, sauvegarde et export, statistiques" title="Plus d'options"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
+          <button type="button" class="icon-btn" id="btn-coll-menu" aria-haspopup="dialog" aria-controls="coll-sheet" aria-label="Plus : alertes, listes d'échange, sauvegarde et export, statistiques" title="Plus d'options"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
         </div>
         <div class="coll-hero__value">
           <p class="price price--hero" id="collection-total">0,00 €</p>

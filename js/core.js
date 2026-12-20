@@ -36,7 +36,8 @@ export function store(key, value) {
 /* ---------- État de chaque exemplaire possédé ---------- */
 // Champs d'un élément de collection : { key, card, qty, addedAt, history: [{d, v}],
 //   condition?: 'NM'|'EX'|'GD'|'LP'|'PL'|'PO', lang?: string, finish?: string (id d'une card.finishes),
-//   buyPrice?: number (prix d'achat unitaire), notes?: string, alert?: { above?: number, below?: number } }
+//   buyPrice?: number (prix d'achat unitaire), notes?: string, alert?: { above?: number, below?: number },
+//   graded?: { co, grade, cert?, value? } (carte gradée, voir js/features/grading.js) }
 // `card.kind` vaut 'sealed' pour un produit scellé (coffret, display, booster…).
 
 /** États (barème Cardmarket) et coefficient indicatif appliqué au prix tendance (proche du Near Mint). */
@@ -63,6 +64,9 @@ export const LANGS = [['fr', 'Français'], ['en', 'Anglais'], ['ja', 'Japonais']
 
 /** Prix unitaire de référence d'un exemplaire : version choisie, puis état. null si inconnu. */
 export function unitValue(item) {
+  // carte gradée (js/features/grading.js) : la valeur saisie à la main remplace la cote calculée
+  const gv = item.graded?.value;
+  if (Number.isFinite(gv) && gv >= 0) return gv;
   const c = item.card;
   let p = c.mainPrice;
   if (item.finish && Array.isArray(c.finishes)) {
@@ -93,6 +97,7 @@ export const hooks = {
   collectionTransform: null, // (items) -> items affichés (tri, filtres) ; un seul module en a la charge
   rowBadges: [],          // (item) -> html court affiché sous le prix d'une ligne de collection
   priceProviders: [],     // { test(card) -> bool, fetch(card) -> Promise<card|null> } pour actualiser une cote
+  priceLines: [],         // (card, finish) -> html : lignes de prix complémentaires sous le prix vedette (ex. TCGplayer)
 };
 
 /* ---------- Toast (retour transitoire) ---------- */

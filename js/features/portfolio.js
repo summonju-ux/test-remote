@@ -5,6 +5,8 @@ import {
   CONDITIONS, conditionOf, LANGS, unitValue, itemValue, hooks, on,
 } from '../core.js';
 import { safeUrl, safeImage, fold, pokemonFrNamer } from '../api.js';
+import { cleanGraded, graderOf, fmtGrade } from './grading.js';
+import { importPanel, initImport } from './import-ui.js';
 
 const SNAP_KEY = 'cardscan.portfolio.v1';
 const VIEW_KEY = 'cardscan.portfolio.view.v1';
@@ -552,7 +554,8 @@ function textCell(v) {
 }
 function toCsv(items) {
   const head = ['Jeu', 'Nom', 'Extension', 'Numéro', 'Version', 'État', 'Langue', 'Quantité',
-    'Prix unitaire estimé (€)', 'Valeur (€)', "Prix d'achat unitaire (€)", 'Plus-value (€)', 'Lien Cardmarket'];
+    'Prix unitaire estimé (€)', 'Valeur (€)', "Prix d'achat unitaire (€)", 'Plus-value (€)', 'Lien Cardmarket',
+    'Gradée (société)', 'Note', 'N° de certificat', 'Valeur gradée saisie (€)'];
   const rows = items.map((it) => {
     const c = it.card;
     const fin_ = it.finish && Array.isArray(c.finishes) ? c.finishes.find((f) => f.id === it.finish) : null;
@@ -566,9 +569,15 @@ function toCsv(items) {
       String(it.qty), num2(u), u === null ? '' : num2(itemValue(it)),
       num2(fin(it.buyPrice) ? it.buyPrice : null), g ? num2(g.diff) : '',
       textCell(safeUrl(c.cardmarketUrl, c)),
+      ...gradeCells(it),
     ].join(';');
   });
   return '\uFEFF' + [head.map(textCell).join(';'), ...rows].join('\r\n') + '\r\n';
+}
+function gradeCells(it) {
+  const g = cleanGraded(it.graded);
+  if (!g) return ['', '', '', ''];
+  return [textCell(graderOf(g.co).label), textCell(fmtGrade(g.grade)), textCell(g.cert || ''), num2(g.value ?? null)];
 }
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -596,7 +605,7 @@ function copyPrimitives(src, known) {
 }
 const CARD_KEYS = new Set(['id', 'game', 'name', 'set', 'setCode', 'number', 'rarity', 'image', 'imageLarge', 'cardmarketUrl',
   'prices', 'mainPrice', 'finishes', 'editions', 'trend', 'kind']);
-const ITEM_KEYS = new Set(['key', 'card', 'qty', 'addedAt', 'history', 'condition', 'lang', 'finish', 'buyPrice', 'notes', 'alert']);
+const ITEM_KEYS = new Set(['key', 'card', 'qty', 'addedAt', 'history', 'condition', 'lang', 'finish', 'buyPrice', 'notes', 'alert', 'graded']);
 
 /** Même logique que readList (app.js), en plus strict : liste blanche des champs, types vérifiés. */
 function cleanItem(it) {
@@ -638,6 +647,8 @@ function cleanItem(it) {
   if (typeof it.finish === 'string' && card.finishes?.some((f) => f.id === it.finish)) item.finish = it.finish;
   if (fin(it.buyPrice) && it.buyPrice >= 0) item.buyPrice = it.buyPrice;
   if (typeof it.notes === 'string' && it.notes) item.notes = it.notes.slice(0, 500);
+  const graded = card.kind === 'sealed' ? null : cleanGraded(it.graded); // carte gradée : société, note, certificat, valeur
+  if (graded) item.graded = graded;
   if (it.alert && typeof it.alert === 'object') {
     const al = {};
     if (fin(it.alert.above) && it.alert.above > 0) al.above = it.alert.above;
@@ -848,7 +859,9 @@ function rowBadge(item) {
 
 export function init(a) {
   app = a;
+  initImport(a);
   hooks.collectionPanels.push(
+    importPanel, // « Importer depuis une autre appli », juste après Sauvegarde et export
     { id: 'pf-trend', slot: 'head', order: 0, render: renderTrend, bind: bindTrend },
     { id: 'pf-remind', slot: 'banner', order: 10, render: renderRemind, bind: bindRemind },
     { id: 'pf-tools', slot: 'toolbar', order: 40, render: renderTools, bind: bindTools },

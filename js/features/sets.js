@@ -4,7 +4,8 @@
 // Sources : Pokémon → pokemontcg.io (cartes) + price guide Cardmarket (prix, voir api.js) ; Magic → Scryfall ; Yu-Gi-Oh! → YGOPRODeck ;
 // One Piece et Lorcana → base locale (data/<jeu>.json) + price guide Cardmarket (data/<jeu>-prices.json).
 import { esc, eur, GAME_LABEL, CM_GAME, isGame, keyOf, itemValue, load, store, on } from '../core.js';
-import { safeUrl, safeImage, ygoImage, fold, nameRank, loadPokemonGuide, pokemonGuideRow } from '../api.js';
+import { safeUrl, safeImage, largeImage, ygoImage, fold, nameRank, loadPokemonGuide, pokemonGuideRow } from '../api.js';
+import { renderBuyPanel, ICON_CART } from './cm-export.js';
 
 const SCRYFALL = 'https://api.scryfall.com';
 const PTCG = 'https://api.pokemontcg.io/v2';
@@ -27,6 +28,9 @@ const CHEVRON = '<svg class="sets-chev" aria-hidden="true" viewBox="0 0 24 24"><
 const BACK = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>';
 const TICK = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const GRID_ICO = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>';
+const BINDER_ICO = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="3.5" width="15" height="17" rx="2"/><path d="M9 3.5v17M3 7.5h3M3 12h3M3 16.5h3"/></svg>';
+const PREV_ICO = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>';
+const NEXT_ICO = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 const LIST_ICO = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg>';
 
 /* ---------------- Utilitaires ---------------- */
@@ -325,12 +329,14 @@ async function ownedBySet(game, sets) {
 let app;
 const ui = {
   root: null, mounted: false, game: null, screen: 'list', query: '', listLimit: LIST_PAGE,
-  set: null, filter: 'all', limit: PAGE, gridSig: '', listScroll: 0, dirty: false, busyKey: null, seq: 0,
+  set: null, filter: 'all', limit: PAGE, gridSig: '', listScroll: 0, dirty: false, busyKey: null, seq: 0, buyOpen: false,
 };
 const prefs = load(PREFS_KEY, {}, (v) => v && typeof v === 'object' && !Array.isArray(v));
-ui.view = prefs.view === 'list' ? 'list' : 'grid';
+ui.view = ['list', 'binder'].includes(prefs.view) ? prefs.view : 'grid';
 ui.sort = ['number', 'price-desc', 'price-asc'].includes(prefs.sort) ? prefs.sort : 'number';
-const savePrefs = () => store(PREFS_KEY, { view: ui.view, sort: ui.sort });
+ui.binderCols = prefs.binder === 4 ? 4 : 3;   // classeur : 3×3 (9 pochettes) ou 4×3 (12)
+ui.page = 0;                                  // page du classeur affichée
+const savePrefs = () => store(PREFS_KEY, { view: ui.view, sort: ui.sort, binder: ui.binderCols });
 
 // visible = onglet Explorer affiché et segment « Séries » choisi (fourni par js/features/explore.js)
 export const pane = { mount: mountPane, show: showPane, isVisible: () => false };
@@ -350,7 +356,7 @@ function renderList() {
   const r = ui.root;
   const seq = ++ui.seq;
   r.innerHTML = `<div class="sets-wrap">
-    <p class="screen-sub sets-intro">Chaque extension ${esc(GAME_LABEL[ui.game])} carte par carte : ce qui vous manque, ce que vaut ce que vous avez.</p>
+    <p class="screen-sub sets-intro">Chaque extension ${esc(GAME_LABEL[ui.game])} carte par carte, en grille, en liste ou page par page comme dans un classeur : ce qui vous manque, ce que vaut ce que vous avez.</p>
     <form class="sets-search xp-search" role="search" data-sform>
       <label class="visually-hidden" for="sets-q">Rechercher une extension</label>
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
@@ -421,8 +427,9 @@ function fillList() {
 
 /* ----- Écran 2 : une extension ----- */
 
+const byNumber = (a, b) => collator.compare(a.number, b.number) || collator.compare(a.name, b.name);
 function sortCards(cards) {
-  const byNum = (a, b) => collator.compare(a.number, b.number) || collator.compare(a.name, b.name);
+  const byNum = byNumber;
   const list = cards.slice();
   if (ui.sort === 'number') return list.sort(byNum);
   const dir = ui.sort === 'price-desc' ? -1 : 1;
@@ -455,9 +462,11 @@ function renderSet() {
     <div class="sets-nav"><button type="button" class="btn btn--ghost sets-back" data-back>${BACK}<span>Séries</span></button><span class="sets-game" data-game="${esc(game)}"><span class="game-dot" aria-hidden="true"></span>${esc(GAME_LABEL[game])}</span></div>
     <header class="sets-title"><h2 tabindex="-1" data-title>${esc(s.name)}</h2>${meta ? `<p>${esc(meta)}</p>` : ''}</header>
     <div data-summary></div>
+    <div class="sets-buy" data-buy hidden></div>
     <div class="sets-tools">
       <div class="seg seg--block sets-seg" role="group" aria-label="Afficher" data-filters></div>
       <div class="sets-tools-row">
+        <p class="sets-bnd-lead" data-bnd-lead>Vue classeur : toutes les cartes dans l'ordre des numéros.</p>
         <label class="sets-sort"><span class="visually-hidden">Trier les cartes</span>
           <select class="select" data-sort>
             <option value="number"${ui.sort === 'number' ? ' selected' : ''}>Par numéro</option>
@@ -467,6 +476,7 @@ function renderSet() {
         <div class="seg sets-viewtog" role="group" aria-label="Présentation">
           <button type="button" data-view-mode="grid" aria-pressed="${ui.view === 'grid'}" aria-label="Grille">${GRID_ICO}</button>
           <button type="button" data-view-mode="list" aria-pressed="${ui.view === 'list'}" aria-label="Liste">${LIST_ICO}</button>
+          <button type="button" data-view-mode="binder" aria-pressed="${ui.view === 'binder'}" aria-label="Classeur">${BINDER_ICO}</button>
         </div>
       </div>
     </div>
@@ -513,22 +523,48 @@ function updateSet(entry) {
       <div><dt>Valeur de mes cartes</dt><dd>${loading ? '<span class="sets-wait">calcul…</span>' : eur(ownedValue)}</dd></div>
       <div><dt>Pour compléter</dt><dd>${loading ? '<span class="sets-wait">calcul…</span>' : entry.noPrices || (missing.length && !missPriced.length) ? '—' : eur(missValue)}</dd>${unpriced && !loading && !entry.noPrices && missing.length ? `<dd class="sets-fine">${plural(unpriced, 'carte')} sans prix</dd>` : ''}</div>
     </dl>
+    ${!loading && missing.length ? `<button type="button" class="btn sets-buy-btn" data-buy-toggle aria-expanded="${ui.buyOpen}" aria-controls="sets-buy">${ICON_CART}<span>${ui.buyOpen ? 'Masquer l\'achat' : 'Acheter sur Cardmarket'}</span></button>` : ''}
   </section>`;
+
+  // panneau « Acheter sur Cardmarket » : cartes manquantes de la série
+  const buy = r.querySelector('[data-buy]');
+  buy.id = 'sets-buy';
+  const showBuy = ui.buyOpen && !loading && missing.length > 0;
+  buy.hidden = !showBuy;
+  const buySig = showBuy ? `${missing.length}|${missing.map((c) => c.id).join(',')}` : '';
+  if (showBuy && buy.dataset.sig !== buySig) {
+    buy.dataset.sig = buySig;
+    const sorted = missing.slice().sort(byNumber);
+    renderBuyPanel(buy, {
+      game: ui.game, title: ui.set.name, count: missing.length,
+      lines: sorted.map((c) => ({ qty: 1, name: c.name, number: c.number })),
+      plain: sorted.map((c) => `1 ${c.name}${c.number ? ` (${ui.set.code && !c.number.startsWith(ui.set.code) ? `${ui.set.code} ` : ''}${c.number})` : ''}`).join('\n'),
+      cost: entry.noPrices || !missPriced.length ? '' : `${eur(missValue)}${unpriced ? ` <small>(${plural(unpriced, 'carte')} sans prix)</small>` : ''}`,
+    });
+  } else if (!showBuy) { buy.dataset.sig = ''; buy.innerHTML = ''; }
 
   const counts = { all: cards.length, owned: have, missing: missing.length };
   r.querySelector('[data-filters]').innerHTML = [['all', 'Toutes'], ['owned', 'Possédées'], ['missing', 'Manquantes']].map(([id, label]) =>
     `<button type="button" data-filter="${id}" aria-pressed="${ui.filter === id}">${label} <span class="count">${counts[id]}</span></button>`).join('');
 
+  const binder = ui.view === 'binder';
+  r.querySelector('[data-filters]').hidden = binder;
+  r.querySelector('.sets-sort').hidden = binder;
+  r.querySelector('[data-bnd-lead]').hidden = !binder;
+
   const status = r.querySelector('[data-status]');
   status.innerHTML = loading ? `<span class="sets-spin" aria-hidden="true"></span>Chargement des cartes${cards.length ? ` : ${cards.length} / ${entry.total || '?'}` : '…'}` : '';
 
-  const pool = ui.filter === 'owned' ? ownedCards : ui.filter === 'missing' ? missing : cards;
+  const pool = binder ? [] : ui.filter === 'owned' ? ownedCards : ui.filter === 'missing' ? missing : cards;
   const sorted = sortCards(pool);
   const shown = sorted.slice(0, ui.limit);
   const sig = `${ui.view}|${ui.sort}|${ui.filter}|${shown.map((c) => `${c.id}${owned.has(keyOf(c)) ? '+' + owned.get(keyOf(c)).qty : ''}`).join(',')}`;
   const box = r.querySelector('[data-cards]');
   if (entry.status === 'error' && !cards.length) {
-    box.innerHTML = errorBox(entry.error, 'cards');
+    box.innerHTML = errorBox(entry.error, 'cards'); ui.gridSig = '';
+  } else if (binder) {
+    ui.gridSig = '';
+    updateBinder(box, cards, owned, loading);
   } else if (sig !== ui.gridSig) {
     ui.gridSig = sig;
     const tag = ui.view === 'grid' ? 'sets-grid' : 'sets-lines';
@@ -543,16 +579,27 @@ function updateSet(entry) {
     ${rest > 0 ? `<button type="button" class="btn ghost sets-more" data-more>Afficher ${Math.min(PAGE, rest)} cartes de plus <span>(${rest} restantes)</span></button>` : ''}
     ${entry.status === 'error' && cards.length ? errorBox(`Chargement interrompu (${cards.length} cartes reçues). ${entry.error}`, 'cards') : ''}
     ${entry.noPrices ? `<div class="sets-error" role="alert"><p>Prix indisponibles : ${esc(entry.noPrices)} Liste des cartes tirée de la base de l'appli.</p><button type="button" class="btn" data-retry="cards">Réessayer</button></div>` : ''}
-    <p class="note">${esc(srcNote)} « Valeur de mes cartes » tient compte de vos quantités, versions et états ; « Pour compléter » additionne le prix d'un exemplaire de chaque carte manquante dont le prix est connu. Touchez une carte pour sa fiche.</p>`;
+    <p class="note">${esc(srcNote)} « Valeur de mes cartes » tient compte de vos quantités, versions et états ; « Pour compléter » additionne le prix d'un exemplaire de chaque carte manquante dont le prix est connu. Touchez une carte pour sa fiche.${binder ? ' Classeur : changez de page avec les flèches, en glissant ou avec les touches ← et →.' : ''}</p>`;
 }
 
 function errorBox(msg, what) {
   return `<div class="sets-error" role="alert"><p>${esc(msg)}</p><button type="button" class="btn" data-retry="${what}">Réessayer</button></div>`;
 }
 
-function thumb(c) {
-  const src = safeImage(c.image);
-  return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : '<span class="sets-noimg"></span>';
+/**
+ * Image d'une carte : grande image (net en grille et dans le classeur), petite en secours (data-fallback, repris
+ * par l'écouteur global de js/app.js) ; en liste, petite image et grande en 2x.
+ */
+function cardImg(c, { big = true, extra = '' } = {}) {
+  const small = safeImage(c.image), large = largeImage(c);
+  const src = big ? (large || small) : (small || large);
+  if (!src) return '';
+  const hd = !big && large && small && large !== small ? ` srcset="${esc(small)} 1x, ${esc(large)} 2x"` : '';
+  const fb = small && src !== small ? ` data-fallback="${esc(small)}" data-hd="${esc(src)}"` : '';
+  return `<img src="${esc(src)}"${hd}${fb} alt="" loading="lazy" decoding="async"${extra}>`;
+}
+function thumb(c, big = true) {
+  return cardImg(c, { big }) || '<span class="sets-noimg"></span>';
 }
 function priceHtml(c) {
   if (c.mainPrice === null) return '<span class="sets-noprice">sans prix</span>';
@@ -571,11 +618,211 @@ function tile(c, item) {
 function line(c, item) {
   const has = !!item;
   return `<li><button type="button" class="card-row sets-line ${has ? 'is-owned' : 'is-missing'}" data-key="${esc(keyOf(c))}">
-    <span class="sets-thumb">${thumb(c)}</span>
+    <span class="sets-thumb">${thumb(c, false)}</span>
     <span class="meta"><span class="name">${esc(c.name)}</span><span class="set">${esc(c.number || '—')}${c.rarity ? ' · ' + esc(c.rarity) : ''}</span></span>
     <span class="price">${priceHtml(c)}<small class="${has ? 'sets-have' : ''}">${has ? `${TICK}Possédée${item.qty > 1 ? ` ×${item.qty}` : ''}` : 'Manquante'}</small></span>
   </button></li>`;
 }
+
+/* ----- Vue « Classeur » : pages de 9 (3×3) ou 12 (4×3) pochettes, dans l'ordre des numéros ----- */
+// Seules la page affichée et ses deux voisines sont dans le DOM (images lazy) ; on change de page avec les
+// boutons, la liste des pages, un glisser horizontal ou les touches ←/→ (Début/Fin, Page préc./suiv.).
+
+const bnd = { cards: [], owned: new Map(), sig: '', drag: null, anim: null, pending: false, swallow: false };
+const perPage = () => ui.binderCols * 3;
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function slot(c, item) {
+  const num = c.number || '—';
+  // « OP01-013 (parallèle) » : numéro court en filigrane, la précision passe sous le nom
+  const cut = num.indexOf(' ');
+  let short = cut > 0 ? num.slice(0, cut) : num;
+  // « OP01-077 », « ST10-005 » : seul le numéro dans la série tient en filigrane (le code est le même sur toute la page)
+  const m = /^[A-Z]{1,4}\d{1,3}-(\d+[A-Z]?)$/.exec(short);
+  if (m) short = m[1];
+  const extra = cut > 0 ? num.slice(cut + 1).replace(/^\((.*)\)$/, '$1') : '';
+  const txt = `<span class="sets-slot-num">${esc(short)}</span><span class="sets-slot-name">${esc(c.name)}${extra ? ` <em>${esc(extra)}</em>` : ''}</span>`;
+  if (item) {
+    const img = cardImg(c, { extra: ' draggable="false"' });
+    return `<li><button type="button" class="sets-slot is-owned" data-key="${esc(keyOf(c))}" aria-label="N° ${esc(num)}, ${esc(c.name)}, possédée${item.qty > 1 ? `, ${item.qty} exemplaires` : ''}">
+      ${img || `<span class="sets-slot-txt">${txt}</span>`}
+      ${item.qty > 1 ? `<span class="sets-slot-qty" aria-hidden="true">×${item.qty}</span>` : ''}</button></li>`;
+  }
+  return `<li><button type="button" class="sets-slot is-missing" data-key="${esc(keyOf(c))}" aria-label="N° ${esc(num)}, ${esc(c.name)}, manquante">
+    <span class="sets-slot-txt" aria-hidden="true">${txt}</span></button></li>`;
+}
+
+function pageHtml(p, current) {
+  const n = perPage();
+  const list = bnd.cards.slice(p * n, p * n + n);
+  const fill = Array.from({ length: n - list.length }, () => '<li class="sets-slot is-empty" aria-hidden="true"></li>').join('');
+  const off = p !== current;
+  return `<ol class="sets-bnd-page cols-${ui.binderCols}" data-bpage="${p}"${off ? ' aria-hidden="true" inert' : ` aria-label="Page ${p + 1}"`}>${list.map((c) => slot(c, bnd.owned.get(keyOf(c)))).join('')}${fill}</ol>`;
+}
+
+function pageCount() { return Math.max(1, Math.ceil(bnd.cards.length / perPage())); }
+
+function updateBinder(box, cards, owned, loading) {
+  bnd.cards = cards.slice().sort(byNumber);
+  bnd.owned = owned;
+  bnd.loading = loading;
+  if (!cards.length) {
+    bnd.sig = '';
+    box.innerHTML = loading ? '' : '<p class="empty">Aucune carte connue pour cette extension.</p>';
+    return;
+  }
+  if (!box.querySelector('.sets-binder')) {
+    bnd.sig = '';
+    box.innerHTML = `<section class="sets-binder" data-game="${esc(ui.game)}" aria-roledescription="classeur" aria-label="Classeur de la série">
+      <div class="sets-bnd-bar">
+        <button type="button" class="btn sets-bnd-nav" data-bgo="-1" aria-label="Page précédente">${PREV_ICO}</button>
+        <label class="sets-bnd-pick"><span class="visually-hidden">Aller à la page</span><select class="select" data-bjump></select></label>
+        <button type="button" class="btn sets-bnd-nav" data-bgo="1" aria-label="Page suivante">${NEXT_ICO}</button>
+      </div>
+      <div class="sets-bnd-view" data-bview><div class="sets-bnd-track" data-btrack></div></div>
+      <div class="sets-bnd-foot">
+        <p class="sets-bnd-count" data-bcount aria-live="polite"></p>
+        <div class="seg sets-bnd-size" role="group" aria-label="Pochettes par page">
+          <button type="button" data-bcols="3" aria-pressed="${ui.binderCols === 3}">3×3</button>
+          <button type="button" data-bcols="4" aria-pressed="${ui.binderCols === 4}">4×3</button>
+        </div>
+      </div>
+    </section>`;
+  }
+  drawBinder();
+}
+
+/** Redessine les pages (courante ± 1), la liste des pages et le compteur si quelque chose a changé. */
+function drawBinder(force = false) {
+  const b = ui.root.querySelector('.sets-binder');
+  if (!b) return;
+  if (bnd.drag || bnd.anim) { bnd.pending = true; return; }
+  const total = pageCount();
+  ui.page = Math.max(0, Math.min(ui.page, total - 1));
+  const p = ui.page, n = perPage();
+  const from = Math.max(0, p - 1), to = Math.min(total - 1, p + 1);
+  const ownSig = (i) => bnd.cards.slice(i * n, i * n + n).map((c) => `${c.id}${bnd.owned.has(keyOf(c)) ? '+' + bnd.owned.get(keyOf(c)).qty : ''}`).join(',');
+  const sig = `${ui.binderCols}|${p}|${total}|${ownSig(from)}|${ownSig(p)}|${ownSig(to)}`;
+  if (sig === bnd.sig && !force) return;
+  bnd.sig = sig;
+
+  const track = b.querySelector('[data-btrack]');
+  let html = '';
+  for (let i = from; i <= to; i++) html += pageHtml(i, p);
+  track.innerHTML = html;
+  track.style.transition = 'none';
+  track.style.transform = `translateX(${-(p - from) * 100}%)`;
+  track.dataset.base = String(p - from);
+
+  // liste des pages : « Page 3 / 23 », avec les possédées de chaque page
+  const sel = b.querySelector('[data-bjump]');
+  const opts = [];
+  for (let i = 0; i < total; i++) {
+    const list = bnd.cards.slice(i * n, i * n + n);
+    const have = list.filter((c) => bnd.owned.has(keyOf(c))).length;
+    // libellé court (tient à 320 px) ; les possédées de la page : compteur sous le classeur et nom accessible
+    opts.push(`<option value="${i}"${i === p ? ' selected' : ''} aria-label="Page ${i + 1} sur ${total}, ${have} possédée${have > 1 ? 's' : ''} sur ${list.length}">Page ${i + 1} / ${total}${bnd.loading && i === total - 1 ? "…" : ""}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  sel.value = String(p);
+
+  const cur = bnd.cards.slice(p * n, p * n + n);
+  const have = cur.filter((c) => bnd.owned.has(keyOf(c))).length;
+  const short = (c) => String(c?.number || '').split(' ')[0];
+  const first = short(cur[0]), last = short(cur[cur.length - 1]);
+  b.querySelector('[data-bcount]').innerHTML = `<strong>Page ${p + 1} / ${total}</strong> · ${have}/${cur.length} possédée${have > 1 ? 's' : ''}${first ? ` <span>(n° ${esc(first)}${last && last !== first ? ` à ${esc(last)}` : ''})</span>` : ''}`;
+  const prev = b.querySelector('[data-bgo="-1"]'), next = b.querySelector('[data-bgo="1"]');
+  // bouton désactivé alors qu'il a le focus (première / dernière page) : le focus passe à la liste des pages
+  const lost = (p === 0 && document.activeElement === prev) || (p >= total - 1 && document.activeElement === next);
+  prev.disabled = p === 0; next.disabled = p >= total - 1;
+  if (lost) sel.focus();
+}
+
+/** Va à la page `to` (animée si c'est la voisine). */
+function goPage(to, { focus } = {}) {
+  const total = pageCount();
+  to = Math.max(0, Math.min(total - 1, to));
+  const b = ui.root.querySelector('.sets-binder');
+  if (!b || to === ui.page || bnd.anim) return;
+  const track = b.querySelector('[data-btrack]');
+  const dir = to > ui.page ? 1 : -1;
+  const finish = () => {
+    bnd.anim = null; ui.page = to; drawBinder(true); bnd.pending = false;
+    if (focus) b.querySelector(focus)?.focus();
+  };
+  if (Math.abs(to - ui.page) === 1 && !reduceMotion()) {
+    const base = Number(track.dataset.base || 0);
+    track.style.transition = 'transform .24s cubic-bezier(.2, .7, .3, 1)';
+    track.style.transform = `translateX(${-(base + dir) * 100}%)`;
+    bnd.anim = setTimeout(finish, 250);
+  } else finish();
+}
+
+function bindBinder(root) {
+  root.addEventListener('pointerdown', (e) => {
+    const view = e.target.closest('[data-bview]');
+    if (!view || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || bnd.anim) return;
+    bnd.drag = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, w: view.clientWidth, view, t: performance.now() };
+  });
+  root.addEventListener('pointermove', (e) => {
+    const d = bnd.drag;
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { bnd.drag = null; flush(); return; }
+      if (Math.abs(dx) < 8) return;
+      d.on = true;
+      try { d.view.setPointerCapture(e.pointerId); } catch { /* déjà relâché */ }
+    }
+    const track = d.view.querySelector('[data-btrack]');
+    const base = Number(track.dataset.base || 0);
+    // résistance au bord (première / dernière page)
+    const edge = (dx > 0 && ui.page === 0) || (dx < 0 && ui.page >= pageCount() - 1);
+    const off = edge ? dx / 3 : dx;
+    track.style.transition = 'none';
+    track.style.transform = `translateX(calc(${-base * 100}% + ${off}px))`;
+  });
+  const end = (e) => {
+    const d = bnd.drag;
+    if (!d || e.pointerId !== d.id) return;
+    bnd.drag = null;
+    if (!d.on) { flush(); return; }
+    bnd.swallow = true; setTimeout(() => { bnd.swallow = false; }, 50);
+    const dx = e.clientX - d.x;
+    const fast = Math.abs(dx) > 30 && performance.now() - d.t < 250;
+    const dir = dx < 0 ? 1 : -1;
+    const target = ui.page + dir;
+    if (e.type !== 'pointercancel' && (Math.abs(dx) > d.w * 0.2 || fast) && target >= 0 && target < pageCount()) goPage(target);
+    else {
+      const track = d.view.querySelector('[data-btrack]');
+      track.style.transition = reduceMotion() ? 'none' : 'transform .2s ease-out';
+      track.style.transform = `translateX(${-Number(track.dataset.base || 0) * 100}%)`;
+      flush();
+    }
+  };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
+  // un glisser ne doit pas ouvrir la fiche de la carte sous le doigt
+  root.addEventListener('click', (e) => { if (bnd.swallow && e.target.closest('[data-bview]')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  // clavier : écouté sur le document (le focus peut être sur la page elle-même), seulement si le volet est affiché
+  document.addEventListener('keydown', (e) => {
+    if (!isActive() || ui.screen !== 'set' || ui.view !== 'binder' || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+    const t = e.target instanceof Element ? e.target : document.body;
+    if (t.closest('input, select, textarea, [contenteditable], dialog, [role="dialog"]') || document.querySelector('dialog[open]')) return;
+    if (t !== document.body && !root.contains(t)) return;
+    const moves = { ArrowLeft: ui.page - 1, ArrowRight: ui.page + 1, PageUp: ui.page - 1, PageDown: ui.page + 1, Home: 0, End: pageCount() - 1 };
+    if (!(e.key in moves)) return;
+    if (!ui.root.querySelector('.sets-binder')) return;
+    e.preventDefault();
+    // focus sur une pochette : il reste sur la page (première pochette de la nouvelle page)
+    const inPage = !!e.target.closest('.sets-bnd-page');
+    goPage(moves[e.key], { focus: inPage ? '.sets-bnd-page:not([inert]) .sets-slot:not(.is-empty)' : null });
+  });
+  root.addEventListener('change', (e) => {
+    if (e.target.matches('[data-bjump]')) { const v = Number(e.target.value); if (Number.isInteger(v)) { ui.page = v; drawBinder(true); } }
+  });
+}
+function flush() { if (bnd.pending) { bnd.pending = false; drawBinder(); } }
 
 /* ----- Actions ----- */
 
@@ -584,7 +831,7 @@ function openSet(id) {
   if (!s) return;
   ui.listScroll = window.scrollY;
   ui.lastSet = id;
-  ui.set = s; ui.screen = 'set'; ui.filter = 'all'; ui.limit = PAGE;
+  ui.set = s; ui.screen = 'set'; ui.filter = 'all'; ui.limit = PAGE; ui.page = 0; ui.buyOpen = false;
   render();
   window.scrollTo(0, 0);
   ui.root.querySelector('[data-title]')?.focus({ preventScroll: true });
@@ -628,6 +875,27 @@ function bind(root) {
     if (t.closest('[data-more-sets]')) { ui.listLimit += LIST_PAGE; fillList(); return; }
     const card = t.closest('[data-key]');
     if (card) { openCard(card.dataset.key, card); return; }
+    const go = t.closest('[data-bgo]');
+    if (go) { goPage(ui.page + Number(go.dataset.bgo), { focus: go.disabled ? null : `[data-bgo="${go.dataset.bgo}"]` }); return; }
+    const cols = t.closest('[data-bcols]');
+    if (cols) {
+      const c = Number(cols.dataset.bcols) === 4 ? 4 : 3;
+      if (c !== ui.binderCols) {
+        // garde la première carte de la page en vue
+        const first = ui.page * perPage();
+        ui.binderCols = c; savePrefs();
+        ui.page = Math.floor(first / perPage());
+        root.querySelectorAll('[data-bcols]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.bcols) === c)));
+        drawBinder(true);
+      }
+      return;
+    }
+    if (t.closest('[data-buy-toggle]')) {
+      ui.buyOpen = !ui.buyOpen; refreshSet();
+      if (ui.buyOpen) root.querySelector('[data-buy] .cmx-title')?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+      root.querySelector('[data-buy-toggle]')?.focus();
+      return;
+    }
     const f = t.closest('[data-filter]');
     if (f) { ui.filter = f.dataset.filter; ui.limit = PAGE; refreshSet(); return; }
     const v = t.closest('[data-view-mode]');
@@ -654,10 +922,13 @@ function bind(root) {
     if (e.target.id === 'sets-q') { ui.query = e.target.value.slice(0, 60); ui.listLimit = LIST_PAGE; if (ui.sets) fillList(); }
   });
   root.addEventListener('submit', (e) => { e.preventDefault(); e.target.querySelector('input')?.blur(); });
+  bindBinder(root);
   // image absente (carte trop récente pour les miniatures de l'appli…) : simple emplacement vide
   root.addEventListener('error', (e) => {
     const img = e.target;
     if (img.tagName !== 'IMG') return;
+    // grande image en échec : js/app.js vient de passer à la petite (data-fallback) ; on n'abandonne qu'ensuite
+    if (img.dataset.hd) { const hd = img.dataset.hd; delete img.dataset.hd; if (img.getAttribute('src') !== hd || img.dataset.fallback) return; }
     const span = document.createElement('span');
     span.className = img.closest('.sets-sym') ? 'sets-sym-fallback' : 'sets-noimg';
     img.replaceWith(span);

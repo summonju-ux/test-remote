@@ -1,6 +1,7 @@
-// Module « my-copy » : mon exemplaire (version, état, langue, prix d'achat, notes), prix par version et alertes de prix.
+// Module « my-copy » : mon exemplaire (version, état, langue, prix d'achat, notes, carte gradée), prix par version et alertes de prix.
 import { $, esc, eur, pct, isGame, keyOf, load, store, CONDITIONS, conditionOf, conditionOptions, LANGS, unitValue, hooks, on } from '../core.js';
 import { safeImage } from '../api.js';
+import { GRADERS, graderOf, gradeSteps, cleanGraded, gradeLabel, fmtGrade, certUrl } from './grading.js';
 
 const ALERTS_KEY = 'cardscan.alerts.v1';
 const CHECK_KEY = 'cardscan.alerts-check.v1';
@@ -186,7 +187,9 @@ function afterCheck(fired) {
 function summaryHtml(item) {
   const unit = unitValue(item);
   const value = unit === null ? null : unit * item.qty;
-  const rows = [`<div><dt>Valeur estimée${item.qty > 1 ? ` (×${item.qty})` : ''}</dt><dd>${eur(value)}</dd></div>`];
+  const g = cleanGraded(item.graded);
+  const manual = g && Number.isFinite(g.value);
+  const rows = [`<div><dt>Valeur estimée${manual ? ` <small>(${esc(gradeLabel(g))}, saisie)</small>` : ''}${item.qty > 1 ? ` (×${item.qty})` : ''}</dt><dd>${eur(value)}</dd></div>`];
   if (Number.isFinite(item.buyPrice)) {
     const paid = item.buyPrice * item.qty;
     rows.push(`<div><dt>Prix d'achat${item.qty > 1 ? ` (×${item.qty})` : ''}</dt><dd>${eur(paid)}</dd></div>`);
@@ -197,7 +200,8 @@ function summaryHtml(item) {
       rows.push(`<div class="mc-pl ${cls}"><dt>${diff < -0.004 ? 'Moins-value' : 'Plus-value'}</dt><dd>${sign}${eur(diff)}${paid > 0 ? ` <small>(${pct((diff / paid) * 100)})</small>` : ''}</dd></div>`);
     }
   }
-  return `<dl class="mc-summary">${rows.join('')}</dl>${unit === null ? '<p class="mc-hint">Prix pas encore connu : la valeur s\'affichera après actualisation des cotes.</p>' : ''}`;
+  const gradeHint = g && !manual ? '<p class="mc-hint">Carte gradée sans valeur saisie : la cote de la carte non gradée est utilisée.</p>' : '';
+  return `<dl class="mc-summary">${rows.join('')}</dl>${unit === null ? '<p class="mc-hint">Prix pas encore connu : la valeur s\'affichera après actualisation des cotes.</p>' : ''}${gradeHint}`;
 }
 
 const coefHint = (c) => `${c.name} : ${c.desc}. Les cotes Cardmarket correspondent à du Near Mint ; estimation pour cet état : cote × ${String(c.factor).replace('.', ',')} (barème indicatif).`;
@@ -210,7 +214,9 @@ const copySection = {
   summary(card, item) {
     if (!item) return '';
     const parts = [];
-    if (!isSealed(item.card)) parts.push(conditionOf(item.condition).short);
+    const g = cleanGraded(item.graded);
+    if (g && !isSealed(item.card)) parts.push(gradeLabel(g));
+    else if (!isSealed(item.card)) parts.push(conditionOf(item.condition).short);
     parts.push(item.lang ? langLabel(item.lang) : 'langue non précisée');
     if (Number.isFinite(item.buyPrice)) {
       parts.push(`acheté ${eur(item.buyPrice)}`);
@@ -245,6 +251,7 @@ const copySection = {
         </div>
       </div>
       ${sealed ? '' : `<p class="mc-hint" id="mc-coef" data-mc-coef>${coefHint(cond)}</p>`}
+      ${sealed ? '' : gradeHtml(item)}
       <div class="mc-result" data-mc-summary>${summaryHtml(item)}</div>
       <p class="mc-msg" id="mc-msg" role="status" aria-live="polite"></p>`;
   },
@@ -295,8 +302,93 @@ const copySection = {
     root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-field]')) { e.preventDefault(); save(e.target); } });
     const notes = $('#mc-notes', root), count = $('#mc-count', root);
     notes.addEventListener('input', () => { count.textContent = `${notes.value.length}/${NOTES_MAX}`; });
+    bindGrade(root, card, { say, refresh });
   },
 };
+
+/* ---------- Carte gradée (dans « Mon exemplaire ») ---------- */
+
+const CERT_MAX = 30;
+const gradeOptions = (co, selected) => `<option value=""${Number.isFinite(selected) ? '' : ' selected'}>Choisir</option>`
+  + gradeSteps(co).map((v) => `<option value="${v}"${v === selected ? ' selected' : ''}>${fmtGrade(v)}</option>`).join('');
+
+function certLinkHtml(g) {
+  const url = g && certUrl(g);
+  return url ? `<a class="mc-cert" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Vérifier le certificat ${esc(g.co)} n° ${esc(g.cert)}<span class="visually-hidden"> (nouvel onglet)</span></a>` : '';
+}
+
+function gradeHtml(item) {
+  const g = cleanGraded(item.graded);
+  const co = g?.co || 'PSA';
+  return `<div class="mc-grade">
+      <label class="mc-check"><input type="checkbox" id="mc-graded" data-grade="on"${g ? ' checked' : ''} aria-controls="mc-grade-form"> Carte gradée</label>
+      <div class="mc-form mc-grade-form" id="mc-grade-form"${g ? '' : ' hidden'}>
+        <div class="mc-field">
+          <label for="mc-gco">Société</label>
+          <select id="mc-gco" data-grade="co">${GRADERS.map((x) => `<option value="${x.id}"${x.id === co ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
+        </div>
+        <div class="mc-field">
+          <label for="mc-gnote">Note</label>
+          <select id="mc-gnote" data-grade="grade">${gradeOptions(co, g?.grade)}</select>
+        </div>
+        <div class="mc-field">
+          <label for="mc-gcert">N° de certificat <small>(facultatif)</small></label>
+          <input id="mc-gcert" data-grade="cert" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="${CERT_MAX}" placeholder="ex. 12345678" value="${esc(g?.cert || '')}">
+        </div>
+        <div class="mc-field">
+          <label for="mc-gval">Valeur estimée (€)</label>
+          <input id="mc-gval" data-grade="value" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 350" value="${esc(fmtInput(g?.value))}" aria-describedby="mc-gnocote">
+        </div>
+        <p class="mc-hint mc-wide" id="mc-gnocote">Pas de cote automatique pour les cartes gradées (aucune source gratuite) : la valeur saisie remplace la cote de cet exemplaire.</p>
+        <p class="mc-wide mc-cert-line" data-mc-cert>${certLinkHtml(g)}</p>
+      </div>
+    </div>`;
+}
+
+function bindGrade(root, card, { say, refresh }) {
+  const box = $('.mc-grade', root);
+  if (!box) return;
+  const on = $('#mc-graded', box), form = $('#mc-grade-form', box);
+  const co = $('#mc-gco', box), note = $('#mc-gnote', box), cert = $('#mc-gcert', box), val = $('#mc-gval', box);
+  const commit = (src) => {
+    const it = app.findItem(card);
+    if (!it) return;
+    const before = JSON.stringify(it.graded ?? null);
+    if (!on.checked) {
+      delete it.graded;
+    } else {
+      for (const el of [cert, val]) el.removeAttribute('aria-invalid');
+      const v = parseAmount(val.value);
+      if (Number.isNaN(v)) { val.setAttribute('aria-invalid', 'true'); say('Valeur invalide : un montant en euros, par ex. 350.', true); return; }
+      const c = cert.value.trim();
+      if (c && !/^[A-Za-z0-9-]{1,30}$/.test(c)) { cert.setAttribute('aria-invalid', 'true'); say('N° de certificat invalide : lettres, chiffres et tirets seulement.', true); return; }
+      const grade = Number(note.value);
+      if (!note.value) { if (src !== on) say('Choisissez la note pour enregistrer la carte gradée.', true); else say(''); return; }
+      const g = cleanGraded({ co: co.value, grade, cert: c || undefined, value: v });
+      if (!g) { say('Note impossible pour cette société.', true); return; }
+      it.graded = g;
+      val.value = fmtInput(g.value);
+    }
+    if (JSON.stringify(it.graded ?? null) === before) return;
+    app.saveCollection();
+    refresh();
+    $('[data-mc-cert]', box).innerHTML = certLinkHtml(it.graded);
+    say(app.demo ? 'Modifié (mode démo : rien n\'est enregistré).' : (it.graded ? `Enregistré : ${gradeLabel(it.graded)}.` : 'Carte gradée retirée.'));
+  };
+  on.addEventListener('change', () => { form.hidden = !on.checked; commit(on); if (on.checked) co.focus(); });
+  co.addEventListener('change', () => {
+    // une société sans demi-points : la note est ramenée à l'entier inférieur
+    const cur = Number(note.value);
+    const keep = note.value && gradeSteps(co.value).includes(cur) ? cur : note.value ? Math.floor(cur) : NaN;
+    note.innerHTML = gradeOptions(co.value, keep);
+    commit(co);
+  });
+  note.addEventListener('change', () => commit(note));
+  for (const el of [cert, val]) {
+    el.addEventListener('change', () => commit(el));
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(el); } });
+  }
+}
 
 /* ---------- Section « Alerte de prix » ---------- */
 
@@ -465,7 +557,10 @@ const alertsPanel = {
 
 function rowBadge(item) {
   const out = [];
-  if (!isSealed(item.card) && item.condition && item.condition !== 'NM' && CONDITIONS.some((c) => c.id === item.condition)) {
+  const g = !isSealed(item.card) && cleanGraded(item.graded);
+  if (g) {
+    out.push(`<span class="mc-b mc-bg"><span class="visually-hidden">Carte gradée </span>${esc(gradeLabel(g))}</span>`);
+  } else if (!isSealed(item.card) && item.condition && item.condition !== 'NM' && CONDITIONS.some((c) => c.id === item.condition)) {
     const c = conditionOf(item.condition);
     out.push(`<span class="mc-b"><span aria-hidden="true">${c.short}</span><span class="visually-hidden">état ${esc(c.name)}</span></span>`);
   }

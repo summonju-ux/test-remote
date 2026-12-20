@@ -1,6 +1,7 @@
 // Reconnaissance visuelle : charge la base d'empreintes d'un jeu et cherche la carte filmée.
 import { cardHash, bestMatches, CARD_W, CARD_H, WORDS } from './hash.js';
 import { detectCard, warpCard, flip180 } from './detect.js';
+import { FR_BASE, FR_MARGIN, expandFr, mergeFr, LangVote } from './fr-cards.js';
 
 const bases = {}; // jeu -> Promise<{ db, cards, built }>
 
@@ -47,7 +48,43 @@ export function loadBase(game, onProgress) {
       return { db, cards: json.cards.map((row) => expandCard(game, json.sets, row)), built: json.built };
     })().catch((e) => { delete bases[game]; throw e; });
   }
+  // Pokémon : la base des cartes françaises suit en arrière-plan (ne retarde pas le premier scan)
+  if (game === 'pokemon' && fr.wanted) bases[game].then(() => loadFrBase()).catch(() => {});
   return bases[game];
+}
+
+/* ---------- Cartes Pokémon imprimées en français (base complémentaire, js/fr-cards.js) ---------- */
+
+// wanted : base chargée et utilisée (réglage « Cartes françaises ») ; margin : écart exigé pour dire « française »
+// (négatif = on préfère le français à score presque égal, utile si l'utilisateur scanne surtout des cartes FR)
+const fr = { wanted: true, margin: FR_MARGIN, base: null, ready: null, vote: new LangVote() };
+
+/** Active ou coupe la reconnaissance des impressions françaises ; prefer : favoriser le français à score égal. */
+export function setFrenchCards(on, { prefer = false } = {}) {
+  fr.wanted = !!on;
+  fr.margin = prefer ? -FR_MARGIN : FR_MARGIN;
+  fr.vote.reset();
+  if (fr.wanted && bases.pokemon) loadFrBase().catch(() => {});
+}
+/** Vrai quand la base française est chargée et utilisée par recognize(). */
+export const frenchCardsReady = () => fr.wanted && !!fr.ready;
+
+/** Charge (une seule fois) la base des cartes françaises : data/pokemon-fr-cards.bin + .json (~1,2 Mo). */
+export function loadFrBase(onProgress) {
+  if (!fr.base) {
+    fr.base = (async () => {
+      const [bin, json, en] = await Promise.all([
+        fetchWithProgress(`data/${FR_BASE}.bin`, onProgress, 'Téléchargement des cartes françaises…'),
+        fetch(`data/${FR_BASE}.json`).then((r) => { if (!r.ok) throw new Error('Base des cartes françaises introuvable.'); return r.json(); }),
+        loadBase('pokemon'),
+      ]);
+      const db = new Uint32Array(bin.buffer, bin.byteOffset, bin.byteLength / 4);
+      if (db.length !== json.cards.length * WORDS) throw new Error('Base des cartes françaises incohérente.');
+      fr.ready = { db, cards: expandFr(json), enIndex: new Map(en.cards.map((c, i) => [c[0], i])), built: json.built };
+      return fr.ready;
+    })().catch((e) => { fr.base = null; throw e; });
+  }
+  return fr.base;
 }
 
 const canvas = document.createElement('canvas');
@@ -136,8 +173,19 @@ export function analyze(source, sw, sh, fallback, zone) {
 export const SURE = 150;   // ouverture automatique
 export const MAYBE = 190;  // proposé comme candidat
 
-/** Renvoie les meilleures cartes candidates : [{ meta, score }]. */
+/**
+ * Renvoie les meilleures cartes candidates : [{ meta, score }].
+ * Pokémon, base française chargée : [{ meta, score, lang: 'fr'|'en', fr? }] — meta reste celle de la carte
+ * anglaise reliée (id pokemontcg.io, prix Cardmarket) ; fr = { id, name, set, number, image, imageLarge }
+ * de l'impression française quand c'est elle qui ressemble le plus à la photo.
+ */
 export async function recognize(game, hashes, top = 6) {
   const { db, cards } = await loadBase(game);
+  if (game === 'pokemon' && fr.wanted && fr.ready) {
+    const f = fr.ready;
+    const res = mergeFr(bestMatches(db, hashes, top + 4), bestMatches(f.db, hashes, top + 4), cards, f.cards, f.enIndex, top, fr.margin);
+    fr.vote.decide(res[0], fr.margin); // langue de la carte en tête : vote sur les dernières images de la même carte
+    return res;
+  }
   return bestMatches(db, hashes, top).map((m) => ({ meta: cards[m.index], score: m.score }));
 }

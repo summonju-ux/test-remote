@@ -140,3 +140,87 @@
 @media (max-width: 360px) {
   .sets-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--sp-2); }
 }
+
+/* ---------- Vue « Classeur » : pages de 9 ou 12 pochettes ---------- */
+.sets-viewtog > button[data-view-mode="binder"] svg { stroke-width: 1.7; }
+.sets-bnd-lead { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.sets-bnd-lead[hidden], .sets-sort[hidden], .sets-seg[hidden] { display: none; }
+
+.sets-binder { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sets-bnd-bar { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: var(--sp-2); }
+.sets-bnd-nav { width: 48px; min-height: 48px; padding: 0; }
+.sets-bnd-nav svg { width: 22px; height: 22px; stroke-width: 2.6; }
+.sets-bnd-nav:disabled { opacity: .35; cursor: default; }
+.sets-bnd-pick { min-width: 0; }
+.sets-bnd-pick .select { width: 100%; min-height: 48px; font-weight: var(--fw-black); font-variant-numeric: tabular-nums; text-align: center; text-align-last: center; }
+
+/* fenêtre : une page visible, les voisines prêtes à glisser */
+.sets-bnd-view { overflow: hidden; margin: 0 -4px; padding: 4px 4px 10px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.sets-bnd-track { display: flex; will-change: transform; }
+.sets-bnd-track > .sets-bnd-page { flex: 0 0 100%; }
+
+/* page : cadre plein de la couleur du jeu, ombre décalée, pochettes arrondies */
+.sets-bnd-page { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; box-sizing: border-box; margin: 0; padding: 12px 12px 12px 22px;
+  list-style: none; border: 3px solid var(--ink); border-radius: var(--r-lg); background-color: var(--game); background-image: var(--speed);
+  box-shadow: var(--pop); position: relative; }
+/* perforations du classeur, côté reliure */
+.sets-bnd-page::before { content: ""; position: absolute; left: 6px; top: 18%; bottom: 18%; width: 8px;
+  background: radial-gradient(circle, var(--ink) 3.5px, transparent 4px) center / 8px 33.33% repeat-y; opacity: .55; }
+.sets-bnd-page.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.sets-bnd-page > li { min-width: 0; }
+
+.sets-slot { position: relative; display: block; width: 100%; aspect-ratio: 63 / 88; padding: 0; overflow: hidden; container-type: inline-size;
+  border: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--ink) 35%, var(--game)); color: var(--text);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 45%, transparent); cursor: pointer; }
+.sets-slot:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 6px var(--cream); }
+.sets-slot.is-owned { background: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.sets-slot.is-owned img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; -webkit-user-drag: none; }
+.sets-slot.is-owned:hover img { filter: brightness(1.06); }
+.sets-slot .sets-noimg { border-radius: inherit; }
+.sets-slot-qty { position: absolute; right: 4px; bottom: 4px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--ink); color: var(--cream);
+  font-size: var(--fs-2xs); font-weight: var(--fw-black); font-variant-numeric: tabular-nums; }
+
+/* emplacement vide : pochette grisée, numéro et nom en filigrane */
+.sets-slot.is-missing { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--surface-3); }
+.sets-slot.is-missing:hover { background: var(--surface-3); }
+.sets-slot-txt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px;
+  text-align: center; }
+.sets-slot-num { max-width: 100%; overflow: hidden; color: var(--text-2); font-family: var(--font-display); font-size: clamp(.75rem, 24cqi, 1.75rem);
+  font-weight: var(--fw-black); font-stretch: 112%; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.sets-slot-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--text-2);
+  font-size: clamp(.5625rem, 11cqi, .75rem); font-weight: var(--fw-semibold); line-height: 1.15; }
+.sets-slot.is-empty { cursor: default; background: color-mix(in srgb, var(--ink) 18%, var(--game)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 25%, transparent); }
+
+.sets-bnd-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px var(--sp-3); }
+.sets-bnd-count { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sets-bnd-count strong { color: var(--text); font-weight: var(--fw-black); }
+.sets-bnd-count span { color: var(--text-3); white-space: nowrap; }
+.sets-bnd-size { flex: none; }
+.sets-bnd-size > button { min-width: 56px; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 360px) {
+  .sets-bnd-page { gap: 6px; padding: 10px 8px 10px 18px; }
+  .sets-bnd-page::before { left: 4px; }
+  .sets-bnd-page.cols-4 { gap: 4px; }
+  .sets-slot { border-radius: var(--r-xs); }
+}
+
+/* ---------- Bouton et panneau « Acheter sur Cardmarket » (séries et decks, js/features/cm-export.js) ---------- */
+.sets-buy-btn { justify-self: start; gap: 8px; }
+.sets-buy-btn svg, .cmx svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sets-buy[hidden] { display: none; }
+.cmx { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 2px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface-1); }
+.cmx-head { display: grid; gap: 2px; }
+.cmx-title { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-black); font-stretch: var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
+.cmx-sum { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.cmx-sum strong { color: var(--text); }
+.cmx-sum small { color: var(--text-3); font-family: var(--font-ui); font-weight: var(--fw-regular); }
+.cmx-steps { display: grid; gap: 4px; margin: 0; padding-left: 1.3em; color: var(--text-2); font-size: var(--fs-sm); line-height: var(--lh-body, 1.45); }
+.cmx-field { margin: 0; }
+.cmx-text { width: 100%; box-sizing: border-box; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-sm); }
+.cmx-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.cmx-actions .btn { gap: 8px; }
+.cmx-actions .cmx-go { flex: 1 1 100%; }
+.cmx-actions .btn:not(.cmx-go) { flex: 1 1 10rem; }
+.cmx-note { margin: 0; color: var(--text-3); font-size: var(--fs-xs); }
+.sets-slot-name em { display: block; font-style: normal; font-weight: var(--fw-regular); }
