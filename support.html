@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CardScan Dock — le support imprimé en 3D pour scanner vos cartes en rafale</title>
 <meta name="description" content="CardScan Dock : un support gratuit à imprimer en 3D. Posez le téléphone, glissez les cartes une à une, l'appli CardScan les reconnaît et additionne la valeur de la pile. Fichiers STL et source OpenSCAD paramétrable.">
-<meta name="theme-color" content="#14161c">
+<meta name="theme-color" content="#15110c">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -330,12 +330,13 @@ footer nav a { display: inline-flex; align-items: center; min-height: 44px; colo
   .js .draw .fade { opacity: 1; }
 }
 </style>
+<link rel="stylesheet" href="css/support-arene.css">
 </head>
 <body>
 
 <nav class="top" aria-label="Navigation principale">
   <div class="wrap">
-    <a class="brand" href="#haut"><img src="icons/icon.svg" alt="">CardScan <small>DOCK</small></a>
+    <a class="brand" href="#haut">CardScan <small>DOCK</small></a>
     <div class="links">
       <a class="back" href="./decouvrir.html" aria-label="Retour à la présentation de l'appli"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="lbl">Découvrir l'appli</span></a>
       <a class="btn gold" href="./">Ouvrir l'appli</a>
@@ -873,11 +874,16 @@ footer nav a { display: inline-flex; align-items: center; min-height: 44px; colo
 
 <footer>
   <div class="wrap">
-    <p><strong style="color:#fff">CardScan</strong> — projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Fichiers 3D du CardScan Dock libres d'usage personnel.</p>
+    <p><strong class="brandname">CardScan</strong> — projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Fichiers 3D du CardScan Dock libres d'usage personnel.</p>
     <nav aria-label="Liens de pied de page">
       <a href="./">Ouvrir l'appli</a>
       <a href="./decouvrir.html">Découvrir l'appli</a>
       <a href="./?demo">Démo</a>
+    </nav>
+    <nav class="legal-links" aria-label="Informations légales">
+      <a href="./mentions-legales.html">Mentions légales</a>
+      <a href="./confidentialite.html">Confidentialité</a>
+      <a href="./cgu.html">Conditions d'utilisation</a>
     </nav>
   </div>
 </footer>

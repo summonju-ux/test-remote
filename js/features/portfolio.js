@@ -4,7 +4,7 @@ import {
   $, $$, esc, eur, pct, today, GAME_LABEL, GAMES, isGame, keyOf, load, store,
   CONDITIONS, conditionOf, LANGS, unitValue, itemValue, hooks, on,
 } from '../core.js';
-import { safeUrl, safeImage } from '../api.js';
+import { safeUrl, safeImage, fold, pokemonFrNamer } from '../api.js';
 
 const SNAP_KEY = 'cardscan.portfolio.v1';
 const VIEW_KEY = 'cardscan.portfolio.view.v1';
@@ -378,17 +378,38 @@ function bindDetails(root) {
 
 /* ---------------- Recherche, filtres, tri ---------------- */
 
-const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Noms français : `nameFr` enregistré avec la carte, sinon (Pokémon) traduction de l'espèce, chargée à la 1re recherche
+let pkmFr = null;          // (nom anglais) => nom français ('' si inconnu)
+let pkmFrLoading = false;
+function frNameOf(card) {
+  if (typeof card.nameFr === 'string' && card.nameFr) return card.nameFr;
+  if (card.game !== 'pokemon') return '';
+  if (pkmFr) return pkmFr(card.name);
+  if (!pkmFrLoading) {
+    pkmFrLoading = true;
+    pokemonFrNamer().then((f) => {
+      if (!f) { pkmFrLoading = false; return; } // liste indisponible : on retentera à la prochaine frappe
+      pkmFr = f;
+      if (!view.q.trim()) return;
+      app.renderCollectionList(); // la liste filtrée tient maintenant compte des noms français
+      const count = $('[data-count]');
+      if (count) count.textContent = countText(app.state.collection.length);
+    }).catch(() => { pkmFrLoading = false; });
+  }
+  return '';
+}
 
 function transform(items) {
-  const q = norm(view.q.trim());
-  const words = q ? q.split(/\s+/) : [];
+  // accents, casse et ponctuation ignorés (« dracaufeu », « l'anneau » = « L'Anneau »)
+  const q = fold(view.q);
+  const words = q ? q.split(' ') : [];
   let list = items.filter((it) => {
     if (view.game !== 'all' && it.card.game !== view.game) return false;
     if (view.kind === 'sealed' && !isSealed(it)) return false;
     if (view.kind === 'cards' && isSealed(it)) return false;
     if (!words.length) return true;
-    const hay = norm(`${it.card.name} ${it.card.set} ${it.card.setCode || ''} ${it.card.number} ${it.notes || ''}`);
+    const c = it.card;
+    const hay = fold(`${c.name} ${frNameOf(c)} ${c.set} ${c.setCode || ''} ${c.number} ${it.notes || ''}`);
     return words.every((w) => hay.includes(w));
   });
   const nullsLast = (f, dir) => (a, b) => {

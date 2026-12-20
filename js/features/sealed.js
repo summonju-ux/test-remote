@@ -297,7 +297,7 @@ function mount(el) {
     </div>
     <div class="sealed-list"></div>
     <p class="note sealed-note">Prix Cardmarket (price guide du <span class="sealed-date">…</span>), produits en anglais par défaut ; la langue et l'édition changent le prix.
-      Cardmarket ne publie pas de moyenne sur 7 ou 30 jours pour les produits scellés : ajoutez-les à votre collection pour suivre leur cote à chaque actualisation.</p>
+      Cardmarket ne publie pas de moyenne sur 7 ou 30 jours pour les produits scellés : la courbe vient de l'historique que CardScan relève chaque jour.</p>
   </div>`;
 
   let t = 0;

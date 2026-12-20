@@ -55,9 +55,12 @@
     const peek = $('.scan__peek');
     const coll = $('.scan__coll');
     const add = $('.scan__btn--add');
+    const found = $('.scan__found');
+    const cam = $('.scan__cam');
+    const LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece', lorcana: 'Lorcana' };
     const out = {
       state: $('.scan__state'), thumb: $('.scan__thumb'), name: $('.scan__name'), alt: $('.scan__alt'),
-      set: $('.scan__set'), price: $('.scan__price'), count: $('.scan__count'), total: $('.scan__total'),
+      set: $('.scan__set'), price: $('.scan__price'), count: $('.scan__count'), total: $('.scan__total'), game: $('.scan__game'),
     };
     const games = [...hero.querySelectorAll('.games-line li')];
     const eur = eurFmt;
@@ -79,7 +82,7 @@
       hero.dataset.game = c.game;
       games.forEach((li) => cls(li, 'is-active', li.dataset.game === c.game));
       out.thumb.src = c.img;
-      text(out.name, c.name); text(out.alt, c.alt); text(out.set, c.set);
+      text(out.name, c.name); text(out.alt, c.alt); text(out.set, c.set); text(out.game, LABEL[c.game]);
     };
 
     // État complet de la scène pour un instant t de la boucle : la pause/reprise est triviale.
@@ -109,6 +112,9 @@
       const stop = T.detect + c.secs * 1000;
 
       cls(peek, 'is-up', lt >= T.ok && lt < T.exit);
+      // « Carte trouvée » : autocollant (sans chrono) et éclair rayé sur la caméra, comme dans l'appli
+      cls(found, 'is-on', lt >= T.ok && lt < T.exit);
+      cls(cam, 'is-hit', lt >= T.ok && lt < T.ok + 140);
       const p = clamp01((lt - T.count) / (stop - T.count));
       text(out.price, lt < T.count ? '…' : eur.format(Math.round(c.price * easeOut(p) * 100) / 100));
 

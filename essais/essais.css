@@ -182,6 +182,9 @@ main { max-width: 1440px; margin: 0 auto; padding: 0 var(--p-pad); }
 .avis__tokens p { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--p-line); }
 .foot { max-width: 1440px; margin: 0 auto; padding: 24px var(--p-pad) 40px; color: var(--p-ink-2); font-size: 12px; border-top: 1px solid var(--p-line); }
 .foot p { margin: 0; }
+.foot__legal { display: flex; flex-wrap: wrap; gap: 0 4px; margin-top: 8px; }
+.foot__legal a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--p-ink); font-size: 13px; }
+.foot__legal a:first-child { padding-left: 0; }
 
 /* ---------- Commun à tous les écrans ---------- */
 .scr { position: relative; width: 390px; height: 844px; overflow: hidden; -webkit-font-smoothing: antialiased; }

@@ -4,6 +4,7 @@ import { startDemo } from './demo.js';
 import { $, esc, eur, today, GAME_LABEL, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
 import { initOnboarding } from './onboarding.js';
 import { initFeatures } from './features/index.js';
+import { cardHistory, peekHistory } from './history.js';
 const PRICE_SOURCE = { pokemon: 'le price guide Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le price guide Cardmarket', lorcana: 'le price guide Cardmarket' };
 const STORE_KEY = 'cardscan.collection.v1';
 const BATCH_KEY = 'cardscan.batch.v1';
@@ -277,26 +278,53 @@ function openCollectionSheet(panelId) {
   return dlg;
 }
 
-/** Petit graphique en ligne (SVG) pour le cours d'une carte. */
+/**
+ * Petit graphique en ligne (SVG) pour le cours d'une carte.
+ * points : [{ label, v, t?, est? }] — t (ms) : abscisses proportionnelles au temps ; est : point estimé
+ * (segment en pointillés, point creux).
+ */
 function lineChart(points) {
   if (points.length < 2) return '';
   const W = 320, H = 120, P = { l: 8, r: 8, t: 16, b: 22 };
   const vs = points.map((p) => p.v);
   let min = Math.min(...vs), max = Math.max(...vs);
+  const top = max; // étiquette : le plus haut réel (pas la marge d'une courbe plate)
   if (min === max) { min *= 0.9; max *= 1.1 || 1; }
-  const x = (i) => P.l + (i * (W - P.l - P.r)) / (points.length - 1);
+  const timed = points.every((p) => Number.isFinite(p.t)) && points[points.length - 1].t > points[0].t;
+  const t0 = points[0].t, t1 = points[points.length - 1].t;
+  const x = (i) => P.l + (timed ? (points[i].t - t0) / (t1 - t0) : i / (points.length - 1)) * (W - P.l - P.r);
   const y = (v) => P.t + (1 - (v - min) / (max - min)) * (H - P.t - P.b);
   const up = vs[vs.length - 1] >= vs[0];
   const color = up ? 'var(--up)' : 'var(--down)';
-  const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-  const every = Math.ceil(points.length / 6);
-  const labels = points.map((p, i) => (i % every === 0 || i === points.length - 1)
-    ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}">${esc(p.label)}</text>` : '').join('');
-  const dots = points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="3" fill="${color}"><title>${esc(p.label)} : ${eur(p.v)}</title></circle>`).join('');
+  const xy = (i) => `${x(i).toFixed(1)},${y(points[i].v).toFixed(1)}`;
+  let solid = '', dashed = '';
+  for (let i = 1; i < points.length; i++) {
+    const seg = `M${xy(i - 1)} L${xy(i)} `;
+    if (points[i - 1].est || points[i].est) dashed += seg; else solid += seg;
+  }
+  // étiquettes : au plus 5, réparties dans le temps (ou par rang) sans se chevaucher
+  const picks = [];
+  for (let k = 0; k < 5; k++) {
+    let best = 0;
+    if (timed) {
+      const target = t0 + (k * (t1 - t0)) / 4;
+      points.forEach((p, i) => { if (Math.abs(p.t - target) < Math.abs(points[best].t - target)) best = i; });
+    } else best = Math.round((k * (points.length - 1)) / 4);
+    if (!picks.length || (best !== picks[picks.length - 1] && x(best) - x(picks[picks.length - 1]) > 52)) picks.push(best);
+  }
+  if (picks[picks.length - 1] !== points.length - 1) {
+    if (picks.length > 1 && x(points.length - 1) - x(picks[picks.length - 1]) < 52) picks.pop();
+    picks.push(points.length - 1);
+  }
+  const labels = picks.map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}">${esc(points[i].label)}</text>`).join('');
+  const many = points.length > 40; // longues périodes : pas de point sur chaque relevé (seulement le dernier)
+  const dots = points.map((p, i) => (many && i !== points.length - 1 ? ''
+    : `<circle cx="${x(i)}" cy="${y(p.v)}" r="3" ${p.est ? `class="chart__est"` : `fill="${color}"`}><title>${esc(p.label)} : ${eur(p.v)}${p.est ? ' (estimation)' : ''}</title></circle>`)).join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Évolution du prix">
-    <path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    ${solid ? `<path d="${solid}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` : ''}
+    ${dashed ? `<path class="chart__est-line" d="${dashed}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}
     ${dots}${labels}
-    <text x="${W - P.r}" y="11" text-anchor="end">${eur(max)}</text>
+    <text x="${W - P.r}" y="11" text-anchor="end">${eur(top)}</text>
   </svg>`;
 }
 
@@ -355,11 +383,57 @@ function staleTag(card) {
 const finishList = (card) => (Array.isArray(card?.finishes) ? card.finishes.filter((f) => f && typeof f.id === 'string' && Number.isFinite(f.price)) : []);
 const setLine = (card) => `${esc(card.set || '')}${card.setCode ? ` (${esc(card.setCode)})` : ''}${card.number ? (card.priceFrom ? ' · ' : ' · n° ') + esc(card.number) : ''}`;
 
-/** Séries du graphique : cours Cardmarket (moyennes 30/7/1 j puis tendance) et suivi personnel. */
+/* Périodes de l'historique Cardmarket (data/history, js/history.js) ; « 7 j » / « 30 j » gardent les libellés
+   des cours tirés des moyennes du price guide, utilisés quand l'archive n'a rien pour la carte. */
+const HIST_PERIODS = [
+  { id: '7j', label: '7 j', days: 7, title: 'Cours Cardmarket · 7 jours', span: 'sur 7 j' },
+  { id: '30j', label: '30 j', days: 30, title: 'Cours Cardmarket · 30 jours', span: 'sur 30 j' },
+  { id: '6m', label: '6 mois', days: 182, title: 'Cours Cardmarket · 6 mois', span: 'sur 6 mois' },
+  { id: '1a', label: '1 an', days: 365, title: 'Cours Cardmarket · 1 an', span: 'sur 1 an' },
+  { id: 'all', label: 'Tout', days: Infinity, title: 'Cours Cardmarket · tout l\'historique', span: '' },
+];
+const dayMs = (d) => Date.parse(`${d}T12:00:00Z`);
+const shortDate = (d) => fmtDate(d).replace(/\/\d{4}$/, '');
+/** Version de la carte affichée par la fiche (celle de mon exemplaire, ou celle choisie). */
+const chartFinish = (card, item) => (item ? item.finish : detailUI.finish.get(keyOf(card)));
+
+/** Périodes tirées de l'archive (null si elle n'a pas assez de points pour cette carte). */
+function historySeries(card, item) {
+  const h = card.light ? null : peekHistory(card, chartFinish(card, item));
+  if (!h) return null;
+  const pts = h.pts.map((p) => ({ ...p }));
+  // dernier relevé du jour de la fiche : valeur exacte de la fiche (l'archive tolère 2 % d'écart)
+  const fin = finishList(card).find((f) => f.id === chartFinish(card, item));
+  const cur = fin ? fin.price : card.mainPrice;
+  const last = pts[pts.length - 1];
+  if (!last.est && card.priceDate === last.d && Number.isFinite(cur) && cur > 0) last.v = cur;
+  const end = dayMs(last.d);
+  const multiYear = end - dayMs(pts[0].d) > 330 * 864e5;
+  return HIST_PERIODS.map((per) => {
+    const from = end - per.days * 864e5;
+    let win = pts.filter((p) => dayMs(p.d) >= from - 864e5 / 2);
+    if (win.length > 400) { // plusieurs années : un point par semaine
+      win = win.filter((p, i) => i === win.length - 1 || new Date(dayMs(p.d)).getUTCDay() === 0);
+    }
+    if (win.length < 2) return null;
+    const startsLate = dayMs(win[0].d) - from > Math.max(1, per.days / 30) * 864e5;
+    const fmt = (d) => (multiYear && per.days > 182 ? fmtDate(d).slice(3) : shortDate(d));
+    return {
+      id: per.id, label: per.label, title: per.title,
+      pts: win.map((p) => ({ label: fmt(p.d), v: p.v, t: dayMs(p.d), est: !!p.est })),
+      span: per.days === Infinity || startsLate ? `depuis le ${shortDate(win[0].d)}` : per.span,
+      // archive plus courte que la période : on le dit
+      note: [h.since && dayMs(h.since) > from ? `Historique depuis le ${fmtDate(h.since)}` : '',
+        win.some((p) => p.est) ? 'pointillés : estimations (moyennes des ventes Cardmarket)' : ''].filter(Boolean).join(' · '),
+    };
+  }).filter(Boolean);
+}
+
+/** Séries du graphique : historique Cardmarket (archive), sinon moyennes 30/7/1 j puis tendance ; suivi personnel. */
 function chartSeries(card, item) {
-  const out = [];
+  const out = historySeries(card, item) || [];
   const t = Array.isArray(card.trend) ? card.trend : [];
-  if (t.length >= 2) {
+  if (!out.length && t.length >= 2) {
     const i7 = t.findIndex((p) => /7 j$/.test(p.label));
     const has30 = /30 j$/.test(t[0].label);
     if (has30 && i7 > 0 && t.length - i7 >= 2) out.push({ id: '7j', label: '7 j', title: 'Cours Cardmarket · 7 jours', pts: t.slice(i7), span: 'sur 7 j' });
@@ -372,6 +446,37 @@ function chartSeries(card, item) {
       span: `depuis le ${new Date(h[0].d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}` });
   }
   return out;
+}
+const pickPeriod = (series) => series.find((s) => s.id === detailUI.period) || series.find((s) => s.id === '30j') || series[0];
+function chartHtml(series, period) {
+  if (!period) return '';
+  return `<div class="dt-chart">
+      <div class="dt-chart__head"><h3 class="dt-chart__title" data-chart-title>${esc(period.title)}</h3>
+      ${series.length > 1 ? `<div class="seg" role="radiogroup" aria-label="Période du graphique">${series.map((s) => `<button type="button" role="radio" data-period="${s.id}" aria-checked="${s === period}">${esc(s.label)}</button>`).join('')}</div>` : ''}</div>
+      <div data-chart>${lineChart(period.pts)}</div>
+      <p class="dt-chart__note" data-chart-note${period.note ? '' : ' hidden'}>${esc(period.note || '')}</p>
+    </div>`;
+}
+/** L'historique arrive après l'ouverture de la fiche : seul le graphique est redessiné (pas de saut de focus). */
+function loadChartHistory(card) {
+  if (card.light) return;
+  const k = keyOf(card);
+  const fin = chartFinish(card, findItem(card));
+  if (peekHistory(card, fin) !== undefined) return;
+  cardHistory(card, fin).then((h) => {
+    const dlg = $('#detail');
+    if (!h || !dlg.open || detailUI.key !== k || chartFinish(card, findItem(card)) !== fin) return;
+    const root = $('#detail-body');
+    const series = chartSeries(card, findItem(card));
+    const period = pickPeriod(series);
+    const html = chartHtml(series, period);
+    const old = root.querySelector('.dt-chart');
+    const hadFocus = old?.contains(document.activeElement);
+    if (old) old.outerHTML = html;
+    else root.querySelector('.dt-sections')?.insertAdjacentHTML('beforebegin', html);
+    const v = root.querySelector('[data-var]'); if (v && root.querySelector('.dt-price')) v.innerHTML = varHtml(period);
+    if (hadFocus) root.querySelector(`[data-period="${CSS.escape(period.id)}"]`)?.focus({ preventScroll: true });
+  }).catch(() => {});
 }
 function varHtml(series) {
   if (!series) return '';
@@ -408,7 +513,7 @@ function detailHtml(card, item) {
   const chosenF = fins.find((f) => f.id === chosen);
   const heroPrice = chosenF ? chosenF.price : card.mainPrice;
   const series = chartSeries(card, item);
-  const period = series.find((s) => s.id === detailUI.period) || series.find((s) => s.id === '30j') || series[0];
+  const period = pickPeriod(series);
   const src = safeImage(card.imageLarge) || safeImage(card.image);
   const img = src ? `<img src="${esc(src)}" alt="${esc(card.name)}">`
     : `<div class="noimg big">${card.kind === 'sealed' ? '<span aria-hidden="true">▣</span>' : ''}</div>`;
@@ -428,11 +533,7 @@ function detailHtml(card, item) {
       ${item && !chosen ? '<p class="dt-vhint">Touchez la version de votre exemplaire : sa valeur en dépend.</p>' : ''}
     </div>` : '';
 
-  const chart = period ? `<div class="dt-chart">
-      <div class="dt-chart__head"><h3 class="dt-chart__title" data-chart-title>${esc(period.title)}</h3>
-      ${series.length > 1 ? `<div class="seg" role="radiogroup" aria-label="Période du graphique">${series.map((s) => `<button type="button" role="radio" data-period="${s.id}" aria-checked="${s === period}">${esc(s.label)}</button>`).join('')}</div>` : ''}</div>
-      <div data-chart>${lineChart(period.pts)}</div>
-    </div>` : '';
+  const chart = chartHtml(series, period);
 
   const others = (card.prices || []).filter((p) => !p.main && Number.isFinite(p.value));
   const pricesRow = others.length ? dsecHtml('prices', 'Détails des prix', `${others[0].label} ${eur(others[0].value)}${others.length > 1 ? ` · +${others.length - 1}` : ''}`,
@@ -525,6 +626,7 @@ function openDetail(card, { focus } = {}) {
     setTimeout(() => { if (dlg.open && detailUI.key === k) body.querySelector('[data-retry]')?.click(); }, 1200);
   }
   dlg.onclick = (e) => detailClick(e, card);
+  loadChartHistory(card);
   if (!dlg.open) {
     const a = document.activeElement;
     detailUI.opener = a && a !== document.body && !dlg.contains(a) ? a : null;
@@ -577,6 +679,8 @@ function detailClick(e, card) {
     root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-checked', String(b === per)));
     root.querySelector('[data-chart]').innerHTML = lineChart(s.pts);
     root.querySelector('[data-chart-title]').textContent = s.title;
+    const note = root.querySelector('[data-chart-note]');
+    if (note) { note.textContent = s.note || ''; note.hidden = !s.note; }
     const v = root.querySelector('[data-var]'); if (v && root.querySelector('.dt-price')) v.innerHTML = varHtml(s);
     return;
   }
@@ -641,8 +745,10 @@ function detailSectionsHtml(card, item) {
 /** Cote à jour d'une carte ou d'un produit : modules spécialisés d'abord (produits scellés…), puis les API. */
 async function refreshCard(card) {
   const prov = hooks.priceProviders.find((p) => { try { return p.test(card); } catch { return false; } });
-  if (prov) return prov.fetch(card);
-  return fetchCard(card.game, card.id, card.imageId);
+  const full = await (prov ? prov.fetch(card) : fetchCard(card.game, card.id, card.imageId));
+  // nom français gardé quand la version actualisée n'en a pas (service des noms indisponible…)
+  if (full && full.nameFr == null && card.nameFr) full.nameFr = card.nameFr;
+  return full;
 }
 
 /* ---------------- Recherche ---------------- */

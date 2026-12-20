@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CardScan — la cote de vos cartes en un scan</title>
 <meta name="description" content="CardScan reconnaît vos cartes Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana avec l'appareil photo du téléphone et affiche leur prix Cardmarket. Collection, plus-values, alertes de prix, séries, decks et produits scellés. Gratuit, sans compte.">
-<meta name="theme-color" content="#101114">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#15110c">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -21,9 +21,9 @@
 
 <a class="skip" href="#contenu">Aller au contenu</a>
 
-<header class="top">
+<header class="top s-ink">
   <div class="wrap top__in">
-    <a class="brand" href="#contenu" aria-label="CardScan, haut de page"><img src="icons/icon.svg" alt="" width="28" height="28"><span>CardScan</span></a>
+    <a class="brand" href="#contenu" aria-label="CardScan, haut de page"><span>CardScan</span></a>
     <nav class="top__nav" aria-label="Sections de la page">
       <a href="#demo">Démo</a>
       <a href="#comment">Comment ça marche</a>
@@ -39,8 +39,7 @@
 
 <!-- ============ Hero ============ -->
 <section class="hero" id="hero" aria-labelledby="t-hero" data-game="pokemon">
-  <div class="hero__glow" aria-hidden="true"></div>
-  <div class="wrap hero__in">
+    <div class="wrap hero__in">
     <div class="hero__head">
       <ul class="games-line" aria-label="Jeux pris en charge">
         <li data-game="pokemon">Pokémon</li>
@@ -55,7 +54,13 @@
     <figure class="hero__visual">
       <div class="phone phone--hero">
         <div class="phone__screen scan" id="scan" data-step="ok" aria-hidden="true">
+          <div class="scan__top"><span class="scan__logo">CardScan</span><span class="scan__game">Pokémon</span></div>
           <div class="scan__cam">
+            <div class="scan__coll is-on">
+              <span class="scan__added">Ajoutée</span>
+              <span class="scan__colllabel">Collection <b class="scan__count">(1)</b></span>
+              <span class="scan__total price">2&nbsp;195,27&nbsp;€</span>
+            </div>
             <div class="scan__hud">
               <span class="scan__pill"><i></i><span class="scan__state">Carte reconnue</span></span>
             </div>
@@ -67,25 +72,19 @@
               <div class="scan__frame is-on is-ok"><i></i><i></i><i></i><i></i><span class="scan__sweep"></span></div>
             </div>
           </div>
-          <div class="scan__bottom">
-            <div class="scan__coll is-on">
-              <span class="scan__added">Ajoutée</span>
-              <span class="scan__colllabel">Collection <b class="scan__count">(1)</b></span>
-              <span class="scan__total price">2&nbsp;195,27&nbsp;€</span>
-            </div>
-            <div class="scan__peek is-up">
-              <div class="scan__main">
-                <img class="scan__thumb" src="landing/pokemon-sv8pt5-161.jpg" alt="" width="400" height="558">
-                <div class="scan__meta">
-                  <p class="scan__eyebrow">Carte reconnue</p>
-                  <p class="scan__name">Umbreon ex</p>
-                  <p class="scan__alt">Noctali-ex</p>
-                  <p class="scan__set">Prismatic Evolutions (PRE) · n° 161/131</p>
-                  <p class="scan__price price">2&nbsp;195,27&nbsp;€</p>
-                </div>
+          <p class="scan__found is-on">Carte <b>trouvée</b></p>
+          <div class="scan__peek is-up">
+            <div class="scan__main">
+              <img class="scan__thumb" src="landing/pokemon-sv8pt5-161.jpg" alt="" width="400" height="558">
+              <div class="scan__meta">
+                <p class="scan__eyebrow">Carte reconnue</p>
+                <p class="scan__name">Umbreon ex</p>
+                <p class="scan__alt">Noctali-ex</p>
+                <p class="scan__set">Prismatic Evolutions (PRE) · n° 161/131</p>
               </div>
-              <div class="scan__actions"><span class="scan__btn">Détails</span><span class="scan__btn scan__btn--add">+ Ajouter</span></div>
             </div>
+            <p class="scan__price price">2&nbsp;195,27&nbsp;€</p>
+            <div class="scan__actions"><span class="scan__btn">Détails</span><span class="scan__btn scan__btn--add">+ Ajouter</span></div>
           </div>
         </div>
       </div>
@@ -112,7 +111,7 @@
 </section>
 
 <!-- ============ Chiffres ============ -->
-<section class="figures" aria-label="CardScan en chiffres">
+<section class="figures lap s-ink" aria-label="CardScan en chiffres">
   <div class="wrap">
     <dl class="figures__list">
       <div><dt>cartes et illustrations reconnues, dans 5 jeux</dt><dd>94&nbsp;889</dd></div>
@@ -124,7 +123,7 @@
 </section>
 
 <!-- ============ Démo ============ -->
-<section class="section demo" id="demo" aria-labelledby="t-demo">
+<section class="section lap s-cream demo" id="demo" aria-labelledby="t-demo">
   <div class="wrap demo__in">
     <div class="demo__head">
       <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>Démo en direct</p>
@@ -163,7 +162,7 @@
 </section>
 
 <!-- ============ Comment ça marche ============ -->
-<section class="section" id="comment" aria-labelledby="t-comment">
+<section class="section lap s-game" data-game="pokemon" id="comment" aria-labelledby="t-comment">
   <div class="wrap">
     <p class="eyebrow">Comment ça marche</p>
     <h2 id="t-comment">De la carte au prix, sans rien taper.</h2>
@@ -188,7 +187,7 @@
 </section>
 
 <!-- ============ Jeux ============ -->
-<section class="section section--band" id="jeux" aria-labelledby="t-jeux">
+<section class="section lap s-ink" id="jeux" aria-labelledby="t-jeux">
   <div class="wrap">
     <p class="eyebrow">Cinq jeux</p>
     <h2 id="t-jeux">Votre classeur, quel que soit le jeu.</h2>
@@ -229,15 +228,15 @@
 </section>
 
 <!-- ============ Fonctions ============ -->
-<section class="section section--band" id="fonctions" aria-labelledby="t-fonctions">
+<section class="section lap s-cream" id="fonctions" aria-labelledby="t-fonctions">
   <div class="wrap">
     <p class="eyebrow">Fonctions</p>
     <h2 id="t-fonctions">Du premier scan à la collection entière.</h2>
     <p class="intro">Tout est disponible aujourd'hui, et tout reste sur votre téléphone, sans compte.</p>
     <div class="jobs">
       <section class="job" aria-labelledby="t-job1">
-        <p class="job__n">01</p>
-        <h3 id="t-job1">Scanner</h3>
+        <div class="job__head" data-game="onepiece"><p class="job__n">01</p>
+        <h3 id="t-job1">Scanner</h3></div>
         <ul>
           <li><b>Scan automatique.</b> La fiche s'ouvre seule quand la carte est reconnue, avec une vibration.</li>
           <li><b>Scan en rafale.</b> Avec le mode support, chaque carte glissée rejoint une pile qui se chiffre toute seule.</li>
@@ -246,8 +245,8 @@
         </ul>
       </section>
       <section class="job" aria-labelledby="t-job2">
-        <p class="job__n">02</p>
-        <h3 id="t-job2">Suivre la valeur</h3>
+        <div class="job__head" data-game="magic"><p class="job__n">02</p>
+        <h3 id="t-job2">Suivre la valeur</h3></div>
         <ul>
           <li><b>Cote en direct</b> avec sa courbe, et un prix par version : normale, foil, reverse, parallèle…</li>
           <li><b>Mon exemplaire.</b> État (de NM à Poor), langue, prix d'achat, notes : la valeur estimée suit l'état.</li>
@@ -257,8 +256,8 @@
         </ul>
       </section>
       <section class="job" aria-labelledby="t-job3">
-        <p class="job__n">03</p>
-        <h3 id="t-job3">Compléter &amp; jouer</h3>
+        <div class="job__head" data-game="yugioh"><p class="job__n">03</p>
+        <h3 id="t-job3">Compléter &amp; jouer</h3></div>
         <ul>
           <li><b>Séries.</b> Par extension : vos cartes, celles qui manquent, et ce que coûterait le reste.</li>
           <li><b>Decks.</b> Depuis une fiche ou en collant une liste : valeur du deck, cartes manquantes, prix pour le finir.</li>
@@ -270,7 +269,7 @@
 </section>
 
 <!-- ============ Dock ============ -->
-<section class="section dock" id="dock" aria-labelledby="t-dock">
+<section class="section lap s-game dock" data-game="lorcana" id="dock" aria-labelledby="t-dock">
   <div class="wrap dock__in">
     <figure class="dock__fig">
       <img src="support/apercu.png" alt="Le CardScan Dock : un socle bleu avec un bac incliné pour la carte, surmonté d'un plateau jaune percé d'une fenêtre carrée pour l'objectif du téléphone." width="1600" height="1400" loading="lazy" decoding="async">
@@ -285,13 +284,13 @@
         <div><dt>Bac incliné</dt><dd>10° <small>contre les reflets</small></dd></div>
         <div><dt>Fichiers</dt><dd>STL + OpenSCAD</dd></div>
       </dl>
-      <a class="btn btn--ghost" href="support.html">Découvrir le Dock</a>
+      <a class="btn btn--primary" href="support.html">Découvrir le Dock</a>
     </div>
   </div>
 </section>
 
 <!-- ============ Confiance ============ -->
-<section class="section section--band" id="confiance" aria-labelledby="t-confiance">
+<section class="section lap s-game" data-game="magic" id="confiance" aria-labelledby="t-confiance">
   <div class="wrap">
     <p class="eyebrow">Confiance</p>
     <h2 id="t-confiance">Des prix sourcés, une collection qui reste chez vous.</h2>
@@ -313,7 +312,7 @@
 </section>
 
 <!-- ============ Offres et feuille de route ============ -->
-<section class="section" id="offres" aria-labelledby="t-offres">
+<section class="section lap s-cream" id="offres" aria-labelledby="t-offres">
   <div class="wrap">
     <p class="eyebrow">Offres et feuille de route</p>
     <h2 id="t-offres"><span class="l">Gratuit aujourd'hui.</span> <span class="l">Et la suite.</span></h2>
@@ -385,7 +384,7 @@
 </section>
 
 <!-- ============ FAQ ============ -->
-<section class="section section--band" id="faq" aria-labelledby="t-faq">
+<section class="section lap s-ink" id="faq" aria-labelledby="t-faq">
   <div class="wrap faq__in">
     <div>
       <p class="eyebrow">Questions fréquentes</p>
@@ -405,7 +404,7 @@
 </section>
 
 <!-- ============ Appel final ============ -->
-<section class="final" aria-labelledby="t-final">
+<section class="section lap s-game final" data-game="onepiece" aria-labelledby="t-final">
   <div class="wrap final__in">
     <h2 id="t-final">Combien vaut votre classeur&nbsp;?</h2>
     <p>Prenez la première carte qui vous tombe sous la main. Sa cote s'affiche en quelques secondes.</p>
@@ -418,10 +417,10 @@
 
 </main>
 
-<footer class="foot">
+<footer class="foot lap s-ink">
   <div class="wrap foot__in">
     <div class="foot__brand">
-      <a class="brand" href="#contenu"><img src="icons/icon.svg" alt="" width="28" height="28"><span>CardScan</span></a>
+      <a class="brand" href="#contenu"><span>CardScan</span></a>
       <nav aria-label="Liens du site">
         <ul>
           <li><a href="index.html">Ouvrir l'appli</a></li>
@@ -431,6 +430,13 @@
         </ul>
       </nav>
     </div>
+    <nav class="foot__legalnav" aria-label="Informations légales">
+      <ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="confidentialite.html">Confidentialité</a></li>
+        <li><a href="cgu.html">Conditions d'utilisation</a></li>
+      </ul>
+    </nav>
     <p class="foot__legal">Projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall et YGOPRODeck. Données de cartes : pokemontcg.io (Pokémon), optcgapi.com (One Piece) et Lorcast (Lorcana).</p>
   </div>
 </footer>

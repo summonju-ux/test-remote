@@ -408,6 +408,12 @@ body.has-peek #view-scan { padding-bottom: 300px; } /* le contenu du scanner res
 .chart path { stroke-width: 4.5px; stroke-linecap: round; }
 .chart circle { r: 4.5px; stroke: var(--surface-2); stroke-width: 2.5px; }
 .chart text { fill: var(--text-3); font-size: 11px; font-weight: 700; }
+/* historique : points estimés (moyennes du price guide) en pointillés, plus discrets */
+.chart path.chart__est-line { stroke-width: 2.5px; stroke-dasharray: 5 7; opacity: .55; }
+.chart circle.chart__est { r: 3.5px; fill: var(--surface-2); stroke: var(--text-3); stroke-width: 2px; }
+.dt-chart__note { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.4; }
+.dt-chart__note[hidden] { display: none; }
+@media (max-width: 374px) { .dt-chart .seg > button { padding: 0 var(--sp-2); } } /* 5 périodes + « Mon suivi » sur 320 px */
 /* sections repliables (modules + détails des prix + éditions) */
 .dt-sections { margin-top: var(--sp-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .dsec { border-radius: var(--r-lg); background: var(--surface-2); }

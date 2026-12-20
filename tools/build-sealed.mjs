@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getGuide } from './cm-guide.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(here, '..', 'data');
@@ -58,7 +59,7 @@ function keep(p) {
 async function build(game) {
   const n = CM_GAME[game];
   const list = await get(`${CM}/productList/products_nonsingles_${n}.json`);
-  let guide = await get(`${CM}/priceGuide/price_guide_${n}.json`); // gros fichier (jusqu'à ~27 Mo) : lu une seule fois
+  let guide = await getGuide(n); // gros fichier (jusqu'à ~27 Mo) : téléchargé une fois par jour (cm-guide.mjs)
   if (!Array.isArray(list?.products) || !Array.isArray(guide?.priceGuides)) throw new Error(`${game} : format inattendu`);
   const date = String(guide.createdAt || '').slice(0, 10);
   const prices = new Map();

@@ -10,6 +10,8 @@
 // Toute fiche porte la date de ses prix : priceDate (AAAA-MM-JJ) ou priceLive (cote du jour d'une API),
 // et priceStale quand la cote est ancienne (jamais présentée comme actuelle).
 
+import { load, store } from './core.js';
+
 const SCRYFALL = 'https://api.scryfall.com';
 const POKEMON = 'https://api.pokemontcg.io/v2';
 const YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
@@ -57,18 +59,20 @@ class ServiceError extends Error {
   constructor(message, status) { super(message); this.name = 'ServiceError'; this.status = status; }
 }
 
-async function getJSON(url, retries = 3) {
+async function getJSON(url, retries = 3, body) {
   let res;
+  const init = body === undefined ? { headers: { Accept: 'application/json' } }
+    : { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
   try {
-    res = await fetch(url, { headers: { Accept: 'application/json' } });
+    res = await fetch(url, init);
   } catch (e) {
     // Erreur réseau (ou 5xx sans en-têtes CORS, que le navigateur masque) : on retente
-    if (retries > 0) { await new Promise((r) => setTimeout(r, 900)); return getJSON(url, retries - 1); }
+    if (retries > 0) { await new Promise((r) => setTimeout(r, 900)); return getJSON(url, retries - 1, body); }
     throw new ServiceError(navigator.onLine === false ? MSG_OFFLINE : MSG_DOWN, 0);
   }
   if (res.status >= 500 && retries > 0) {
     await new Promise((r) => setTimeout(r, 900));
-    return getJSON(url, retries - 1);
+    return getJSON(url, retries - 1, body);
   }
   if (res.status === 404) return null;
   if (res.status === 429) throw new ServiceError(MSG_BUSY, 429);
@@ -102,7 +106,67 @@ function byName(list, query, nameOf = (x) => x.name, extra = () => 0) {
   return list.map((x, i) => [nameRank(nameOf(x), query) + extra(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
 }
 
+/* ---------------- Noms français appris des API (Magic, Yu-Gi-Oh!) ---------------- */
+// Scryfall et YGOPRODeck connaissent les noms imprimés des versions françaises : on les retient sur
+// l'appareil (« magic:<oracle_id> » / « yugioh:<id> » -> nom français ; '' = pas de version française connue)
+// pour les remettre sur les fiches sans redemander, y compris quand une cote est rafraîchie.
+
+const FR_CACHE_KEY = 'cardscan.names-fr.v1';
+const FR_CACHE_MAX = 4000;
+let frCache = null;
+function frCacheMap() {
+  if (!frCache) {
+    const o = load(FR_CACHE_KEY, {}, (v) => v && typeof v === 'object' && !Array.isArray(v));
+    frCache = new Map(Object.entries(o).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, v.slice(0, 200)]));
+  }
+  return frCache;
+}
+let frSaveTimer = 0;
+function rememberFr(key, name) {
+  const m = frCacheMap();
+  m.delete(key); // le plus récent en dernier : les plus anciens partent d'abord
+  m.set(key, String(name || '').slice(0, 200));
+  while (m.size > FR_CACHE_MAX) m.delete(m.keys().next().value);
+  clearTimeout(frSaveTimer);
+  frSaveTimer = setTimeout(() => store(FR_CACHE_KEY, Object.fromEntries(m)), 500);
+}
+/** Nom français retenu : undefined = jamais cherché, '' = aucun. */
+const cachedFr = (key) => frCacheMap().get(key);
+/** Ajoute `nameFr` à une fiche s'il diffère du nom anglais. */
+const setFr = (card, fr) => { if (fr && fold(fr) !== fold(card.name)) card.nameFr = fr; return card; };
+
 /* ---------------- Magic (Scryfall) ---------------- */
+
+/** Nom imprimé d'une impression française (cartes à deux faces : « Recto // Verso »). */
+function frPrinted(c) {
+  if (c?.lang !== 'fr') return '';
+  const fr = String(c.printed_name || (c.card_faces || []).map((f) => f?.printed_name).filter(Boolean).join(' // ') || '');
+  return fold(fr) === fold(c.name) ? '' : fr; // certaines impressions françaises gardent le nom anglais
+}
+/** Retient les noms français des impressions françaises d'une liste Scryfall. */
+function learnMagicFr(list) {
+  for (const c of list || []) {
+    const fr = frPrinted(c);
+    if (fr && c.oracle_id && cachedFr(`magic:${c.oracle_id}`) !== fr) rememberFr(`magic:${c.oracle_id}`, fr);
+  }
+}
+/**
+ * Cherche (une seule requête, au mieux) le nom français des cartes jamais cherchées.
+ * La syntaxe de Scryfall plafonne une requête vers 1 000 caractères : 18 cartes au plus.
+ */
+async function lookupMagicFr(list) {
+  const ids = [...new Set((list || []).map((c) => c.oracle_id).filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)
+    && cachedFr(`magic:${id}`) === undefined))].slice(0, 18);
+  if (!ids.length) return;
+  try {
+    const q = encodeURIComponent(`lang:fr (${ids.map((id) => `oracleid:${id}`).join(' or ')})`);
+    // toutes les impressions françaises (404 = aucune) : la première au nom traduit l'emporte
+    const d = await getJSON(`${SCRYFALL}/cards/search?q=${q}&unique=prints&order=released&dir=desc`, 0);
+    const found = new Map();
+    for (const c of d?.data || []) { const fr = frPrinted(c); if (fr && !found.has(c.oracle_id)) found.set(c.oracle_id, fr); }
+    for (const id of ids) rememberFr(`magic:${id}`, found.get(id) || '');
+  } catch { /* nom français facultatif */ }
+}
 
 function normalizeMagic(c) {
   const face = c.image_uris ? c : (c.card_faces && c.card_faces[0]) || {};
@@ -113,10 +177,11 @@ function normalizeMagic(c) {
   if (eur !== null) prices.push({ label: 'Prix tendance', value: eur, main: true });
   if (foil !== null) prices.push({ label: 'Prix tendance foil', value: foil, main: eur === null });
   const cmUrl = safeUrl(c.purchase_uris?.cardmarket, { game: 'magic', name: c.name });
-  return {
+  const card = {
     id: c.id,
     game: 'magic',
-    name: c.printed_name && c.lang !== 'en' ? `${c.name} (${c.printed_name})` : c.name,
+    // nom anglais (celui de Cardmarket) ; le français passe dans `nameFr`, les autres langues entre parenthèses
+    name: c.printed_name && c.lang !== 'en' && c.lang !== 'fr' ? `${c.name} (${c.printed_name})` : c.name,
     set: c.set_name,
     setCode: (c.set || '').toUpperCase(),
     number: c.collector_number,
@@ -127,12 +192,14 @@ function normalizeMagic(c) {
     cardmarketUrl: cmUrl,
     prices,
     mainPrice: eur ?? foil,
+    idProduct: c.cardmarket_id || undefined,
     typeLine: c.type_line || face.type_line || '',
     finishes: finishes([['normal', 'Normale', eur], ['foil', 'Foil', foil]]),
     trend: [], // Scryfall ne fournit qu'un prix instantané
     priceLive: true, // Scryfall republie les prix Cardmarket chaque jour (pas de date par carte)
     priceSource: 'Scryfall',
   };
+  return setFr(card, frPrinted(c) || (c.oracle_id ? cachedFr(`magic:${c.oracle_id}`) : ''));
 }
 
 // Impressions « courantes » d'abord : extension ou édition de base, cadre normal, sans promo.
@@ -201,31 +268,59 @@ async function searchMagic(text) {
     const set = await magicSetFor(text);
     if (set) return (await magicSetCards(set)).slice(0, 300).map(normalizeMagic);
   }
+  // La recherche approchée de Scryfall connaît aussi les noms imprimés (« Foudre » -> Lightning Bolt, version française)
   const named = await getJSON(`${SCRYFALL}/cards/named?fuzzy=${encodeURIComponent(text)}`);
+  learnMagicFr([named]);
   // « Ragavan » trouve le jeton du même nom : on préfère alors la vraie carte (« Ragavan, Nimble Pilferer »)
   const extra = named?.object === 'card' && (/token|emblem|art_series/.test(named.layout || '') || named.set_type === 'token');
+  let oneCard = null; // carte retenue, pour chercher son nom français en même temps que ses versions
   if (named?.object === 'card' && !extra && String(named.prints_search_uri).startsWith(`${SCRYFALL}/`)) {
-    printsUrl = named.prints_search_uri;
+    printsUrl = named.prints_search_uri; // versions anglaises (celles qui ont une cote Cardmarket)
+    oneCard = named;
   } else {
     // Nom partiel, en français (ou autre langue) : recherche multilingue puis retour au nom anglais
     const q = encodeURIComponent(text);
     // classées par proximité du nom (« commence par » et « mot qui commence par » à égalité),
     // puis par popularité (EDHREC) : « bolt » -> Lightning Bolt avant Bolt Bend
     const multi = await getJSON(`${SCRYFALL}/cards/search?q=${q}&include_multilingual=true&unique=cards&order=edhrec`);
-    const near = (c) => { const r = nameRank(c.printed_name || c.name, text); return r === 2 ? 1 : r; };
+    learnMagicFr(multi?.data);
+    // l'élision compte comme une coupure de mot : « anneau » commence un mot de « L'Anneau Unique »
+    const near = (c) => {
+      const r = Math.min(nameRank(c.name, text), ...(c.printed_name ? [nameRank(c.printed_name, text), nameRank(c.printed_name.replace(/[’']/g, ' '), text)] : []));
+      return r === 2 ? 1 : r;
+    };
     const cards = (multi?.data || []).map((c, i) => [near(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
     if (!cards.length) {
       if (!extra) return [];
       printsUrl = named.prints_search_uri; // seul le jeton porte ce nom
     } else if (cards.length > 1 && near(cards[0]) === near(cards[1])) {
-      return cards.slice(0, 60).map(normalizeMagic); // plusieurs cartes possibles : une ligne par carte
+      // plusieurs cartes possibles : une ligne par carte, en version anglaise (les impressions françaises n'ont
+      // presque jamais de cote Cardmarket chez Scryfall)
+      const top = await englishPrints(cards.slice(0, 60));
+      await lookupMagicFr(top);
+      return top.map(normalizeMagic);
     } else {
       // une seule carte nettement en tête : toutes ses versions
       printsUrl = `${SCRYFALL}/cards/search?q=${encodeURIComponent(`!"${cards[0].name}"`)}&unique=prints&order=released`;
+      oneCard = cards[0];
     }
   }
-  const prints = await getJSON(printsUrl);
+  const [prints] = await Promise.all([getJSON(printsUrl), oneCard ? lookupMagicFr([oneCard]) : null]);
   return rankMagicPrints(prints?.data || [], preferSet).slice(0, 60).map(normalizeMagic);
+}
+
+/** Remplace les impressions étrangères par la version anglaise de la même carte (une requête, ordre conservé). */
+async function englishPrints(list) {
+  const ids = [...new Set(list.filter((c) => c.lang && c.lang !== 'en' && c.oracle_id).map((c) => c.oracle_id))].slice(0, 75);
+  if (!ids.length) return list;
+  try {
+    const d = await getJSON(`${SCRYFALL}/cards/collection`, 1, { identifiers: ids.map((oracle_id) => ({ oracle_id })) });
+    const en = new Map((d?.data || []).filter((c) => c.lang === 'en').map((c) => [c.oracle_id, c]));
+    return list.map((c) => (c.lang !== 'en' && en.get(c.oracle_id)) || c);
+  } catch (e) {
+    if (e instanceof ServiceError && e.status === 429) throw e;
+    return list; // à défaut : les impressions trouvées, telles quelles
+  }
 }
 
 /* ---------------- Prix du price guide Cardmarket (servis avec l'appli) ---------------- */
@@ -411,20 +506,36 @@ async function frToEn(text) {
   return text;
 }
 
+/** Nom avec l'espèce traduite (« Charizard ex » -> « Dracaufeu ex », « Team Rocket's Mewtwo » -> « … Mewtwo ») ; '' sinon. */
+function pokemonFrOf(m, name) {
+  const w = String(name || '').split(' ');
+  for (let i = 0; i < w.length; i++) {
+    for (let j = w.length; j > i; j--) {
+      const fr = m.toFr.get(fold(w.slice(i, j).join(' ')));
+      if (fr) return [...w.slice(0, i), fr, ...w.slice(j)].join(' ');
+    }
+  }
+  return '';
+}
+
 /** Ajoute `nameFr` aux cartes dont le nom contient une espèce connue (« Charizard ex » -> « Dracaufeu ex »). */
 async function withFrNames(cards) {
   const m = await loadFrNames();
   if (!m) return cards;
   for (const c of cards) {
-    const w = String(c.name || '').split(' ');
-    found: for (let i = 0; i < w.length; i++) {
-      for (let j = w.length; j > i; j--) {
-        const fr = m.toFr.get(fold(w.slice(i, j).join(' ')));
-        if (fr) { c.nameFr = [...w.slice(0, i), fr, ...w.slice(j)].join(' '); break found; }
-      }
-    }
+    const fr = pokemonFrOf(m, c.name);
+    if (fr) c.nameFr = fr;
   }
   return cards;
+}
+
+/**
+ * Traducteur anglais -> français des noms Pokémon, pour les cartes enregistrées sans `nameFr`
+ * (la liste data/pokemon-fr.json n'est chargée qu'au premier appel). null si la liste est indisponible.
+ */
+export async function pokemonFrNamer() {
+  const m = await loadFrNames();
+  return m ? (name) => pokemonFrOf(m, name) : null;
 }
 
 async function searchPokemonApi(clean) {
@@ -524,10 +635,14 @@ function normalizeYugioh(c, imageId) {
   const cm = num(c.card_prices?.[0]?.cardmarket_price);
   const sets = c.card_sets || [];
   const img = imageId || c.card_images?.[0]?.id || c.id;
-  return {
+  // réponse en français (language=fr) : name est le nom français, name_en l'anglais (celui de Cardmarket)
+  const fr = typeof c.name_en === 'string' && c.name_en ? String(c.name || '') : '';
+  const name = fr ? c.name_en : c.name;
+  if (fr) rememberFr(`yugioh:${c.id}`, fr);
+  const card = {
     id: String(c.id),
     game: 'yugioh',
-    name: c.name,
+    name,
     // le prix vaut pour la réédition la moins chère : on n'affiche donc pas une édition précise
     set: c.type,
     setCode: '',
@@ -537,7 +652,7 @@ function normalizeYugioh(c, imageId) {
     image: ygoImage(img),
     imageLarge: ygoImage(img),
     imageId: String(img),
-    cardmarketUrl: `https://www.cardmarket.com/fr/YuGiOh/Products/Search?searchString=${encodeURIComponent(c.name)}`,
+    cardmarketUrl: `https://www.cardmarket.com/fr/YuGiOh/Products/Search?searchString=${encodeURIComponent(name)}`,
     prices: cm ? [{ label: 'Cardmarket, à partir de (toutes éditions)', value: cm, main: true }] : [],
     mainPrice: cm || null,
     trend: [],
@@ -545,6 +660,7 @@ function normalizeYugioh(c, imageId) {
     priceLive: true, // YGOPRODeck : prix Cardmarket relevés chaque jour (pas de date par carte)
     priceSource: 'YGOPRODeck',
   };
+  return setFr(card, fr || cachedFr(`yugioh:${c.id}`));
 }
 
 async function ygoQuery(params) {
@@ -560,8 +676,26 @@ async function ygoQuery(params) {
 async function searchYugioh(text) {
   const q = encodeURIComponent(text);
   let cards = await ygoQuery(`fname=${q}&num=60&offset=0`);
-  if (!cards.length) cards = await ygoQuery(`fname=${q}&language=fr&num=60&offset=0`); // nom français
-  return byName(cards, text).map((c) => normalizeYugioh(c));
+  if (!cards.length) {
+    // nom français (« Magicien Sombre » -> Dark Magician) : classé sur le nom français tapé
+    cards = await ygoQuery(`fname=${q}&language=fr&num=60&offset=0`);
+    return byName(cards, text).map((c) => normalizeYugioh(c));
+  }
+  cards = byName(cards, text);
+  await lookupYugiohFr(cards.slice(0, 60));
+  return cards.map((c) => normalizeYugioh(c));
+}
+
+/** Noms français des cartes jamais cherchées (une requête au plus, au mieux). */
+async function lookupYugiohFr(list) {
+  const ids = [...new Set(list.map((c) => String(c.id)).filter((id) => /^\d{1,12}$/.test(id) && cachedFr(`yugioh:${id}`) === undefined))];
+  if (!ids.length) return;
+  try {
+    const found = await ygoQuery(`id=${ids.join(',')}&language=fr`);
+    if (!found.length && ids.length > 1) return; // réponse vide douteuse : on ne retient rien
+    const fr = new Map(found.map((c) => [String(c.id), typeof c.name_en === 'string' && c.name_en ? String(c.name || '') : '']));
+    for (const id of ids) rememberFr(`yugioh:${id}`, fr.get(id) || '');
+  } catch { /* nom français facultatif */ }
 }
 
 /* ---------------- One Piece et Lorcana (base locale + price guide Cardmarket) ---------------- */

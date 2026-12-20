@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import sharp from 'sharp';
 import { cardHash, CARD_W, CARD_H, WORDS } from '../js/hash.js';
+import { getGuide } from './cm-guide.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(here, '..', 'data');
@@ -218,7 +219,7 @@ export async function listLorcana() {
  */
 const PRICE_GAME = { pokemon: 6, onepiece: 18, lorcana: 19 };
 export async function writePrices(game, ids, reverse = []) {
-  const { createdAt, priceGuides } = await get(`${CM}/priceGuide/price_guide_${PRICE_GAME[game]}.json`);
+  const { createdAt, priceGuides } = await getGuide(PRICE_GAME[game]); // copie du jour partagée avec build-sealed / build-history
   if (!createdAt || !Array.isArray(priceGuides)) throw new Error(`${game} : price guide illisible`);
   const want = new Set(ids);
   const rev = new Set(reverse);
