@@ -510,3 +510,6 @@ section.detail-section { margin: var(--sp-3) 0; }
   .peek__actions .btn { padding: 0 var(--sp-3); }
   .camera-off .btn { font-size: var(--fs-sm); padding: 0 var(--sp-3); }
 }
+/* Scanner : la feuille de résultat occupe le bas de l'écran ; le message « Ajoutée » passe en haut
+   pour ne jamais recouvrir le bouton « Ajouter » de la carte suivante. */
+body[data-view="scan"] > .toast-region { bottom: auto; top: calc(var(--safe-t) + var(--topbar-h) + var(--sp-2)); }

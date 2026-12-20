@@ -829,7 +829,8 @@ function focusSearch(prefill) {
 // Reconnaissance sûre : vignette, nom, extension/n°, prix vedette, versions, « + Ajouter » et « Détails ».
 // Reconnaissance incertaine : carrousel de 2 à 4 candidates (extension + n°) et « Chercher par nom ».
 // Le scan continue derrière ; dès que l'utilisateur touche la feuille, elle est « épinglée » (scan et démo en pause).
-const peek = { cards: [], card: null, sure: false, finish: null, pinned: false, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+const peek = { cards: [], card: null, sure: false, finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+const PEEK_HOLD_MS = 3000; // pause du scan après un geste sur la feuille de résultat
 // durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
 const SLAM_MS = 900, PUNCH_MS = 700;
 
@@ -964,8 +965,11 @@ function closePeek({ restoreFocus = false } = {}) {
   renderPeek();
   if (had && (inside || restoreFocus)) ($('#btn-scan').disabled ? $('#btn-find') : $('#btn-scan')).focus({ preventScroll: true });
 }
-function pinPeek() {
-  if (peek.pinned || $('#scan-sheet').hidden) return;
+function pinPeek(e) {
+  if ($('#scan-sheet').hidden) return;
+  // seul un vrai geste (toucher, touche, ou focus venu de l'utilisateur) prolonge la pause, pas le focus remis par le rendu
+  if (e?.type !== 'focusin' || !peek.pinned) peek.touchedAt = performance.now();
+  if (peek.pinned) return;
   peek.pinned = true;
   state.demoCtl?.pause();
 }
@@ -993,7 +997,7 @@ function peekAdd() {
 
 $('#scan-sheet').addEventListener('pointerdown', pinPeek);
 $('#scan-sheet').addEventListener('focusin', pinPeek);
-$('#scan-sheet').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closePeek({ restoreFocus: true }); } });
+$('#scan-sheet').addEventListener('keydown', (e) => { pinPeek(e); if (e.key === 'Escape') { e.preventDefault(); closePeek({ restoreFocus: true }); } });
 $('#scan-sheet').addEventListener('click', (e) => {
   const t = e.target.closest('button');
   if (!t) return;
@@ -1329,7 +1333,8 @@ function startAutoScan() {
   scan.paused = false;
   drawQuad(null);
   // en pause tant qu'une fiche est ouverte ou que l'utilisateur manipule la feuille de résultat
-  scan.timer = setInterval(() => { if (!$('#detail').open && !peek.pinned && document.visibilityState === 'visible' && $('#view-scan').classList.contains('active')) scanOnce({ auto: true }); }, 700);
+  // feuille touchée : pause le temps du geste, puis le scan reprend (la carte suivante remplace la feuille)
+  scan.timer = setInterval(() => { if (!$('#detail').open && (!peek.pinned || performance.now() - peek.touchedAt > PEEK_HOLD_MS) && document.visibilityState === 'visible' && $('#view-scan').classList.contains('active')) scanOnce({ auto: true }); }, 700);
 }
 function pauseAutoScan() { clearInterval(scan.timer); scan.paused = true; }
 
