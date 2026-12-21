@@ -567,7 +567,7 @@ function rowBadge(item) {
     const c = conditionOf(item.condition);
     out.push(`<span class="mc-b"><span aria-hidden="true">${c.short}</span><span class="visually-hidden">état ${esc(c.name)}</span></span>`);
   }
-  if (item.lang && item.lang !== 'fr' && LANGS.some(([k]) => k === item.lang)) {
+  if (item.lang && LANGS.some(([k]) => k === item.lang)) {
     out.push(`<span class="mc-b"><span aria-hidden="true">${esc(item.lang.toUpperCase())}</span><span class="visually-hidden">${esc(langLabel(item.lang))}</span></span>`);
   }
   if (alerts.some((a) => a.key === item.key)) {

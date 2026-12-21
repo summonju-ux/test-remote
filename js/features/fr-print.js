@@ -7,7 +7,7 @@ import { FR_LABEL } from '../fr-cards.js';
 function frPrintLine(card) {
   if (card?.printLang !== 'fr') return '';
   const where = [card.setFr, card.numberFr ? `n° ${card.numberFr}` : ''].filter(Boolean).join(' · ');
-  return `<p class="dt-frprint"><span class="dt-frprint__tag">${esc(FR_LABEL)}</span>
+  return `<p class="dt-frprint"><span class="dt-frprint__tag">${esc(card.printPick ? 'Version française' : FR_LABEL)}</span>
     ${where ? `<span class="dt-frprint__set" lang="fr">${esc(where)}</span>` : ''}
     <span class="dt-frprint__note">Prix toutes langues confondues : Cardmarket ne publie pas de cote propre aux cartes françaises.</span></p>`;
 }

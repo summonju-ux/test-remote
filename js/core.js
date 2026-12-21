@@ -105,6 +105,7 @@ export const hooks = {
   collectionTransform: null, // (items) -> items affichés (tri, filtres) ; un seul module en a la charge
   rowBadges: [],          // (item) -> html court affiché sous le prix d'une ligne de collection
   priceProviders: [],     // { test(card) -> bool, fetch(card) -> Promise<card|null> } pour actualiser une cote
+  detailMedia: [],        // { render(card, item) -> html sous l'image de la fiche, bind?(root, card, item, rerender) }
   priceLines: [],         // (card, finish) -> html : lignes de prix complémentaires sous le prix vedette (ex. TCGplayer)
 };
 

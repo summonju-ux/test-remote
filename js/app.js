@@ -76,7 +76,9 @@ function addToCollection(card, extra = {}) {
   let item = findItem(card);
   if (item) item.qty += 1;
   else {
-    item = { key: keyOf(card), card, qty: 1, addedAt: Date.now(), history: [], ...extra };
+    // langue d'impression connue (reconnue au scan, ou VF / VO choisie sur la fiche) : celle de l'exemplaire
+    const lang = card.printLang === 'fr' || card.printLang === 'en' ? { lang: card.printLang } : {};
+    item = { key: keyOf(card), card, qty: 1, addedAt: Date.now(), history: [], ...lang, ...extra };
     state.collection.unshift(item);
   }
   item.card = card;
@@ -604,6 +606,11 @@ function dsecHtml(id, title, summary, body, { titleHtml = false } = {}) {
   </details>`;
 }
 
+/** Sous l'image de la fiche (hooks.detailMedia, ex. sélecteur VF / VO). */
+function detailMediaHtml(card, item) {
+  return (hooks.detailMedia || []).map((m) => { try { return m.render(card, item) || ''; } catch (e) { console.error(e); return ''; } }).join('');
+}
+
 function detailHtml(card, item) {
   const k = keyOf(card);
   const fins = finishList(card);
@@ -661,7 +668,7 @@ function detailHtml(card, item) {
       <button type="button" class="icon-btn icon-btn--round close" data-close aria-label="Fermer la fiche">${ICON.close}</button>
     </div>
     <div class="dt-hero">
-      <div class="dt-img">${img}</div>
+      <div class="dt-img">${img}${detailMediaHtml(card, item)}</div>
       <div class="dt-info">
         <p class="dt-plabel">${esc(label)}${chosenF ? ` · ${esc(chosenF.label)}` : ''}</p>
         ${priceBlock}
@@ -720,6 +727,8 @@ function openDetail(card, { focus } = {}) {
   body.innerHTML = detailHtml(card, item);
   dlg.removeAttribute('aria-label');
   dlg.setAttribute('aria-label', `Fiche : ${card.name}`); // decks.js reconnaît la fiche ouverte par ce libellé
+  const media = body.querySelector('.dt-img');
+  for (const m of hooks.detailMedia || []) if (media) try { m.bind?.(media, card, item, () => { if (dlg.open && detailUI.key === k) openDetail(card); }); } catch (e) { console.error(e); }
   for (const sec of hooks.detailSections) {
     const el = body.querySelector(`[data-section="${CSS.escape(sec.id)}"]`);
     if (el) try { sec.bind?.(el, card, item, () => openDetail(card)); } catch (e) { console.error(e); }
@@ -804,7 +813,7 @@ function detailClick(e, card) {
     retry.disabled = true; retry.textContent = 'Chargement…';
     withTimeout(refreshCard(card), 15000).then((full) => {
       if (!full) throw new Error('introuvable');
-      if (card.printLang) for (const k of ['printLang', 'image', 'imageLarge', 'imageEn', 'imageEnLarge', 'nameFr', 'setFr', 'numberFr', 'imageFr', 'imageFrLarge', 'tcgdexId', 'priceNote']) if (card[k] !== undefined) full[k] = card[k];
+      if (card.printLang) for (const k of ['printLang', 'image', 'imageLarge', 'imageEn', 'imageEnLarge', 'nameFr', 'setFr', 'numberFr', 'imageFr', 'imageFrLarge', 'tcgdexId', 'priceNote', 'printPick']) if (card[k] !== undefined) full[k] = card[k];
       replaceCard(card, full);
       const item = findItem(full);
       if (item) { item.card = full; pushHistory(item, full.mainPrice); saveCollection(); }

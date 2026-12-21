@@ -649,3 +649,9 @@ body:is([data-view="collection"], [data-view="decks"]) .topbar h1::before { box-
 
 /* Choix de la version quand il y en a plus de 4 (Yu-Gi-Oh! : une par édition) */
 .ver-select { margin-top: var(--sp-2); font-size: var(--fs-sm); text-overflow: ellipsis; }
+/* illustration VF / VO (js/features/print-lang.js) */
+.dt-lang { display: flex; width: fit-content; margin: var(--sp-5) auto 0; padding: 3px; border-radius: 999px; background: var(--ink); }
+.dt-lang > button { min-width: 52px; min-height: 36px; padding: 0 var(--sp-3); border: 0; border-radius: 999px; background: transparent;
+  color: var(--cream); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-black); letter-spacing: .04em; cursor: pointer; }
+.dt-lang > button[aria-pressed="true"] { background: var(--game); color: var(--on-game); }
+.dt-lang > button:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
