@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CardScan Dock — le support imprimé en 3D pour scanner vos cartes en rafale</title>
-<meta name="description" content="CardScan Dock : un support gratuit à imprimer en 3D, avec tiroir. Posez le téléphone, posez les cartes une à une, l'appli CardScan les reconnaît et additionne la valeur de la pile. Fichiers STL et source OpenSCAD paramétrable.">
+<meta name="description" content="CardScan Dock : un support gratuit à imprimer en 3D, avec bac amovible. Posez le téléphone, posez les cartes une à une, l'appli CardScan les reconnaît et additionne la valeur de la pile. Fichiers STL et source OpenSCAD paramétrable.">
 <meta name="theme-color" content="#15110c">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
@@ -32,9 +32,9 @@
 <header class="hero grid-paper">
   <div class="wrap">
     <div>
-      <p class="ref tag"><span>CardScan Dock</span><span>Corps + tiroir</span><span>Fichier libre</span></p>
-      <h1>Posez.<span class="l2">Scannez.</span><span class="l3">Poussez&nbsp;: la carte tombe <mark>dans le tiroir</mark>.</span></h1>
-      <p class="lede">Un support à imprimer en 3D pour l'appli CardScan. Le téléphone repose à plat sur le capot&nbsp;; vous posez chaque carte sur la tablette, l'appli la reconnaît et l'ajoute à la pile avec la valeur totale, puis vous la poussez&nbsp;: elle tombe dans le tiroir. Une seule pièce, sobre, en blanc mat, logo gravé sur les flancs.</p>
+      <p class="ref tag"><span>CardScan Dock</span><span>Corps + bac</span><span>Fichier libre</span></p>
+      <h1>Posez.<span class="l2">Scannez.</span><span class="l3">Poussez&nbsp;: la carte tombe <mark>dans le bac</mark>.</span></h1>
+      <p class="lede">Un support à imprimer en 3D pour l'appli CardScan. Le téléphone repose à plat sur le capot&nbsp;; vous posez chaque carte sur la tablette, l'appli la reconnaît et l'ajoute à la pile avec la valeur totale, puis vous la poussez vers l'arrière&nbsp;: elle bascule dans le bac, debout, à la suite des autres. Des plaques fines aux angles arrondis, en blanc mat, logo gravé sur le bac.</p>
       <div class="cta">
         <a class="btn ink" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Télécharger les fichiers</a>
         <a class="btn line" href="#coupe">Voir la coupe cotée</a>
@@ -44,12 +44,12 @@
 
     <div class="plate">
       <figure>
-        <img src="support/apercu.png" width="1600" height="1400" alt="Rendu 3D indicatif du CardScan Dock en blanc mat : un profil d.un seul bloc avec, de haut en bas, le capot percé d.une fenêtre carrée et gravé CARDSCAN sur le flanc, la tablette inclinée qui reçoit la carte, et le tiroir posé sur le socle, gravé lui aussi.">
+        <img src="support/apercu.png" width="1600" height="1400" alt="Rendu 3D indicatif du CardScan Dock en blanc mat : des plaques fines arrondies avec, de haut en bas, le capot percé d.une fenêtre et relié à la colonne par une courbe, la tablette inclinée bordée de deux guides, et derrière elle le bac amovible gravé CARDSCAN sur ses flancs.">
         <span class="indic">Rendu indicatif</span>
         <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
       </figure>
       <dl class="cartouche">
-        <div><dt>Pièces</dt><dd>Corps + tiroir</dd></div>
+        <div><dt>Pièces</dt><dd>Corps + bac</dd></div>
         <div><dt>Supports</dt><dd>Aucun</dd></div>
         <div><dt>Finition</dt><dd>Blanc mat, logo gravé</dd></div>
         <div><dt>Source</dt><dd>OpenSCAD</dd></div>
@@ -97,7 +97,7 @@
           </svg>
         </div>
         <h3>Poser la carte, puis la pousser</h3>
-        <p>Sur la tablette inclinée, dans son logement. Une fois reconnue, poussez-la vers l'avant&nbsp;: elle passe la petite butée et tombe dans le tiroir. Puis la suivante.</p>
+        <p>Sur la tablette inclinée, entre les deux guides, calée contre le rebord avant. Une fois reconnue, poussez-la vers l'arrière (flèche gravée)&nbsp;: elle bascule dans le bac. Puis la suivante.</p>
       </li>
       <li>
         <span class="n" aria-hidden="true">3</span>
@@ -112,7 +112,7 @@
           </svg>
         </div>
         <h3>Voir la pile grandir</h3>
-        <p>Chaque carte reconnue rejoint la pile «&nbsp;Rafale&nbsp;» avec son prix Cardmarket, et le total se met à jour. À la fin, on sort le tiroir par l'avant&nbsp;: les cartes sont là, dans l'ordre du scan.</p>
+        <p>Chaque carte reconnue rejoint la pile «&nbsp;Rafale&nbsp;» avec son prix Cardmarket, et le total se met à jour. À la fin, on retire le bac par le côté&nbsp;: les cartes y sont debout, dans l'ordre du scan.</p>
       </li>
     </ol>
 
@@ -128,42 +128,44 @@
     <div class="sec-head">
       <span class="num">02 / POURQUOI CE DESSIN</span>
       <h2 id="t-coupe">Chaque cote a une raison.</h2>
-      <p>Le profil du dock, avec ses dimensions par défaut. En pointillés dorés, le champ de l'objectif&nbsp;; les flèches montrent le trajet de la carte, de la tablette au tiroir.</p>
+      <p>Le profil du dock, avec ses dimensions par défaut. En pointillés dorés, le champ de l'objectif&nbsp;; les flèches montrent le trajet de la carte, de la tablette au bac.</p>
     </div>
 
     <div class="coupe">
       <figure class="drawing draw">
-        <svg viewBox="0 0 760 560" role="img" aria-labelledby="coupe-t coupe-d" font-family="ui-monospace, Menlo, Consolas, monospace">
+        <svg viewBox="0 0 760 580" role="img" aria-labelledby="coupe-t coupe-d" font-family="ui-monospace, Menlo, Consolas, monospace">
           <title id="coupe-t">Coupe cotée du CardScan Dock</title>
-          <desc id="coupe-d">Vu de côté, le support forme un seul profil : socle, colonne arrière, tablette de scan inclinée de 10 degrés et capot. Le téléphone repose à plat sur le capot, objectif au-dessus de la fenêtre, 130 millimètres au-dessus de la carte. Poussée vers l'avant, la carte quitte la tablette et tombe dans le tiroir posé sur le socle. Hauteur environ 204 millimètres, profondeur au sol 168 millimètres.</desc>
+          <desc id="coupe-d">Vu de côté, le support forme un seul profil : socle, colonne arrière reliée au capot par une courbe, tablette de scan inclinée de 10 degrés portée par une cloison. Le téléphone repose à plat sur le capot, objectif au-dessus de la fenêtre, 130 millimètres au-dessus de la carte. Poussée vers l'arrière, la carte quitte la tablette et bascule dans le bac amovible posé sur le socle, entre la cloison et la colonne. Hauteur environ 196 millimètres, profondeur au sol 158 millimètres.</desc>
           <defs>
             <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9" fill="none" stroke="#d8ccb2" stroke-width="1.5"/></marker>
             <marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#ffcb2e"/></marker>
             <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#8a7c64" stroke-width="1.4"/></pattern>
             <pattern id="hatchm" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#3a2410"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f0913a" stroke-width="1.6"/></pattern>
           </defs>
-<g transform="translate(0 -18)">
-<path d="M 547.8,528.0 L 548.5,527.9 L 549.2,527.7 L 549.8,527.5 L 550.5,527.1 L 551.1,526.8 L 551.6,526.4 L 552.2,525.9 L 552.6,525.4 L 553.1,524.8 L 553.4,524.2 L 553.7,523.6 L 554.0,522.9 L 554.1,522.2 L 554.2,521.5 L 554.3,520.8 L 554.3,45.9 L 554.2,45.2 L 554.1,44.5 L 554.0,43.8 L 553.7,43.1 L 553.4,42.5 L 553.1,41.9 L 552.6,41.3 L 552.2,40.8 L 551.6,40.3 L 551.1,39.9 L 550.5,39.5 L 549.8,39.2 L 549.2,39.0 L 548.5,38.8 L 547.8,38.7 L 547.1,38.7 L 519.8,38.7 L 519.1,38.7 L 518.4,38.8 L 517.7,39.0 L 517.0,39.2 L 516.4,39.5 L 515.8,39.9 L 515.5,40.1 L 515.3,40.2 L 512.5,41.9 L 509.5,43.3 L 506.4,44.4 L 503.2,45.2 L 500.0,45.7 L 496.7,45.9 L 253.2,45.9 L 252.5,45.9 L 251.8,46.0 L 251.1,46.2 L 250.4,46.4 L 249.8,46.7 L 249.2,47.1 L 248.6,47.5 L 248.1,48.0 L 247.6,48.5 L 247.2,49.1 L 246.9,49.7 L 246.5,50.3 L 246.3,51.0 L 246.1,51.7 L 246.0,52.4 L 246.0,53.1 L 246.0,77.1 L 246.0,77.8 L 246.1,78.5 L 246.3,79.2 L 246.5,79.8 L 246.9,80.5 L 247.2,81.1 L 247.6,81.6 L 248.1,82.2 L 248.6,82.6 L 249.2,83.0 L 249.8,83.4 L 250.4,83.7 L 251.1,84.0 L 251.8,84.1 L 252.5,84.2 L 253.2,84.3 L 467.9,84.3 L 471.2,84.4 L 474.4,84.9 L 477.6,85.7 L 480.7,86.8 L 483.7,88.2 L 486.5,89.9 L 489.2,91.9 L 491.6,94.1 L 493.9,96.5 L 495.8,99.2 L 497.5,102.0 L 498.9,105.0 L 500.0,108.1 L 500.8,111.3 L 501.3,114.6 L 501.5,117.9 L 501.5,304.7 L 501.3,308.0 L 500.8,311.2 L 500.0,314.4 L 498.9,317.5 L 497.5,320.5 L 495.8,323.3 L 493.9,326.0 L 491.6,328.4 L 489.2,330.6 L 486.5,332.6 L 483.7,334.3 L 480.7,335.7 L 477.6,336.8 L 473.7,337.7 L 266.3,374.3 L 265.7,374.5 L 265.0,374.7 L 264.3,375.0 L 263.7,375.3 L 263.2,375.7 L 262.6,376.2 L 262.1,376.7 L 261.7,377.3 L 261.3,377.9 L 261.0,378.5 L 260.8,379.2 L 260.6,379.8 L 260.5,380.5 L 260.4,381.4 L 260.4,388.9 L 260.4,389.6 L 260.5,390.3 L 260.7,391.0 L 260.9,391.6 L 261.3,392.3 L 261.6,392.9 L 262.0,393.4 L 262.5,394.0 L 263.0,394.4 L 263.6,394.9 L 264.2,395.2 L 264.8,395.5 L 265.5,395.8 L 266.2,395.9 L 266.9,396.0 L 267.6,396.1 L 268.4,396.0 L 464.0,373.2 L 467.3,373.0 L 470.6,373.1 L 473.8,373.5 L 477.1,374.3 L 480.2,375.3 L 483.2,376.7 L 486.0,378.3 L 488.7,380.2 L 491.2,382.4 L 493.5,384.8 L 495.5,387.4 L 497.2,390.2 L 498.7,393.2 L 499.9,396.3 L 500.7,399.5 L 501.3,402.7 L 501.5,406.6 L 501.5,475.2 L 501.3,478.5 L 500.8,481.8 L 500.0,485.0 L 498.9,488.1 L 497.5,491.0 L 495.8,493.9 L 493.9,496.5 L 491.6,499.0 L 489.2,501.2 L 486.5,503.1 L 483.7,504.8 L 480.7,506.2 L 477.6,507.4 L 474.4,508.2 L 471.2,508.6 L 467.9,508.8 L 157.2,508.8 L 156.5,508.8 L 155.8,508.9 L 155.1,509.1 L 154.4,509.3 L 153.8,509.7 L 153.2,510.0 L 152.6,510.4 L 152.1,510.9 L 151.6,511.4 L 151.2,512.0 L 150.9,512.6 L 150.5,513.2 L 150.3,513.9 L 150.1,514.6 L 150.0,515.3 L 150.0,516.0 L 150.0,520.8 L 150.0,521.5 L 150.1,522.2 L 150.3,522.9 L 150.5,523.6 L 150.9,524.2 L 151.2,524.8 L 151.6,525.4 L 152.1,525.9 L 152.6,526.4 L 153.2,526.8 L 153.8,527.1 L 154.4,527.5 L 155.1,527.7 L 155.8,527.9 L 156.5,528.0 L 157.2,528.0 L 547.1,528.0 z" fill="url(#hatch)" stroke="#d8ccb2" stroke-width="2" stroke-linejoin="round"/>
-<rect x="159.6" y="407.3" width="332.3" height="100.8" rx="6" fill="#3a2410" stroke="#f0913a" stroke-width="2"/>
-<rect x="165.6" y="409.3" width="320.3" height="92.8" rx="3" fill="none" stroke="#f0913a" stroke-width="1" stroke-dasharray="4 4"/>
-<line x1="267.6" y1="377.3" x2="489.8" y2="338.1" stroke="#ffcb2e" stroke-width="5" stroke-linecap="round"/>
-<rect x="188.4" y="26.7" width="341.9" height="19.2" rx="5" fill="#15110c" stroke="#d8ccb2" stroke-width="2"/>
-<circle cx="378.7" cy="47.9" r="5" fill="#ffcb2e"/>
-<line x1="378.7" y1="45.9" x2="267.6" y2="377.3" stroke="#ffcb2e" stroke-width="1.4" stroke-dasharray="5 5" opacity=".8"/>
-<line x1="378.7" y1="45.9" x2="489.8" y2="338.1" stroke="#ffcb2e" stroke-width="1.4" stroke-dasharray="5 5" opacity=".8"/>
-<path d="M332.4 351.4 L250.8 361.0" stroke="#ffcb2e" stroke-width="2.4" fill="none" marker-end="url(#arg)"/>
-<path d="M236.4 380.2 Q222.4 401.3 207.6 422.4" stroke="#ffcb2e" stroke-width="2.4" fill="none" stroke-dasharray="6 5" marker-end="url(#arg)"/>
-<line x1="590.3" y1="45.9" x2="590.3" y2="357.9" stroke="#d8ccb2" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
-<text x="600.3" y="206.9" fill="#ffcb2e" font-size="20" text-anchor="start">130</text>
-<text x="600.3" y="225.9" fill="#d8ccb2" font-size="12" text-anchor="start">objectif–carte</text>
-<line x1="110.0" y1="38.7" x2="110.0" y2="528.0" stroke="#d8ccb2" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
-<text x="100.0" y="283.3" fill="#d8ccb2" font-size="15" text-anchor="middle" transform="rotate(-90 100.0 283.3)">≈ 204</text>
-<line x1="150.0" y1="550.0" x2="554.3" y2="550.0" stroke="#d8ccb2" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
-<text x="352.1" y="570.0" fill="#d8ccb2" font-size="15" text-anchor="middle">≈ 168 au sol</text>
-<text x="288.7" y="323.4" fill="#ffcb2e" font-size="18" text-anchor="start">10°</text>
-<text x="174.0" y="463.4" fill="#f0913a" font-size="14" text-anchor="start">TIROIR</text>
-<text x="188.4" y="16.7" fill="#d8ccb2" font-size="13" text-anchor="start">TÉLÉPHONE</text>
-<text x="348.7" y="357.4" fill="#ffcb2e" font-size="13" text-anchor="start">carte</text>
+<g>
+<path d="M 533.9,528.0 L 534.4,527.9 L 534.8,527.7 L 535.3,527.5 L 535.7,527.1 L 536.0,526.7 L 536.3,526.3 L 536.4,525.8 L 536.5,525.3 L 536.5,51.9 L 536.5,51.4 L 536.4,50.9 L 536.1,50.4 L 535.9,50.0 L 535.5,49.7 L 535.1,49.4 L 534.6,49.1 L 534.1,49.0 L 533.6,49.0 L 514.7,49.0 L 514.2,49.1 L 513.7,49.2 L 513.3,49.5 L 512.9,49.8 L 512.6,50.2 L 512.3,50.7 L 512.1,51.1 L 512.1,51.7 L 512.0,56.3 L 170.5,56.3 L 170.0,56.4 L 169.5,56.6 L 169.1,56.8 L 168.7,57.2 L 168.4,57.5 L 168.1,58.0 L 168.0,58.5 L 167.9,59.0 L 167.9,65.6 L 167.9,66.1 L 168.0,66.6 L 168.2,67.1 L 168.5,67.5 L 168.9,67.9 L 169.3,68.1 L 169.8,68.4 L 170.3,68.5 L 170.8,68.5 L 448.3,68.9 L 462.6,71.4 L 476.2,76.3 L 488.8,83.6 L 499.9,92.9 L 509.2,104.1 L 516.5,116.6 L 521.5,130.3 L 524.0,144.6 L 524.3,496.2 L 524.0,499.6 L 523.1,502.9 L 521.7,506.0 L 519.7,508.7 L 517.3,511.2 L 514.5,513.1 L 511.4,514.6 L 508.1,515.5 L 504.7,515.8 L 412.3,515.7 L 409.7,515.2 L 407.3,514.4 L 405.1,513.1 L 403.2,511.4 L 401.5,509.5 L 400.2,507.3 L 399.4,504.9 L 398.9,502.3 L 398.9,356.0 L 398.8,355.5 L 398.7,355.0 L 398.5,354.5 L 398.2,354.1 L 397.8,353.8 L 397.4,353.5 L 396.9,353.2 L 396.4,353.1 L 395.9,353.1 L 389.3,353.1 L 388.8,353.2 L 388.3,353.3 L 387.9,353.6 L 387.5,353.9 L 387.1,354.3 L 386.9,354.8 L 386.7,355.2 L 162.2,387.9 L 162.2,387.4 L 162.1,386.9 L 161.9,386.5 L 161.6,386.0 L 161.2,385.7 L 160.8,385.4 L 160.3,385.2 L 159.8,385.0 L 159.3,385.0 L 152.7,385.0 L 152.2,385.1 L 151.7,385.3 L 151.3,385.5 L 150.9,385.9 L 150.5,386.2 L 150.3,386.7 L 150.1,387.2 L 150.0,387.7 L 150.0,403.6 L 150.0,404.1 L 150.2,404.6 L 150.4,405.0 L 150.7,405.5 L 151.1,405.8 L 151.5,406.1 L 151.9,406.3 L 152.4,406.5 L 152.9,406.5 L 153.4,406.5 L 374.4,369.8 L 377.8,372.3 L 380.9,375.3 L 383.3,378.8 L 385.1,382.7 L 386.2,386.8 L 386.6,391.0 L 386.5,497.9 L 385.9,501.2 L 384.8,504.4 L 383.1,507.4 L 380.9,510.0 L 378.2,512.2 L 375.3,513.9 L 372.1,515.1 L 368.7,515.7 L 152.9,515.8 L 152.4,515.8 L 151.9,515.9 L 151.5,516.1 L 151.1,516.4 L 150.7,516.8 L 150.4,517.2 L 150.2,517.7 L 150.0,518.2 L 150.0,518.7 L 150.0,525.3 L 150.1,525.8 L 150.3,526.3 L 150.5,526.7 L 150.9,527.1 L 151.3,527.5 L 151.7,527.7 L 152.2,527.9 L 152.7,528.0 L 533.6,528.0 z" fill="url(#hatch)" stroke="#d8ccb2" stroke-width="2" stroke-linejoin="round"/>
+<rect x="401.8" y="367.3" width="119.6" height="148.0" rx="5" fill="#3a2410" stroke="#f0913a" stroke-width="2"/>
+<rect x="407.7" y="367.3" width="107.8" height="142.1" rx="3" fill="none" stroke="#f0913a" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="471.4" y1="509.4" x2="510.6" y2="298.7" stroke="#ffcb2e" stroke-width="3" stroke-linecap="round" opacity="0.35"/>
+<line x1="463.5" y1="509.4" x2="502.7" y2="298.7" stroke="#ffcb2e" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+<line x1="455.7" y1="509.4" x2="494.9" y2="298.7" stroke="#ffcb2e" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+<line x1="164.7" y1="391.4" x2="386.7" y2="352.3" stroke="#ffcb2e" stroke-width="5" stroke-linecap="round"/>
+<rect x="153.2" y="29.3" width="358.9" height="19.6" rx="5" fill="#15110c" stroke="#d8ccb2" stroke-width="2"/>
+<circle cx="275.7" cy="56.3" r="5" fill="#ffcb2e"/>
+<line x1="275.7" y1="56.3" x2="164.7" y2="391.4" stroke="#ffcb2e" stroke-width="1.4" stroke-dasharray="5 5" opacity=".8"/>
+<line x1="275.7" y1="56.3" x2="386.7" y2="352.3" stroke="#ffcb2e" stroke-width="1.4" stroke-dasharray="5 5" opacity=".8"/>
+<path d="M277.4 352.4 L384.2 333.6" stroke="#ffcb2e" stroke-width="2.4" fill="none" marker-end="url(#arg)"/>
+<path d="M406.2 338.4 Q449.6 333.5 455.6 417.8" stroke="#ffcb2e" stroke-width="2.4" fill="none" stroke-dasharray="6 5" marker-end="url(#arg)"/>
+<line x1="572.5" y1="56.3" x2="572.5" y2="374.8" stroke="#d8ccb2" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="582.5" y="215.5" fill="#ffcb2e" font-size="20">130</text><text x="582.5" y="234.5" fill="#d8ccb2" font-size="12">objectif–carte</text>
+<line x1="110.0" y1="48.9" x2="110.0" y2="528" stroke="#d8ccb2" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="100.0" y="288.5" fill="#d8ccb2" font-size="15" text-anchor="middle" transform="rotate(-90 100.0 288.5)">≈ 196</text>
+<line x1="150" y1="550.0" x2="536.5" y2="550.0" stroke="#d8ccb2" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="343.3" y="570.0" fill="#d8ccb2" font-size="15" text-anchor="middle">≈ 158 au sol</text>
+<text x="194.1" y="336.0" fill="#ffcb2e" font-size="18">10°</text>
+<text x="414.0" y="481.4" fill="#f0913a" font-size="14">BAC</text>
+<text x="153.2" y="17.1" fill="#d8ccb2" font-size="13">TÉLÉPHONE</text>
+<text x="248.0" y="345.4" fill="#ffcb2e" font-size="13">carte</text>
 </g>
         </svg>
         <figcaption class="tag"><span>Coupe A-A · cotes en mm</span><span>Valeurs par défaut du fichier</span></figcaption>
@@ -178,10 +180,10 @@
           </div>
         </li>
         <li>
-          <span class="big m" aria-hidden="true">Tiroir</span>
+          <span class="big m" aria-hidden="true">Bac</span>
           <div>
-            <h3>Un tiroir amovible</h3>
-            <p>Poussée vers l'avant, la carte quitte la tablette et tombe dans le tiroir, qui dépasse sous la tablette pour la recevoir. Il contient <strong>une centaine de cartes en pochette</strong> et se tire par l'avant&nbsp;: au comptoir, le lot du client reste rangé et dans l'ordre.</p>
+            <h3>Un bac amovible</h3>
+            <p>Poussée vers l'arrière, la carte quitte la tablette et bascule dans le bac, juste derrière, où elle se range debout. Ses flancs s'évasent en haut pour guider la chute. Il contient <strong>une centaine de cartes en pochette</strong> et se retire par le côté&nbsp;: au comptoir, le lot du client reste rangé et dans l'ordre.</p>
           </div>
         </li>
         <li>
@@ -195,7 +197,7 @@
           <span class="big m" aria-hidden="true">Logo</span>
           <div>
             <h3>Une seule pièce, un logo gravé</h3>
-            <p>Socle, colonne, tablette et capot forment <strong>un seul profil</strong> aux angles arrondis, sans vis ni assemblage. Le logo est gravé sur les deux flancs du capot, à hauteur d'yeux côté client, et sur la façade du tiroir. La carte se cale toujours au même endroit dans son logement.</p>
+            <p>Socle, colonne, tablette et capot forment <strong>un seul profil</strong> en plaques fines aux angles arrondis, sans vis ni assemblage. Le logo est gravé sur les deux flancs du bac et sur le socle, à l'avant. Grâce aux guides et au rebord, la carte se cale toujours au même endroit.</p>
           </div>
         </li>
       </ul>
@@ -215,14 +217,14 @@
       <table>
         <caption class="tag">Dimensions par défaut</caption>
         <tbody>
-          <tr><th scope="row">Emprise au sol</th><td>112 × 168 mm</td></tr>
-          <tr><th scope="row">Hauteur totale</th><td>≈ 204 mm</td></tr>
-          <tr><th scope="row">Tiroir</th><td>83 × 138 × 42 mm<small>≈ 100 cartes en pochette</small></td></tr>
-          <tr><th scope="row">Fenêtre de l'objectif</th><td>50 × 50 mm<small>avec repères gravés</small></td></tr>
+          <tr><th scope="row">Emprise au sol</th><td>91 × 158 mm</td></tr>
+          <tr><th scope="row">Hauteur totale</th><td>≈ 196 mm</td></tr>
+          <tr><th scope="row">Bac</th><td>89 × 49 × 60 mm<small>≈ 100 cartes en pochette</small></td></tr>
+          <tr><th scope="row">Fenêtre de l'objectif</th><td>56 × 44 mm<small>avec repères gravés</small></td></tr>
           <tr><th scope="row">Distance objectif – carte</th><td>130 mm<small>réglable de 100 à 180 mm</small></td></tr>
           <tr><th scope="row">Inclinaison de la tablette</th><td>10°<small>réglable de 4 à 16°</small></td></tr>
-          <tr><th scope="row">Assemblage</th><td>Aucun&nbsp;: une pièce, le tiroir glisse sur deux rails</td></tr>
-          <tr><th scope="row">Impression</th><td>2 pièces, sans supports<small>plateau d'au moins 220 × 220 mm</small></td></tr>
+          <tr><th scope="row">Assemblage</th><td>Aucun&nbsp;: une pièce, le bac se pose derrière la tablette</td></tr>
+          <tr><th scope="row">Impression</th><td>2 pièces, sans supports<small>plateau d'au moins 200 × 200 mm</small></td></tr>
         </tbody>
       </table>
 
@@ -275,19 +277,19 @@
       <div class="bom-row">
         <span class="rep" aria-hidden="true">01</span>
         <div><h3>Corps</h3><p class="file">cardscan-dock.stl</p></div>
-        <p class="how">Imprimé <strong>couché sur le côté</strong>, en blanc mat. Socle, colonne, tablette et capot d'un seul tenant, logo gravé sur les flancs.</p>
+        <p class="how">Imprimé <strong>couché sur le côté</strong>, en blanc mat. Socle, colonne, tablette et capot d'un seul tenant, guides et flèche compris.</p>
         <div class="act"><a class="btn ink" href="support/cardscan-dock.stl" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Corps .stl</a></div>
       </div>
       <div class="bom-row">
         <span class="rep" aria-hidden="true">02</span>
-        <div><h3>Tiroir</h3><p class="file">cardscan-tiroir.stl</p></div>
-        <p class="how">Imprimé <strong>à l'endroit</strong>, même matière. Glisse entre les deux rails du socle.</p>
-        <div class="act"><a class="btn ink" href="support/cardscan-tiroir.stl" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Tiroir .stl</a></div>
+        <div><h3>Bac</h3><p class="file">cardscan-bac.stl</p></div>
+        <p class="how">Imprimé <strong>à l'endroit</strong>, même matière. Se pose sur le socle, derrière la tablette&nbsp;; logo gravé sur ses deux flancs.</p>
+        <div class="act"><a class="btn ink" href="support/cardscan-bac.stl" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Bac .stl</a></div>
       </div>
       <div class="bom-row">
         <span class="rep" aria-hidden="true">03</span>
         <div><h3>Logo (option)</h3><p class="file">cardscan-logo.stl</p></div>
-        <p class="how">Pour une imprimante <strong>multi-matériaux</strong>&nbsp;: le remplissage des gravures des flancs, à imprimer en noir avec le corps. Sinon, un feutre fin dans la gravure suffit.</p>
+        <p class="how">Pour une imprimante <strong>multi-matériaux</strong>&nbsp;: le remplissage de la gravure du socle, à imprimer en noir avec le corps. Sinon, un feutre fin dans la gravure suffit.</p>
         <div class="act"><a class="btn line" href="support/cardscan-logo.stl" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Logo .stl</a></div>
       </div>
       <div class="bom-row">
@@ -363,7 +365,7 @@
           </div>
         </div>
         <div class="param">
-          <span class="k">Largeur du support</span><span class="v">112 mm</span>
+          <span class="k">Largeur du support</span><span class="v">91 mm</span>
           <span class="d">Le téléphone peut déborder du capot.</span>
         </div>
         <div class="param">
@@ -444,11 +446,11 @@
     <div class="faq">
       <details>
         <summary>Faut-il absolument le dock pour scanner en rafale&nbsp;?</summary>
-        <div class="a"><p>Non. Le mode support fonctionne aussi en tenant le téléphone au-dessus d'une table. Le dock garde simplement la distance, l'angle et le cadrage constants, libère les deux mains et range les cartes dans son tiroir.</p></div>
+        <div class="a"><p>Non. Le mode support fonctionne aussi en tenant le téléphone au-dessus d'une table. Le dock garde simplement la distance, l'angle et le cadrage constants, libère les deux mains et range les cartes dans son bac.</p></div>
       </details>
       <details>
         <summary>En blanc, les bords des cartes se voient-ils&nbsp;?</summary>
-        <div class="a"><p>Les cartes à bordure noire (Magic, Lorcana) ressortent très bien sur du blanc. Pour les bordures claires, l'appli mémorise l'emplacement de la carte dès la première reconnue&nbsp;: la tablette la cale toujours au même endroit, donc cette zone suffit. Pour un contraste maximal, glissez une feuille de couleur unie sous les cartes dans le logement.</p></div>
+        <div class="a"><p>Les cartes à bordure noire (Magic, Lorcana) ressortent très bien sur du blanc. Pour les bordures claires, l'appli mémorise l'emplacement de la carte dès la première reconnue&nbsp;: la tablette la cale toujours au même endroit, donc cette zone suffit. Pour un contraste maximal, glissez une feuille de couleur unie sur la tablette, entre les guides.</p></div>
       </details>
       <details>
         <summary>L'image est floue, que faire&nbsp;?</summary>
@@ -464,7 +466,7 @@
       </details>
       <details>
         <summary>Faut-il des supports d'impression&nbsp;?</summary>
-        <div class="a"><p>Non. Le corps s'imprime couché sur le côté (le profil à plat sur le plateau de l'imprimante), le tiroir à l'endroit, tous deux sans supports. Il faut un plateau d'au moins 220 × 220&nbsp;mm.</p></div>
+        <div class="a"><p>Non. Le corps s'imprime couché sur le côté (le profil à plat sur le plateau de l'imprimante), le bac à l'endroit, tous deux sans supports. Il faut un plateau d'au moins 200 × 200&nbsp;mm.</p></div>
       </details>
       <details>
         <summary>Puis-je utiliser et modifier les fichiers&nbsp;?</summary>
@@ -479,7 +481,7 @@
   <div class="wrap">
     <h2 id="t-final">Deux pièces à imprimer, et le lot se range tout seul.</h2>
     <div>
-      <p>Téléchargez le corps et le tiroir, imprimez-les en blanc mat, posez votre téléphone. Le reste se passe dans l'appli.</p>
+      <p>Téléchargez le corps et le bac, imprimez-les en blanc mat, posez votre téléphone. Le reste se passe dans l'appli.</p>
       <div class="acts">
         <a class="btn ink" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Les fichiers</a>
         <a class="btn line" href="./?support">Ouvrir le mode support</a>

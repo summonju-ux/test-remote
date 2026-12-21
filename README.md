@@ -76,14 +76,14 @@ Le bouton **Mode support** (ou `?support`) sert à scanner une pile de cartes sa
 
 Le dossier [`support/`](support/) contient un support à imprimer en 3D, le **CardScan Dock** (présentation : [`support.html`](support.html)) :
 
-- `cardscan-support.scad` : modèle paramétrable OpenSCAD (distance objectif–carte, format de carte, pochette, inclinaison, largeur, hauteur du tiroir, logo) ;
-- `cardscan-dock.stl` : le corps d'un seul tenant (socle, colonne, tablette inclinée de 10°, capot avec fenêtre de 50 mm et butée du téléphone), logo gravé sur les flancs ; s'imprime couché sur le côté, sans supports ;
-- `cardscan-tiroir.stl` : tiroir amovible qui reçoit les cartes poussées hors de la tablette (≈ 100 cartes en pochette), glisse sur deux rails ;
+- `cardscan-support.scad` : modèle paramétrable OpenSCAD (distance objectif–carte, format de carte, pochette, inclinaison, épaisseur des plaques, taille du bac, logo) ;
+- `cardscan-dock.stl` : le corps d'un seul tenant en plaques fines (socle, colonne reliée au capot par une courbe, tablette inclinée de 10° avec guides, rebord et flèche, capot avec fenêtre de 56 × 44 mm et butée du téléphone), logo gravé sur le socle ; s'imprime couché sur le côté, sans supports ;
+- `cardscan-bac.stl` : bac amovible posé derrière la tablette ; les cartes poussées vers l'arrière y basculent et s'y rangent debout (≈ 100 cartes en pochette), logo gravé sur ses flancs ;
 - `cardscan-logo.stl` : remplissage des gravures, pour une impression deux couleurs (multi-matériaux) ;
 - `logo-cardscan.svg` : le logo gravé, remplaçable ;
-- par défaut : 112 × 168 mm au sol, ≈ 204 mm de haut, carte à 130 mm de l'objectif ; blanc mat conseillé.
+- par défaut : 91 × 158 mm au sol, ≈ 196 mm de haut, carte à 130 mm de l'objectif ; blanc mat conseillé.
 
-Régénérer les STL : `openscad -D 'part="dock"' -o support/cardscan-dock.stl support/cardscan-support.scad` (idem avec `part="tiroir"` et `part="logo"`).
+Régénérer les STL : `openscad -D 'part="dock"' -o support/cardscan-dock.stl support/cardscan-support.scad` (idem avec `part="bac"` et `part="logo"`).
 
 ### Mettre à jour la base (nouvelles extensions)
 

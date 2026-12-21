@@ -64,7 +64,7 @@ function clientView(c) {
   $('#c-shop').textContent = `Proposé par ${c.n}`;
   $('#c-price').innerHTML = c.p !== null ? `<span class="price price--lg">${eur(c.p)}</span> <small>l'unité</small>` : '<span class="price price--md">Prix sur devis</span>';
   $('#c-facts').innerHTML = [
-    '112 × 168 mm au sol, 20 cm de haut', 'Tiroir amovible ≈ 100 cartes en pochette', 'Blanc mat, logo gravé sur les flancs',
+    '91 × 158 mm au sol, 20 cm de haut', 'Bac amovible ≈ 100 cartes en pochette', 'Blanc mat, logo gravé sur le bac',
     c.d ? `Délai annoncé : ${esc(c.d)}` : '',
   ].filter(Boolean).map((x) => `<li>${x}</li>`).join('');
 
