@@ -45,11 +45,18 @@ function remoteLarge(game, id) {
 export function largeImage(card) {
   const m = typeof card?.image === 'string' && card.image.match(/^data\/(lorcana|onepiece)\/([\w\-.]+)\.webp$/);
   const up = m && (!card.imageLarge || card.imageLarge === card.image) ? remoteLarge(m[1], m[2]) : null;
-  return safeImage(up || card?.imageLarge);
+  if (up) return safeImage(up);
+  // Yu-Gi-Oh! : image nette hébergée avec l'appli (tools/build-yugioh-hd.mjs), la miniature 100 px en secours
+  const y = typeof card?.image === 'string' && card.image.match(/^data\/yugioh\/(\d+)\.webp$/);
+  if (y) return `data/yugioh-hd/${y[1]}.avif`;
+  // Magic : jamais la petite image Scryfall (146 px) en grand (carte tout juste scannée, anciennes fiches)
+  const big = card?.imageLarge || card?.image;
+  if (typeof big === 'string' && big.startsWith('https://cards.scryfall.io/small/')) return safeImage(big.replace('/small/', '/normal/'));
+  return safeImage(card?.imageLarge);
 }
 export function safeImage(src) {
   if (typeof src !== 'string' || !src) return null;
-  if (/^(data|demo)\/[\w\-/.]+\.(webp|jpg)$/.test(src) && !src.includes('..')) return src;
+  if (/^(data|demo)\/[\w\-/.]+\.(webp|jpg|avif)$/.test(src) && !src.includes('..')) return src;
   try {
     const u = new URL(src);
     if (u.protocol === 'https:' && IMG_HOSTS.includes(u.hostname)) return u.href;

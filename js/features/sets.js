@@ -752,7 +752,7 @@ function cardImg(c, { big = true, extra = '' } = {}) {
   const src = big ? (large || small) : (small || large);
   if (!src) return '';
   const hd = !big && large && small && large !== small ? ` srcset="${esc(small)} 1x, ${esc(large)} 2x"` : '';
-  const fb = small && src !== small ? ` data-fallback="${esc(small)}" data-hd="${esc(src)}"` : '';
+  const fb = small && (src !== small || hd) ? ` data-fallback="${esc(small)}" data-hd="${esc(src !== small ? src : large)}"` : '';
   return `<img src="${esc(src)}"${hd}${fb} alt="" loading="lazy" decoding="async"${extra}>`;
 }
 function thumb(c, big = true) {

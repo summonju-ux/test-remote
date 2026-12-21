@@ -359,7 +359,7 @@ function thumb(c, cls = 'dk-thumb') {
   // petite image, grande en 2x (écrans denses) ; data-fallback : repli géré par js/app.js
   const small = safeImage(c.image), large = largeImage(c);
   const src = small || large;
-  const hd = small && large && large !== small ? ` srcset="${esc(small)} 1x, ${esc(large)} 2x"` : '';
+  const hd = small && large && large !== small ? ` srcset="${esc(small)} 1x, ${esc(large)} 2x" data-fallback="${esc(small)}"` : '';
   return src ? `<img class="${cls}" src="${esc(src)}"${hd} alt="" loading="lazy" decoding="async">` : `<span class="${cls} dk-noimg" aria-hidden="true"></span>`;
 }
 

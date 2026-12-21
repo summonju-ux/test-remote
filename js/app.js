@@ -239,7 +239,7 @@ function collThumb(card, big = false) {
   const small = safeImage(card.image), large = largeImage(card);
   const src = big ? (large || small) : small;
   const hd = !big && large && large !== small ? ` srcset="${esc(small)} 1x, ${esc(large)} 2x"` : '';
-  const fb = small && src !== small ? ` data-fallback="${esc(small)}"` : '';
+  const fb = small && (src !== small || hd) ? ` data-fallback="${esc(small)}"` : '';
   return src ? `<img src="${esc(src)}"${hd}${fb} alt="" loading="lazy" decoding="async">`
     : `<span class="coll-noimg">${card.kind === 'sealed' ? COLL_ICON.sealed : ''}</span>`;
 }
@@ -951,8 +951,10 @@ const SLAM_MS = 900, PUNCH_MS = 700;
 
 
 function peekThumb(card, cls) {
-  const src = safeImage(card.image);
-  return src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<span class="${cls} noimg" aria-hidden="true"></span>`;
+  const src = safeImage(card.image), large = largeImage(card);
+  // écrans denses : la grande image (la miniature Yu-Gi-Oh! ne fait que 100 px), la petite en secours
+  const hd = src && large && large !== src ? ` srcset="${esc(src)} 1x, ${esc(large)} 2x" data-fallback="${esc(src)}"` : '';
+  return src ? `<img class="${cls}" src="${esc(src)}"${hd} alt="" loading="lazy">` : `<span class="${cls} noimg" aria-hidden="true"></span>`;
 }
 
 function renderPeek() {
