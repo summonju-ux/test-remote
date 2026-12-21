@@ -311,12 +311,14 @@ function renderCollectionList() {
 const sortSelect = () => $('#collection-toolbar select[name="sort"]');
 function collHead() {
   const cur = sortSelect()?.value || '';
-  const th = (col, label, asc, desc) => {
-    if (!asc && !desc) return `<span class="coll-head__th" data-col="${col}">${label}</span>`;
-    const st = cur === asc ? 'ascending' : cur === desc ? 'descending' : 'none';
-    return `<button type="button" class="coll-head__th" data-col="${col}" data-sort-asc="${asc || ''}" data-sort-desc="${desc || ''}" aria-sort="${st}" title="Trier">${label}</button>`;
+  // libellé lu : « Trier par total, tri actif : décroissant » ; la flèche visible vient de data-dir (css/desktop.css)
+  const th = (col, label, spoken, asc, desc) => {
+    if (!asc && !desc) return `<span class="coll-head__th" data-col="${col}" aria-hidden="true">${label}</span>`;
+    const dir = cur === asc ? 'asc' : cur === desc ? 'desc' : '';
+    const state = dir ? `, tri actif : ${dir === 'asc' ? (asc === 'name' ? 'de A à Z' : 'croissant') : 'décroissant'}` : '';
+    return `<button type="button" class="coll-head__th" data-col="${col}" data-sort-asc="${asc || ''}" data-sort-desc="${desc || ''}"${dir ? ` data-dir="${dir}"` : ''}><span aria-hidden="true">${label}</span><span class="visually-hidden">Trier par ${spoken}${state}</span></button>`;
   };
-  return `<div class="coll-head">${th('name', 'Carte', 'name', '')}${th('set', 'Édition')}${th('qty', 'Qté')}${th('end', 'Cote · variation', '', 'change')}${th('tot', 'Total', 'value-asc', 'value-desc')}</div>`;
+  return `<div class="coll-head">${th('name', 'Carte', 'nom', 'name', '')}${th('set', 'Édition')}${th('qty', 'Qté')}${th('end', 'Cote · variation', 'variation de cote', '', 'change')}${th('tot', 'Total', 'total', 'value-asc', 'value-desc')}</div>`;
 }
 function onCollHead(e) {
   const b = e.target.closest('.coll-head__th[data-sort-asc], .coll-head__th[data-sort-desc]');

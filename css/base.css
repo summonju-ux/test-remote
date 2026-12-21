@@ -37,6 +37,7 @@
   --ink:   #15110c;
   --cream: #fff7e3;
   --cream-2: #f3e9cf;
+  --on2-cream: #3d3110;  /* texte secondaire sur la crème (même encre que sur le jaune Pokémon) */
 
   /* ---- Surfaces neutres (sombres et chaudes : la carte et la caméra ressortent) ---- */
   --bg:         var(--ink);
@@ -200,9 +201,14 @@ label.btn:has(input:focus-visible) {
   outline: 3px solid var(--focus); outline-offset: 2px; }
 ::placeholder { color: var(--text-3); opacity: 1; }
 
+/* Animations réduites : plus aucun déplacement, zoom ni boucle ; les apparitions deviennent un fondu court
+   (l'état change toujours de façon visible) et les transitions ne gardent que la couleur et l'opacité. */
+@keyframes rm-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-iteration-count: 1 !important; scroll-behavior: auto !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important; transition-duration: 120ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; }
+  dialog[open], .scan-sheet:not([hidden]), .toast { animation: rm-fade 140ms ease-out both !important; }
   .shutter.busy { animation: none !important; opacity: .6; }
 }
 

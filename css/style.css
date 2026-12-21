@@ -471,8 +471,8 @@ body.has-peek #view-scan { padding-bottom: 300px; } /* le contenu du scanner res
 .dt-chart__title { margin: 0; font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: var(--fw-black); color: var(--text-2);
   text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
 .dt-chart .seg { background: var(--surface-1); }
-.dt-chart .seg > button { min-height: 32px; position: relative; }
-.dt-chart .seg > button::after { content: ""; position: absolute; inset: -6px 0; }
+.dt-chart .seg > button { min-height: 36px; position: relative; }
+.dt-chart .seg > button::after { content: ""; position: absolute; inset: -4px 0; } /* zone tactile 44 px */
 .chart { width: 100%; height: 120px; display: block; overflow: visible; }
 .chart path { stroke-width: 4.5px; stroke-linecap: round; }
 .chart circle { r: 4.5px; stroke: var(--surface-2); stroke-width: 2.5px; }
@@ -594,7 +594,7 @@ body[data-view="scan"] > .toast-region { bottom: auto; top: calc(var(--safe-t) +
 /* ---------- Collection et Decks couvrent tous les jeux : accent neutre (crème), pas celui du dernier jeu choisi.
    Les lignes, tuiles, decks et la fiche gardent leur couleur : ils portent leur propre [data-game]. ---------- */
 body:is([data-view="collection"], [data-view="decks"]) {
-  --game: var(--cream); --on-game: var(--ink); --on-game-2: #3d3110; --game-ink: var(--cream); }
+  --game: var(--cream); --on-game: var(--ink); --on-game-2: var(--on2-cream); --game-ink: var(--cream); }
 body:is([data-view="collection"], [data-view="decks"]) .topbar h1::before { box-shadow: 2px 2px 0 var(--ink-line); }
 
 /* ---------- Petits écrans (< 375 px) ---------- */

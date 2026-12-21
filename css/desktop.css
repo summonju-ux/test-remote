@@ -5,7 +5,19 @@
    - Collection : liste en tableau (carte, édition, qté, cote, total), en-têtes de colonnes triables ;
    - fiche d'une carte : panneau ancré à droite, sur toute la hauteur. */
 
-:root { --rail-w: 232px; }
+:root {
+  --rail-w: 232px;                     /* barre latérale */
+  --main-max: 1320px;                  /* largeur utile maximale du contenu */
+  --main-pad: var(--sp-8);             /* marge intérieure du contenu */
+  --scan-col: minmax(420px, 520px);    /* colonne caméra du Scanner */
+  --scan-col-w: 520px;                 /* sa largeur maximale (fiche courte du scan) */
+  /* bord gauche du contenu : collé à la barre, puis centré dans l'espace restant au-delà de --main-max */
+  --main-x: max(var(--rail-w), calc(var(--rail-w) + (100vw - var(--rail-w) - var(--main-max)) / 2));
+}
+/* portable 13" (1100–1279 px) : barre et colonne caméra plus étroites, la recherche garde ≥ 400 px */
+@media (max-width: 1279px) {
+  :root { --rail-w: 196px; --main-pad: var(--sp-6); --scan-col: minmax(320px, 360px); --scan-col-w: 360px; }
+}
 
 /* ---------- Barre latérale ---------- */
 .tabbar { top: calc(var(--topbar-h) + var(--safe-t)); bottom: 0; left: 0; right: auto; width: var(--rail-w); max-width: none; height: auto;
@@ -16,12 +28,11 @@
 .tabbar .badge { top: 50%; left: auto; right: var(--sp-3); transform: translateY(-50%); }
 
 /* ---------- Contenu ---------- */
-main { max-width: 1320px; margin-left: var(--rail-w); margin-right: auto; padding: var(--sp-5) var(--sp-8) var(--sp-8); }
-@media (min-width: 1560px) { main { margin-left: calc(var(--rail-w) + (100vw - var(--rail-w) - 1320px) / 2); } }
+main { max-width: var(--main-max); margin-left: var(--main-x); margin-right: 0; padding: var(--sp-5) var(--main-pad) var(--main-pad); }
 .topbar { padding-left: var(--sp-6); padding-right: var(--sp-6); }
 
 /* ---------- Scanner : deux colonnes ---------- */
-#view-scan.active { display: grid; grid-template-columns: minmax(420px, 520px) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+#view-scan.active { display: grid; grid-template-columns: var(--scan-col) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
   column-gap: var(--sp-8); align-items: start; }
 #view-scan > * { grid-column: 2; }
 #view-scan > .scan-stage { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: calc(var(--topbar-h) + var(--sp-4));
@@ -31,9 +42,8 @@ main { max-width: 1320px; margin-left: var(--rail-w); margin-right: auto; paddin
 #view-scan > #results { grid-row: 2; }
 #view-scan > .batch-note:last-child { grid-row: 3; }
 body.has-peek #view-scan { padding-bottom: 0; }
-/* fiche courte d'un scan : sous la caméra, dans la colonne de gauche */
-.scan-sheet { left: calc(var(--rail-w) + var(--sp-8)); right: auto; bottom: var(--sp-5); width: 520px; margin: 0; }
-@media (min-width: 1560px) { .scan-sheet { left: calc(var(--rail-w) + (100vw - var(--rail-w) - 1320px) / 2 + var(--sp-8)); } }
+/* fiche courte d'un scan : en bas de la colonne caméra ; position tirée des mêmes variables que la grille */
+.scan-sheet { left: calc(var(--main-x) + var(--main-pad)); right: auto; bottom: var(--sp-5); width: min(var(--scan-col-w), calc(100vw - var(--main-x) - 2 * var(--main-pad))); margin: 0; }
 #results .card-row { max-width: none; }
 
 /* ---------- Fiche d'une carte : panneau à droite ---------- */
@@ -62,7 +72,7 @@ body.has-peek #view-scan { padding-bottom: 0; }
 .coll-head { align-items: center; margin-top: var(--sp-3); padding: 0 var(--sp-3); color: var(--text-2); font-size: var(--fs-2xs);
   font-weight: var(--fw-black); letter-spacing: .06em; text-transform: uppercase; }
 .coll-head__th[data-col="name"] { grid-column: thumb-start / name-end; }
-.coll-head__th { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 0; border: 0; background: none; color: inherit;
+.coll-head__th { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 36px; padding: 6px 0; border: 0; background: none; color: inherit;
   font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: default; }
 button.coll-head__th { cursor: pointer; }
 button.coll-head__th:hover { color: var(--text); }
@@ -71,9 +81,9 @@ button.coll-head__th:focus-visible { outline: 2px solid var(--text); outline-off
 .coll-head__th[data-col="qty"] { grid-area: qty; justify-content: center; }
 .coll-head__th[data-col="end"] { grid-area: end; justify-content: flex-end; }
 .coll-head__th[data-col="tot"] { grid-area: tot; justify-content: flex-end; }
-.coll-head__th[aria-sort="ascending"], .coll-head__th[aria-sort="descending"] { color: var(--text); }
-.coll-head__th[aria-sort="ascending"]::after { content: "▲"; font-size: 9px; }
-.coll-head__th[aria-sort="descending"]::after { content: "▼"; font-size: 9px; }
+.coll-head__th[data-dir] { color: var(--text); }
+.coll-head__th[data-dir="asc"]::after { content: "▲"; font-size: 9px; }
+.coll-head__th[data-dir="desc"]::after { content: "▼"; font-size: 9px; }
 
 /* ---------- Récapitulatif de rachat (session) : large, liste à gauche, totaux et offre à droite ---------- */
 .ss-sheet { width: min(1180px, calc(100vw - 64px)); }
