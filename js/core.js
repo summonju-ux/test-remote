@@ -105,7 +105,8 @@ export function unitValue(item) {
     if (f && Number.isFinite(f.price)) p = f.price;
   }
   if (!Number.isFinite(p)) return null;
-  return c.kind === 'sealed' ? p : p * conditionOf(item.condition).factor * langFactor(c.game, item.lang);
+  // carte du catalogue japonais (c.ja) : sa cote est déjà celle de la version japonaise, pas de décote de langue
+  return c.kind === 'sealed' ? p : p * conditionOf(item.condition).factor * (c.ja ? 1 : langFactor(c.game, item.lang));
 }
 /** Valeur totale d'un élément (quantité comprise). */
 export const itemValue = (item) => (unitValue(item) ?? 0) * item.qty;

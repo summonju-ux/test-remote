@@ -47,7 +47,7 @@ function render() {
     <ul class="la-list">${MAIN.map((k) => row(g, k)).join('')}</ul>
     <details class="la-more"${restSet ? ' open' : ''}><summary>Autres langues</summary><ul class="la-list">${rest.map((k) => row(g, k)).join('')}</ul></details>
     ${others(g)}
-    <p class="pf-hint">La langue de chaque exemplaire se règle dans sa fiche (Mon exemplaire) ou avec le bouton VF / VO. Sans langue précisée, la cote reste telle quelle.</p>
+    <p class="pf-hint">La langue de chaque exemplaire se règle dans sa fiche (Mon exemplaire) ou avec le bouton VF / VO. Sans langue précisée, la cote reste telle quelle. Les cartes des extensions japonaises (Séries, langue « Japonais ») ont leur propre cote : pas de décote.</p>
   </section>`;
 }
 
