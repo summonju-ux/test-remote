@@ -79,6 +79,12 @@ jobs:
         run: npm run prices
 
       # Calendrier des sorties (onglet Explorer > Sorties) : une source en panne garde ses données de la veille.
+      # Cartes Pokémon japonaises : nouvelles cartes reliées à Cardmarket via TCGdex, puis cotes du jour.
+      - name: Cotes des cartes japonaises
+        continue-on-error: true
+        working-directory: tools
+        run: node build-pokemon-ja.mjs
+
       - name: Calendrier des sorties
         continue-on-error: true
         run: node tools/build-releases.mjs
@@ -90,7 +96,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          PRIX="data/*-prices.json data/sealed-*.json data/landing-prices.json data/pokemon-cm.json data/history data/movers-*.json data/fx.json data/releases.json"
+          PRIX="data/*-prices.json data/sealed-*.json data/landing-prices.json data/pokemon-cm.json data/history data/movers-*.json data/fx.json data/releases.json data/pokemon-ja-map.json data/pokemon-ja-prices.json"
           git add $PRIX
           if git diff --cached --quiet; then
             echo "Aucun changement de prix."
