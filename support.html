@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CardScan Dock — le support imprimé en 3D pour scanner vos cartes en rafale</title>
-<meta name="description" content="CardScan Dock : un support gratuit à imprimer en 3D, avec bac amovible. Posez le téléphone, posez les cartes une à une, l'appli CardScan les reconnaît et additionne la valeur de la pile. Fichiers STL et source OpenSCAD paramétrable.">
+<meta name="description" content="CardScan Dock : un support de comptoir imprimé en 3D, avec bac amovible, sur commande. Posez le téléphone, posez les cartes une à une, l'appli CardScan les reconnaît et additionne la valeur de la pile. Fichiers STL et source OpenSCAD paramétrable.">
 <meta name="theme-color" content="#15110c">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
@@ -32,14 +32,14 @@
 <header class="hero grid-paper">
   <div class="wrap">
     <div>
-      <p class="ref tag"><span>CardScan Dock</span><span>Corps + bac</span><span>Fichier libre</span></p>
+      <p class="ref tag"><span>CardScan Dock</span><span>Corps + bac</span><span>Sur commande</span></p>
       <h1>Posez.<span class="l2">Scannez.</span><span class="l3">Poussez&nbsp;: la carte tombe <mark>dans le bac</mark>.</span></h1>
-      <p class="lede">Un support à imprimer en 3D pour l'appli CardScan. Le téléphone repose à plat sur le capot&nbsp;; vous posez chaque carte sur la tablette, l'appli la reconnaît et l'ajoute à la pile avec la valeur totale, puis vous la poussez vers l'arrière&nbsp;: elle bascule dans le bac, debout, à la suite des autres. Des plaques fines aux angles arrondis, en blanc mat, logo gravé sur le bac.</p>
+      <p class="lede">Un support de comptoir imprimé en 3D pour l'appli CardScan. Le téléphone repose à plat sur le capot&nbsp;; vous posez chaque carte sur la tablette, l'appli la reconnaît et l'ajoute à la pile avec la valeur totale, puis vous la poussez vers l'arrière&nbsp;: elle bascule dans le bac, debout, à la suite des autres. Des plaques fines aux angles arrondis, en blanc mat, logo gravé sur le bac.</p>
       <div class="cta">
-        <a class="btn ink" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Télécharger les fichiers</a>
+        <a class="btn ink" href="#commander">Commander un Dock</a>
         <a class="btn line" href="#coupe">Voir la coupe cotée</a>
       </div>
-      <p class="note">Gratuit, à imprimer soi-même. Pas d'imprimante&nbsp;? Le <a href="./?support">mode support</a> marche aussi en tenant le téléphone au-dessus d'une table.</p>
+      <p class="note">Sur commande, livré prêt à poser. Pas de Dock&nbsp;? Le <a href="./?support">mode support</a> marche aussi en tenant le téléphone au-dessus d'une table.</p>
     </div>
 
     <div class="plate">
@@ -50,9 +50,9 @@
       </figure>
       <dl class="cartouche">
         <div><dt>Pièces</dt><dd>Corps + bac</dd></div>
-        <div><dt>Supports</dt><dd>Aucun</dd></div>
+        <div><dt>Matière</dt><dd>PLA mat</dd></div>
         <div><dt>Finition</dt><dd>Blanc mat, logo gravé</dd></div>
-        <div><dt>Source</dt><dd>OpenSCAD</dd></div>
+        <div><dt>Livraison</dt><dd>Prêt à poser</dd></div>
       </dl>
     </div>
   </div>
@@ -128,7 +128,7 @@
     <div class="sec-head">
       <span class="num">02 / POURQUOI CE DESSIN</span>
       <h2 id="t-coupe">Chaque cote a une raison.</h2>
-      <p>Le profil du dock, avec ses dimensions par défaut. En pointillés dorés, le champ de l'objectif&nbsp;; les flèches montrent le trajet de la carte, de la tablette au bac.</p>
+      <p>Le profil du dock et ses dimensions. En pointillés dorés, le champ de l'objectif&nbsp;; les flèches montrent le trajet de la carte, de la tablette au bac.</p>
     </div>
 
     <div class="coupe">
@@ -168,7 +168,7 @@
 <text x="248.0" y="345.4" fill="#ffcb2e" font-size="13">carte</text>
 </g>
         </svg>
-        <figcaption class="tag"><span>Coupe A-A · cotes en mm</span><span>Valeurs par défaut du fichier</span></figcaption>
+        <figcaption class="tag"><span>Coupe A-A · cotes en mm</span><span>CardScan Dock</span></figcaption>
       </figure>
 
       <ul class="reasons">
@@ -189,8 +189,8 @@
         <li>
           <span class="big" aria-hidden="true">130</span>
           <div>
-            <h3>Une distance réglable</h3>
-            <p>130 mm entre l'objectif et la carte par défaut, <strong>de 100 à 180 mm</strong> dans le fichier source. Certains téléphones ne font pas la mise au point à moins de 12-15&nbsp;cm&nbsp;: si l'image est floue, on augmente.</p>
+            <h3>Une distance étudiée</h3>
+            <p><strong>130 mm entre l'objectif et la carte</strong>&nbsp;: assez loin pour que la plupart des téléphones fassent la mise au point, assez près pour lire le nom et le numéro de la carte.</p>
           </div>
         </li>
         <li>
@@ -215,16 +215,16 @@
 
     <div class="spec">
       <table>
-        <caption class="tag">Dimensions par défaut</caption>
+        <caption class="tag">Dimensions</caption>
         <tbody>
           <tr><th scope="row">Emprise au sol</th><td>91 × 158 mm</td></tr>
           <tr><th scope="row">Hauteur totale</th><td>≈ 196 mm</td></tr>
           <tr><th scope="row">Bac</th><td>89 × 49 × 60 mm<small>≈ 100 cartes en pochette</small></td></tr>
           <tr><th scope="row">Fenêtre de l'objectif</th><td>56 × 44 mm<small>avec repères gravés</small></td></tr>
-          <tr><th scope="row">Distance objectif – carte</th><td>130 mm<small>réglable de 100 à 180 mm</small></td></tr>
-          <tr><th scope="row">Inclinaison de la tablette</th><td>10°<small>réglable de 4 à 16°</small></td></tr>
+          <tr><th scope="row">Distance objectif – carte</th><td>130 mm</td></tr>
+          <tr><th scope="row">Inclinaison de la tablette</th><td>10°</td></tr>
           <tr><th scope="row">Assemblage</th><td>Aucun&nbsp;: une pièce, le bac se pose derrière la tablette</td></tr>
-          <tr><th scope="row">Impression</th><td>2 pièces, sans supports<small>plateau d'au moins 200 × 200 mm</small></td></tr>
+          <tr><th scope="row">Fabrication</th><td>Impression 3D, PLA blanc mat<small>2 pièces : corps et bac</small></td></tr>
         </tbody>
       </table>
 
@@ -251,10 +251,10 @@
               <text id="fmt-h" x="213" y="73.5" text-anchor="middle" font-size="13" font-weight="700" fill="#15110c">63</text>
               <rect x="46.2" y="18.7" width="101.2" height="101.2" fill="none" stroke="#15110c" stroke-width="1" stroke-dasharray="2 3"/>
               <path d="M96.8 58 v42 M75.8 69.3 h42" stroke="#15110c" stroke-width="1"/>
-              <text x="96.8" y="164" text-anchor="middle" font-size="10.5" fill="#4a4238">carré pointillé : fenêtre 50 mm</text>
+              <text x="96.8" y="164" text-anchor="middle" font-size="10.5" fill="#4a4238">pointillés : fenêtre 56 × 44 mm</text>
             </g>
           </svg>
-          <p class="games" id="fmt-games" aria-live="polite"><strong>63 × 88 mm, par défaut</strong> — Pokémon, Magic, One Piece, Lorcana.</p>
+          <p class="games" id="fmt-games" aria-live="polite"><strong>63 × 88 mm</strong> — Pokémon, Magic, One Piece, Lorcana.</p>
         </div>
       </div>
     </div>
@@ -262,121 +262,16 @@
 </section>
 
 <!-- 04 -->
-<section class="sec dl" id="telecharger" aria-labelledby="t-dl">
+<section class="sec dl" id="commander" aria-labelledby="t-cmd">
   <div class="wrap">
     <div class="sec-head">
-      <span class="num">04 / NOMENCLATURE</span>
-      <h2 id="t-dl">Télécharger, imprimer, poser sur le comptoir.</h2>
-      <p>Deux pièces imprimables sans supports, une option pour un logo d'une autre couleur, et la source paramétrable si votre téléphone demande un autre réglage. Vous imprimez des Docks pour vos clients&nbsp;? Préparez votre <a href="commande.html">bon de commande avec QR code</a>.</p>
+      <span class="num">04 / COMMANDER</span>
+      <h2 id="t-cmd">Fabriqué sur commande, prêt à poser.</h2>
+      <p>Le Dock n'est pas en téléchargement&nbsp;: il est imprimé en blanc mat, logo gravé, et livré prêt à l'emploi. Vous tenez une boutique&nbsp;? Créez votre bon de commande et proposez le Dock à vos clients, avec votre prix et votre délai.</p>
     </div>
-
-    <div class="bom">
-      <div class="bom-row head" aria-hidden="true">
-        <span class="tag">Rep.</span><span class="tag">Pièce</span><span class="tag">Impression</span><span class="tag">Fichier</span>
-      </div>
-      <div class="bom-row">
-        <span class="rep" aria-hidden="true">01</span>
-        <div><h3>Corps</h3><p class="file">cardscan-dock.stl</p></div>
-        <p class="how">Imprimé <strong>couché sur le côté</strong>, en blanc mat. Socle, colonne, tablette et capot d'un seul tenant, guides et flèche compris.</p>
-        <div class="act"><a class="btn ink" href="support/cardscan-dock.stl" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Corps .stl</a></div>
-      </div>
-      <div class="bom-row">
-        <span class="rep" aria-hidden="true">02</span>
-        <div><h3>Bac</h3><p class="file">cardscan-bac.stl</p></div>
-        <p class="how">Imprimé <strong>à l'endroit</strong>, même matière. Se pose sur le socle, derrière la tablette&nbsp;; logo gravé sur ses deux flancs.</p>
-        <div class="act"><a class="btn ink" href="support/cardscan-bac.stl" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Bac .stl</a></div>
-      </div>
-      <div class="bom-row">
-        <span class="rep" aria-hidden="true">03</span>
-        <div><h3>Logo (option)</h3><p class="file">cardscan-logo.stl</p></div>
-        <p class="how">Pour une imprimante <strong>multi-matériaux</strong>&nbsp;: le remplissage de la gravure du socle, à imprimer en noir avec le corps. Sinon, un feutre fin dans la gravure suffit.</p>
-        <div class="act"><a class="btn line" href="support/cardscan-logo.stl" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Logo .stl</a></div>
-      </div>
-      <div class="bom-row">
-        <span class="rep src" aria-hidden="true">.scad</span>
-        <div><h3>Source</h3><p class="file">cardscan-support.scad</p></div>
-        <p class="how">Le modèle complet, à ouvrir dans OpenSCAD pour l'adapter à votre téléphone ou à vos cartes.</p>
-        <div class="act"><a class="btn line" href="support/cardscan-support.scad" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Source .scad</a></div>
-      </div>
-    </div>
-
-    <div class="print">
-      <div>
-        <h3>Réglages conseillés</h3>
-        <p class="lead">Des valeurs courantes, sans réglage exotique.</p>
-      </div>
-      <dl class="settings">
-        <div><dt>Matière</dt><dd>PLA<small>ou PETG, blanc mat</small></dd></div>
-        <div><dt>Couches</dt><dd>0,2<small>mm</small></dd></div>
-        <div><dt>Périmètres</dt><dd>3</dd></div>
-        <div><dt>Remplissage</dt><dd>15-20&nbsp;%</dd></div>
-      </dl>
-      <div class="color-tip">
-        <div class="chips" aria-hidden="true"><span class="fil-white"></span><span class="fil-black"></span></div>
-        <p><strong>Blanc mat</strong> pour un rendu net sur un comptoir&nbsp;; la gravure du logo reste lisible grâce à son ombre. Les cartes à bordure claire (Pokémon, Yu-Gi-Oh!) se voient moins bien sur du blanc&nbsp;: l'appli s'appuie alors sur la zone mémorisée après la première carte. Le rendu en haut de page est indicatif.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- 05 -->
-<section class="sec" id="regler" aria-labelledby="t-regler">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="num">05 / AJUSTER</span>
-      <h2 id="t-regler">Votre téléphone, vos cartes, vos cotes.</h2>
-    </div>
-
-    <div class="custom">
-      <div class="intro">
-        <p>Le fichier <strong>cardscan-support.scad</strong> expose ses réglages dans le Personnaliseur d'OpenSCAD. Changez une valeur, exportez en STL, imprimez.</p>
-        <p>Le réglage le plus utile est la distance objectif–carte&nbsp;: certains téléphones ne font pas la mise au point à moins de 12-15&nbsp;cm. Si l'image reste floue, augmentez-la.</p>
-        <p class="path"><span class="sr">Menu&nbsp;:</span><kbd>Fenêtre</kbd><span aria-hidden="true">›</span><kbd>Personnaliseur</kbd></p>
-      </div>
-
-      <div class="panel" role="group" aria-label="Paramètres disponibles dans le Personnaliseur">
-        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span class="tag">Personnaliseur · cardscan-support.scad</span></div>
-        <div class="param hot with-range">
-          <span class="k">Distance objectif – carte</span><span class="v">130 mm</span>
-          <span class="d">De 100 à 180 mm. À augmenter si l'image est floue.</span>
-          <div class="range" aria-hidden="true">
-            <span class="track"></span>
-            <span class="tick at-0"></span><span class="tick at-100"></span>
-            <span class="knob at-33"></span>
-            <span class="lbl at-0">100</span><span class="lbl e">180</span>
-          </div>
-        </div>
-        <div class="param">
-          <span class="k">Taille de carte</span><span class="v">63 × 88 mm</span>
-          <span class="d">Par défaut pour Pokémon, Magic, One Piece, Lorcana. 59 × 86 mm pour Yu-Gi-Oh!</span>
-        </div>
-        <div class="param">
-          <span class="k">Pochette</span><span class="v">oui / non</span>
-          <span class="d">Pour des cartes protégées.</span>
-        </div>
-        <div class="param with-range">
-          <span class="k">Inclinaison de la tablette</span><span class="v">10°</span>
-          <span class="d">De 4 à 16°.</span>
-          <div class="range" aria-hidden="true">
-            <span class="track"></span>
-            <span class="tick at-0"></span><span class="tick at-100"></span>
-            <span class="knob at-50"></span>
-            <span class="lbl at-0">4°</span><span class="lbl e">16°</span>
-          </div>
-        </div>
-        <div class="param">
-          <span class="k">Largeur du support</span><span class="v">91 mm</span>
-          <span class="d">Le téléphone peut déborder du capot.</span>
-        </div>
-        <div class="param">
-          <span class="k">Taille de la fenêtre</span><span class="v">50 mm</span>
-          <span class="d">À adapter au bloc photo.</span>
-        </div>
-        <div class="param">
-          <span class="k">Logo gravé</span><span class="v">logo-cardscan.svg</span>
-          <span class="d">Remplacez le fichier SVG pour graver le logo de votre boutique.</span>
-        </div>
-      </div>
+    <div class="cmd-acts">
+      <a class="btn ink" href="commande.html">Bon de commande pour boutique</a>
+      <a class="btn line" href="./?support">Essayer le mode support sans Dock</a>
     </div>
   </div>
 </section>
@@ -385,7 +280,7 @@
 <section class="sec dark" id="appli" aria-labelledby="t-appli">
   <div class="wrap">
     <div class="sec-head">
-      <span class="num">06 / CÔTÉ APPLI</span>
+      <span class="num">05 / CÔTÉ APPLI</span>
       <h2 id="t-appli">Le mode support, pensé pour la rafale.</h2>
     </div>
 
@@ -440,8 +335,8 @@
 <section class="sec" id="faq" aria-labelledby="t-faq">
   <div class="wrap">
     <div class="sec-head">
-      <span class="num">07 / QUESTIONS</span>
-      <h2 id="t-faq">Avant de lancer l'impression.</h2>
+      <span class="num">06 / QUESTIONS</span>
+      <h2 id="t-faq">Avant de commander.</h2>
     </div>
     <div class="faq">
       <details>
@@ -454,23 +349,15 @@
       </details>
       <details>
         <summary>L'image est floue, que faire&nbsp;?</summary>
-        <div class="a"><p>Certains téléphones ne font pas la mise au point à moins de 12-15&nbsp;cm. Ouvrez le fichier .scad, augmentez la distance objectif–carte (jusqu'à 180&nbsp;mm) dans <em>Fenêtre › Personnaliseur</em>, puis réimprimez.</p></div>
+        <div class="a"><p>Certains téléphones ne font pas la mise au point à moins de 12-15&nbsp;cm. Vérifiez que le téléphone est bien à plat, objectif au-dessus de la fenêtre. Si l'image reste floue, une version plus haute du Dock peut être fabriquée sur demande.</p></div>
       </details>
       <details>
         <summary>Mes cartes holo font des reflets.</summary>
-        <div class="a"><p>C'est le rôle de l'inclinaison de la tablette&nbsp;: à 10°, le reflet des lampes et de la lampe du téléphone part hors de l'objectif. Elle est réglable de 4 à 16° dans le fichier source, et l'appli corrige la perspective automatiquement.</p></div>
+        <div class="a"><p>C'est le rôle de l'inclinaison de la tablette&nbsp;: à 10°, le reflet des lampes et de la lampe du téléphone part hors de l'objectif. L'appli corrige la perspective automatiquement.</p></div>
       </details>
       <details>
         <summary>Et les cartes Yu-Gi-Oh! ou en pochette&nbsp;?</summary>
-        <div class="a"><p>Le format par défaut est 63 × 88&nbsp;mm (Pokémon, Magic, One Piece, Lorcana). Pour Yu-Gi-Oh!, choisissez 59 × 86&nbsp;mm dans le Personnaliseur. L'option pochette (oui / non) adapte le logement aux cartes protégées.</p></div>
-      </details>
-      <details>
-        <summary>Faut-il des supports d'impression&nbsp;?</summary>
-        <div class="a"><p>Non. Le corps s'imprime couché sur le côté (le profil à plat sur le plateau de l'imprimante), le bac à l'endroit, tous deux sans supports. Il faut un plateau d'au moins 200 × 200&nbsp;mm.</p></div>
-      </details>
-      <details>
-        <summary>Puis-je utiliser et modifier les fichiers&nbsp;?</summary>
-        <div class="a"><p>Oui, les fichiers 3D sont libres d'usage personnel. La source OpenSCAD est fournie précisément pour être adaptée.</p></div>
+        <div class="a"><p>Le Dock est fait pour le format 63 × 88&nbsp;mm (Pokémon, Magic, One Piece, Lorcana). Les guides laissent la place d'une pochette, et les cartes Yu-Gi-Oh! (59 × 86&nbsp;mm), un peu plus petites, passent aussi.</p></div>
       </details>
     </div>
   </div>
@@ -479,14 +366,13 @@
 <!-- CTA -->
 <section class="final" aria-labelledby="t-final">
   <div class="wrap">
-    <h2 id="t-final">Deux pièces à imprimer, et le lot se range tout seul.</h2>
+    <h2 id="t-final">Posez le téléphone, le lot se range tout seul.</h2>
     <div>
-      <p>Téléchargez le corps et le bac, imprimez-les en blanc mat, posez votre téléphone. Le reste se passe dans l'appli.</p>
+      <p>Le Dock arrive prêt à poser&nbsp;: téléphone sur le capot, cartes sur la tablette. Le reste se passe dans l'appli.</p>
       <div class="acts">
-        <a class="btn ink" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Les fichiers</a>
+        <a class="btn ink" href="#commander">Commander un Dock</a>
         <a class="btn line" href="./?support">Ouvrir le mode support</a>
-        <a class="btn line" href="commande.html">Boutique : bon de commande clients</a>
-      </div>
+              </div>
     </div>
   </div>
 </section>

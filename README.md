@@ -74,16 +74,7 @@ Le bouton **Mode support** (ou `?support`) sert à scanner une pile de cartes sa
 - après la première carte, la **zone de la carte est mémorisée** (contour doré en pointillés) : ses empreintes s'ajoutent à celles des bords détectés. Sur 200 scènes de support simulées (5 jeux, bac bleu), toutes les cartes sont reconnues ;
 - bouton **Lampe** si le téléphone le permet ; « Tout ajouter à la collection » vide la rafale dans la collection.
 
-Le dossier [`support/`](support/) contient un support à imprimer en 3D, le **CardScan Dock** (présentation : [`support.html`](support.html)) :
-
-- `cardscan-support.scad` : modèle paramétrable OpenSCAD (distance objectif–carte, format de carte, pochette, inclinaison, épaisseur des plaques, taille du bac, logo) ;
-- `cardscan-dock.stl` : le corps d'un seul tenant en plaques fines (socle, colonne reliée au capot par une courbe, tablette inclinée de 10° avec guides, rebord et flèche, capot avec fenêtre de 56 × 44 mm et butée du téléphone), logo gravé sur le socle ; s'imprime couché sur le côté, sans supports ;
-- `cardscan-bac.stl` : bac amovible posé derrière la tablette ; les cartes poussées vers l'arrière y basculent et s'y rangent debout (≈ 100 cartes en pochette), logo gravé sur ses flancs ;
-- `cardscan-logo.stl` : remplissage des gravures, pour une impression deux couleurs (multi-matériaux) ;
-- `logo-cardscan.svg` : le logo gravé, remplaçable ;
-- par défaut : 91 × 158 mm au sol, ≈ 196 mm de haut, carte à 130 mm de l'objectif ; blanc mat conseillé.
-
-Régénérer les STL : `openscad -D 'part="dock"' -o support/cardscan-dock.stl support/cardscan-support.scad` (idem avec `part="bac"` et `part="logo"`).
+Le **CardScan Dock** (présentation : [`support.html`](support.html)) est un support de comptoir imprimé en 3D, vendu sur commande. Ses fichiers de fabrication ne sont pas publiés ; le dossier `support/` ne contient que l'aperçu (`apercu.png`).
 
 ### Mettre à jour la base (nouvelles extensions)
 
@@ -185,7 +176,7 @@ tools/build-prices.mjs mise à jour des prix (price guide du jour), npm run pric
 tools/build-pokemon-map.mjs + pokemon-cardmarket.mjs  liens cartes Pokémon → produits Cardmarket (npm run pokemon-map)
 tools/build-sealed.mjs catalogue des produits scellés (npm run sealed)
 tools/build-pokemon-fr.mjs  table nom français → anglais des Pokémon (npm run pokemon-fr)
-support/              CardScan Dock : modèle OpenSCAD et fichiers STL
+support/              CardScan Dock : aperçu (fichiers de fabrication non publiés)
 fonts/                police Archivo hébergée avec le site
 js/api.js             recherche de cartes et prix Cardmarket
 sw.js                 service worker (lancement hors ligne de l'interface)

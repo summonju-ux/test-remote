@@ -14,8 +14,8 @@
   }
 
   var fmts = {
-    a: { w: '88', h: '63', txt: '<strong>63 × 88 mm, par défaut</strong> — Pokémon, Magic, One Piece, Lorcana.' },
-    b: { w: '86', h: '59', txt: '<strong>59 × 86 mm</strong> — Yu-Gi-Oh!, à choisir dans le Personnaliseur.' }
+    a: { w: '88', h: '63', txt: '<strong>63 × 88 mm</strong> — Pokémon, Magic, One Piece, Lorcana.' },
+    b: { w: '86', h: '59', txt: '<strong>59 × 86 mm</strong> — Yu-Gi-Oh! : passe aussi entre les guides.' }
   };
   var btns = document.querySelectorAll('.seg button');
   var A = document.getElementById('fmt-a'), B = document.getElementById('fmt-b');

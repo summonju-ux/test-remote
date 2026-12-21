@@ -259,7 +259,7 @@ nav.top .btn { min-height: 44px; padding: 8px 16px; font-size: 15px; white-space
 }
 @media (max-width: 400px) { .color-tip { grid-template-columns: 1fr; } }
 
-/* 05 — Personnaliseur */
+/* Personnaliseur (section retirée de la page ; styles conservés, inutilisés) */
 .custom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(28px, 5vw, 72px); align-items: start; }
 .custom .intro p + p { margin-top: 14px; }
 .custom .intro p { color: var(--text-2); max-width: 32em; }
@@ -332,3 +332,7 @@ footer nav a { display: inline-flex; align-items: center; min-height: 44px; colo
   .js .draw .t { stroke-dashoffset: 0; }
   .js .draw .fade { opacity: 1; }
 }
+
+/* 04 — Commander : boutons alignés sur le texte de l'en-tête */
+.cmd-acts { display: flex; flex-wrap: wrap; gap: 12px; margin-left: calc(140px + 24px); margin-top: -12px; }
+@media (max-width: 720px) { .cmd-acts { margin-left: 0; margin-top: 0; } }
