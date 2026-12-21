@@ -104,8 +104,10 @@ const GLYPH = {
 const deltaHtml = (p) => `${p > 0 ? GLYPH.up : GLYPH.down}<span class="visually-hidden">${p > 0 ? 'hausse de' : 'baisse de'}</span> ${Math.abs(p).toFixed(1).replace('.', ',')} %`;
 
 function cardRow(card, { qty, delta, item } = {}) {
-  const src = safeImage(card.image);
-  const img = src ? `<img src="${esc(src)}" alt="" loading="lazy">`
+  const src = safeImage(card.image), large = src?.startsWith('data/') ? largeImage(card) : null;
+  // miniature locale (100 px) : l'image nette sur les écrans denses, la miniature en secours
+  const hd = large && large !== src ? ` srcset="${esc(src)} 1x, ${esc(large)} 2x" data-fallback="${esc(src)}"` : '';
+  const img = src ? `<img src="${esc(src)}"${hd} alt="" loading="lazy">`
     : `<div class="noimg">${card.kind === 'sealed' ? GLYPH.sealed : ''}</div>`;
   const price = item ? unitValue(item) : card.mainPrice;
   const badges = item ? hooks.rowBadges.map((f) => { try { return f(item) || ''; } catch { return ''; } }).join('') : '';

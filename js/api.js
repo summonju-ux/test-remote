@@ -21,7 +21,7 @@ const YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
 // vers Cardmarket pour les liens, et des hôtes connus (ou les miniatures du site) pour les images.
 
 const CM_PATH = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana' };
-const IMG_HOSTS = ['assets.tcgdex.net', 'cards.lorcast.io', 'optcgapi.com', 'images.pokemontcg.io', 'images.scrydex.com', 'cards.scryfall.io'];
+const IMG_HOSTS = ['assets.tcgdex.net', 'optcgapi.com', 'images.pokemontcg.io', 'images.scrydex.com', 'cards.scryfall.io'];
 
 export const cmSearchUrl = (game, q) =>
   `https://www.cardmarket.com/fr/${CM_PATH[game] || 'Pokemon'}/Products/Search?searchString=${encodeURIComponent(q || '')}`;
@@ -34,17 +34,18 @@ export function safeUrl(url, card) {
   return cmSearchUrl(card?.game, card?.name);
 }
 
-/** Grande image hébergée par la source (Lorcast, OPTCG API) pour une carte de la base locale. */
+/** Grande image d'une carte de la base locale : hébergée avec l'appli (Lorcana) ou par la source (OPTCG API). */
 function remoteLarge(game, id) {
   if (!id) return null;
-  if (game === 'lorcana') return `https://cards.lorcast.io/card/digital/normal/${encodeURIComponent(id)}.avif`;
+  if (game === 'lorcana') return /^crd_[0-9a-f]+$/.test(id) ? `data/lorcana-hd/${id}.avif` : null; // tools/build-hd-images.mjs
   if (game === 'onepiece') return `https://optcgapi.com/media/static/Card_Images/${encodeURIComponent(id)}.jpg`;
   return null;
 }
 /** Meilleure image connue d'une carte, y compris pour les cartes enregistrées avant l'ajout des grandes images. */
 export function largeImage(card) {
   const m = typeof card?.image === 'string' && card.image.match(/^data\/(lorcana|onepiece)\/([\w\-.]+)\.webp$/);
-  const up = m && (!card.imageLarge || card.imageLarge === card.image) ? remoteLarge(m[1], m[2]) : null;
+  // Lorcana : toujours l'image hébergée avec l'appli (les fiches enregistrées avant pointent vers Lorcast)
+  const up = m && (m[1] === 'lorcana' || !card.imageLarge || card.imageLarge === card.image) ? remoteLarge(m[1], m[2]) : null;
   if (up) return safeImage(up);
   // Yu-Gi-Oh! : image nette hébergée avec l'appli (tools/build-yugioh-hd.mjs), la miniature 100 px en secours
   const y = typeof card?.image === 'string' && card.image.match(/^data\/yugioh\/(\d+)\.webp$/);
