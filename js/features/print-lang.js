@@ -79,6 +79,7 @@ function setLang(card, lang, fr) {
     if (card.game === 'magic') { card.nameFr = fr.name || nameFr; card.setFr = ''; card.numberFr = ''; }
     card.printPick = true;
   } else {
+    card.printPick = true;
     if (card.printLang !== 'fr') { card.printLang = 'en'; return; }
     if (card.imageEn || card.imageEnLarge) { card.image = card.imageEn || card.image; card.imageLarge = card.imageEnLarge || card.imageLarge; }
     card.printLang = 'en';

@@ -12,11 +12,15 @@ export const EBAY = {
   siteid: '71',                   // eBay France
 };
 
+/** Mots-clés de langue ajoutés à la recherche eBay (titres d'annonces : « VF », « FR », « anglais »…). */
+export const EBAY_LANG = { fr: ' (fr,vf,français,francais)', en: ' (en,eng,anglais,english,vo)' };
+
 export const ebayAffiliate = () => /^\d{6,12}$/.test(EBAY.campid);
 
 /** Mots-clés de recherche : nom + numéro (ou code d'édition), selon le jeu. */
 export function ebayQuery(card) {
-  const name = String(card.nameFr || card.name || '').trim();
+  // VO : nom anglais (titre habituel des annonces de cartes anglaises) ; sinon le nom français d'abord
+  const name = String((card.printLang === 'en' ? card.name : card.nameFr || card.name) || '').trim();
   const num = String(card.number || '').trim();
   if (card.kind === 'sealed') return name;
   switch (card.game) {
@@ -30,7 +34,9 @@ export function ebayQuery(card) {
 /** URL des ventes réussies (annonces vendues, les plus récentes d'abord). */
 export function ebaySoldUrl(card) {
   const u = new URL(`https://${EBAY.host}/sch/i.html`);
-  u.searchParams.set('_nkw', ebayQuery(card).slice(0, 120));
+  // VF / VO choisie (ou reconnue) : annonces qui la mentionnent (eBay : « (a,b) » = a OU b)
+  const lang = card.kind !== 'sealed' ? EBAY_LANG[card.printLang] || '' : '';
+  u.searchParams.set('_nkw', `${ebayQuery(card).slice(0, 120 - lang.length)}${lang}`);
   u.searchParams.set('LH_Sold', '1');
   u.searchParams.set('LH_Complete', '1');
   u.searchParams.set('_sop', '13'); // fin la plus récente
