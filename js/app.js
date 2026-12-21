@@ -987,7 +987,7 @@ function renderPeek() {
       const text = f.why === 'don' ? (state.game === 'onepiece' ? 'Version de cette carte DON!! non trouvée : recadrez-la, sans reflet, ou cherchez « DON » par son nom.' : 'Carte DON!! de One Piece : choisissez le jeu One Piece pour la reconnaître.')
         : f.why === 'error' ? esc(f.msg || 'Une erreur est survenue, réessayez.')
         : f.why === 'nocard' ? `Aucune carte <b>${esc(cur)}</b> repérée. ${f.photo ? 'Photographiez la carte seule, en entier, bien éclairée.' : 'Remplissez le cadre avec la carte, bien éclairée.'}`
-          : `Pas trouvée parmi les cartes <b>${esc(cur)}</b>. Autre jeu ? Changez de jeu. Sinon : carte à plat, sans reflet${f.photo ? ', photo recadrée sur la carte' : ', qui remplit le cadre'}.`;
+          : `Pas trouvée parmi les cartes <b>${esc(cur)}</b>. Autre jeu ? Changez de jeu. Sinon : carte à plat, sans reflet${f.photo ? ', photo recadrée sur la carte' : ', qui remplit le cadre'}. En sleeve ou top loader : inclinez un peu la carte pour chasser le reflet, sans la lampe du téléphone.`;
       const nameNote = !f.name || f.why === 'error' || f.why === 'nocard' ? '' : f.name === 'unread' ? ' Son nom n\'a pas pu être lu non plus.' : ` Lecture du nom impossible : ${esc(f.name)}`;
       el.innerHTML = `<div class="peek peek--fail">${close}
         <p class="peek__q">${f.why === 'error' ? 'Analyse impossible' : f.why === 'don' ? 'Carte DON!!' : 'Carte non reconnue'}</p>
@@ -1574,7 +1574,7 @@ function noteUnsure(quad, hashes, best) {
   }
   if (t >= UNSURE_HINT_MS && !scan.hinted && !scan.nameLastId && (!scan.otherLast || scan.otherLast !== scan.otherShown)) {
     scan.hinted = true;
-    setStatus(`Carte repérée, mais pas reconnue parmi les cartes ${cur}. Rapprochez-vous, évitez les reflets, ou changez de jeu si ce n'est pas une carte ${cur}.`);
+    setStatus(`Carte repérée, mais pas reconnue parmi les cartes ${cur}. Rapprochez-vous, inclinez un peu la carte pour chasser les reflets (sleeve, top loader), ou changez de jeu si ce n'est pas une carte ${cur}.`);
   }
   if (t >= UNSURE_FAIL_MS && !scan.failShown && !scan.otherShown && !scan.nameBusy && !scan.nameLastId) {
     scan.failShown = true;

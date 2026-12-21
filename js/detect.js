@@ -221,15 +221,89 @@ export function detectCard(rgba, w, h) {
   }
   best = top[0];
   if (!best) return null;
+  // carte dans un top loader (ou une sleeve épaisse) : le plastique dessine un rectangle plus grand,
+  // souvent mieux contrasté que la carte elle-même. On cherche aussi la carte à l'intérieur.
+  const inner = nested(pairs, top.slice(0, 2), near, w, h, minDim);
   const pool = top.slice(1).filter((t) => t.score >= 0.25 * best.score);
   for (const l of loose.filter((t) => t.score >= 0.25 * loose[0].score).reverse()) if (!top.some((t) => same(t, l))) pool.unshift(l);
   const alts = pool.map((t) => orient(refine(near, w, h, t.corners)));
+  alts.unshift(...inner.map((c) => orient(c)));
   const corners = orient(refine(near, w, h, best.corners));
   // contours prolongés jusqu'au bon rapport : proposés à la reconnaissance, qui garde le plus ressemblant
   const ext = [corners, ...alts].flatMap((q) => extendToRatio(near, w, h, q));
   ext.sort((a, b) => b.sup - a.sup);
   for (const e of ext) if (alts.length < MAX_ALTS) alts.push(e.c);
   return { corners, score: best.score, support: best.support, alts };
+}
+
+/** Point à l'intérieur d'un quadrilatère convexe (marge m en pixels vers l'intérieur). */
+function insideQuad(q, p, m) {
+  let sign = 0;
+  for (let k = 0; k < 4; k++) {
+    const a = q[k], b = q[(k + 1) % 4];
+    const L = dist(a, b) || 1;
+    const cr = ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L; // distance signée au côté
+    if (!sign) sign = Math.sign(cr) || 1;
+    if (cr * sign < m) return false;
+  }
+  return true;
+}
+
+/**
+ * Rectangles aux proportions d'une carte contenus dans un rectangle détecté (gaine, top loader) :
+ * 50 à 86 % de sa surface, côtés bien soutenus. Renvoie au plus 2 quadrilatères par rectangle englobant.
+ */
+function nested(pairs, containers, near, w, h, minDim) {
+  const out = [];
+  for (const cont of containers) {
+    const q = cont.corners;
+    let areaC = 0;
+    for (let k = 0; k < 4; k++) { const p = q[k], r = q[(k + 1) % 4]; areaC += p[0] * r[1] - r[0] * p[1]; }
+    areaC = Math.abs(areaC) / 2;
+    const found = [];
+    // tri préalable : paires orientées comme un côté du rectangle englobant, écartées de 65 à 97 % de sa largeur
+    const fam = [0, 1].map((k) => {
+      const p = q[k], r = q[k + 1], o = q[(k + 2) % 4], o2 = q[(k + 3) % 4];
+      const nrm = ((Math.round((Math.atan2(r[0] - p[0], -(r[1] - p[1])) * 180) / Math.PI) % 180) + 180) % 180;
+      return { nrm, d: (dist(p, o2) + dist(r, o)) / 2 };
+    });
+    const P = [[], []];
+    for (const pr of pairs) {
+      const [a, b, t] = pr;
+      const gap = Math.abs(a.t - b.t) > 90 ? Math.abs(a.rho + b.rho) : Math.abs(a.rho - b.rho);
+      for (let k = 0; k < 2; k++) if (angDiff(t, fam[k].nrm) <= 15 && gap >= 0.65 * fam[k].d && gap <= 0.97 * fam[k].d) P[k].push(pr);
+    }
+    for (const pi of P[0]) for (const pj of P[1]) {
+      const [a1, a2] = pi, [b1, b2] = pj;
+      const c = [intersect(a1, b1), intersect(a1, b2), intersect(a2, b2), intersect(a2, b1)];
+      if (c.some((p) => !p || !insideQuad(q, p, -0.01 * minDim))) continue;
+      const s = [dist(c[0], c[1]), dist(c[1], c[2]), dist(c[2], c[3]), dist(c[3], c[0])];
+      if (Math.min(s[0], s[2]) / Math.max(s[0], s[2]) < 0.8 || Math.min(s[1], s[3]) / Math.max(s[1], s[3]) < 0.8) continue;
+      const A = (s[0] + s[2]) / 2, B = (s[1] + s[3]) / 2;
+      const ratio = Math.max(A, B) / Math.min(A, B);
+      if (Math.abs(ratio - CARD_RATIO) > 0.12) continue;
+      let area = 0;
+      for (let k = 0; k < 4; k++) { const p = c[k], r = c[(k + 1) % 4]; area += p[0] * r[1] - r[0] * p[1]; }
+      area = Math.abs(area) / 2;
+      if (area < 0.5 * areaC || area > 0.86 * areaC) continue;
+      const sup = [];
+      for (let k = 0; k < 4; k++) {
+        sup.push(support(near, w, h, c[k], c[(k + 1) % 4]));
+        if (sup[k] < 0.45) break;
+      }
+      if (sup.length < 4 || sup[3] < 0.45) continue;
+      const mean = (sup[0] + sup[1] + sup[2] + sup[3]) / 4;
+      if (mean < 0.6) continue;
+      const rf = 1 - ((ratio - CARD_RATIO) / 0.15) ** 2;
+      const score = area * rf * mean * mean * Math.min(...sup);
+      const cand = { corners: c, score };
+      const k = found.findIndex((t) => t.corners.every((p) => cand.corners.some((r) => dist(p, r) < 0.04 * minDim)));
+      if (k >= 0) { if (score > found[k].score) found[k] = cand; } else found.push(cand);
+    }
+    found.sort((a, b) => b.score - a.score);
+    for (const f of found.slice(0, 2)) out.push(f.corners);
+  }
+  return out;
 }
 
 /**
