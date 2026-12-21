@@ -26,7 +26,7 @@ function stepsHtml(game) {
      <div class="onb__actions"><button type="button" class="btn primary btn--block" data-onb-next>Continuer</button></div>`,
     `<div class="onb__art">${ICONS.cam}</div>
      <h2 class="onb__title" id="onb-title-2" tabindex="-1">Scanner avec la caméra</h2>
-     <p class="onb__text">L'image est analysée sur votre téléphone : aucune photo n'est envoyée. Votre navigateur va vous demander l'autorisation d'utiliser la caméra.</p>
+     <p class="onb__text">La carte est reconnue par son image et par son nom, directement sur votre téléphone : aucune photo n'est envoyée. Votre navigateur va vous demander l'autorisation d'utiliser la caméra.</p>
      <div class="onb__actions">
        <button type="button" class="btn primary btn--block" data-onb-cam>Activer la caméra</button>
        <button type="button" class="btn btn--block" data-onb-demo>Essayer la démo</button>

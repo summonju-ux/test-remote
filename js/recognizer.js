@@ -1,7 +1,7 @@
 // Reconnaissance visuelle : charge la base d'empreintes d'un jeu et cherche la carte filmée.
-import { cardHash, bestMatches, CARD_W, CARD_H, WORDS } from './hash.js';
+import { cardHash, bestMatches, scoreIndices, CARD_W, CARD_H, WORDS } from './hash.js';
 import { detectCard, warpCard, flip180 } from './detect.js';
-import { FR_BASE, FR_MARGIN, expandFr, mergeFr, LangVote } from './fr-cards.js';
+import { FR_BASE, FR_MARGIN, expandFr, mergeFr, frPrint, LangVote } from './fr-cards.js';
 
 const bases = {}; // jeu -> Promise<{ db, cards, built }>
 const ready = {};  // jeu -> nombre de cartes, une fois la base chargée (diagnostic, détection du jeu)
@@ -226,6 +226,47 @@ export async function recognize(game, hashes, top = 6) {
     return res;
   }
   return bestMatches(db, hashes, top).map((m) => ({ meta: cards[m.index], score: m.score }));
+}
+
+/* ---------- Lecture du nom (js/ocr.js) : noms des cartes et classement des éditions d'un nom ---------- */
+
+/**
+ * Noms des cartes d'un jeu, dans l'ordre de la base : { en: [nom], fr: [nom] | null }.
+ * fr : noms des impressions françaises (Pokémon, base française chargée), sinon null.
+ */
+export async function cardNames(game) {
+  const { cards } = await loadBase(game);
+  const out = { en: cards.map((c) => c[1]), fr: null };
+  if (game === 'pokemon' && fr.wanted) {
+    const f = fr.ready || await loadFrBase().catch(() => null);
+    if (f) out.fr = f.cards.map((c) => c.name);
+  }
+  return out;
+}
+
+/**
+ * Classe par ressemblance d'image les seules cartes d'un nom lu : en (indices de la base du jeu) et
+ * fr (indices de la base française Pokémon). Même forme que recognize() : [{ meta, score, fr? }].
+ */
+export async function rankIndices(game, hashes, en = [], frIdx = [], top = 8, { preferFr = false } = {}) {
+  const { db, cards } = await loadBase(game);
+  const by = new Map(); // indice EN -> résultat
+  if (hashes.length) for (const m of scoreIndices(db, hashes, en, 64)) by.set(m.index, { meta: cards[m.index], score: m.score });
+  else for (const i of en) by.set(i, { meta: cards[i], score: 512 });
+  const f = game === 'pokemon' && frIdx.length ? fr.ready : null;
+  if (f) {
+    for (const m of hashes.length ? scoreIndices(f.db, hashes, frIdx, 64) : frIdx.map((index) => ({ index, score: 512 }))) {
+      const row = f.cards[m.index], i = row && f.enIndex.get(row.enId);
+      if (i == null) continue;
+      const prev = by.get(i);
+      // nom lu en français : l'impression française est retenue ; nom identique dans les deux langues
+      // (« Pikachu ») : elle doit ressembler nettement plus à la photo que l'anglaise (comme mergeFr)
+      if (prev && !prev.fr && !preferFr && m.score > prev.score - fr.margin) continue;
+      if (prev && prev.fr && prev.score <= m.score) continue;
+      by.set(i, { meta: cards[i], score: prev && !prev.fr ? Math.min(prev.score, m.score) : m.score, fr: frPrint(row) });
+    }
+  }
+  return [...by.values()].sort((a, b) => a.score - b.score).slice(0, top);
 }
 
 /* ---------- Photo importée : décodage sûr sur mobile ---------- */

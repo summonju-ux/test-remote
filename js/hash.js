@@ -99,3 +99,24 @@ export function bestMatches(db, queries, top = 8) {
   }
   return res;
 }
+
+/**
+ * Comme bestMatches, mais seulement pour les cartes d'indices donnés (éditions d'un nom lu sur la carte).
+ * Renvoie [{index, score}] triés, au plus `top`.
+ */
+export function scoreIndices(db, queries, indices, top = 12) {
+  const res = [];
+  for (const i of new Set(indices)) {
+    const o = i * WORDS;
+    if (o + WORDS > db.length) continue;
+    let best = 65535;
+    for (const q of queries) {
+      let d = 0;
+      for (let k = 0; k < WORDS; k++) d += popcount(db[o + k] ^ q[k]);
+      if (d < best) best = d;
+    }
+    res.push({ index: i, score: best });
+  }
+  res.sort((a, b) => a.score - b.score);
+  return res.slice(0, top);
+}

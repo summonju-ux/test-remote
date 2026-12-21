@@ -873,7 +873,7 @@ function focusSearch(prefill) {
 // Reconnaissance sûre : vignette, nom, extension/n°, prix vedette, versions, « + Ajouter » et « Détails ».
 // Reconnaissance incertaine : carrousel de 2 à 4 candidates (extension + n°) et « Chercher par nom ».
 // Le scan continue derrière ; dès que l'utilisateur touche la feuille, elle est « épinglée » (scan et démo en pause).
-const peek = { cards: [], card: null, sure: false, finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+const peek = { cards: [], card: null, sure: false, byName: false, finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
 // fail : false | { why: 'nocard' | 'unknown' | 'error', msg?, other?: { game, name } } (carte d'un autre jeu reconnue)
 const PEEK_HOLD_MS = 3000; // pause du scan après un geste sur la feuille de résultat
 // durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
@@ -914,12 +914,14 @@ function renderPeek() {
         </div>
       </div>`;
     } else {
-      const text = f.why === 'error' ? esc(f.msg || 'Une erreur est survenue, réessayez.')
-        : f.why === 'nocard' ? `Aucune carte repérée dans ${f.photo ? 'la photo' : 'l\'image'} (le scanner cherche des cartes <b>${esc(cur)}</b>). ${f.photo ? 'Photographiez la carte seule, en entier, à plat et bien éclairée.' : 'Remplissez le cadre avec la carte, posée à plat et bien éclairée.'}`
-          : `Vous scannez des cartes <b>${esc(cur)}</b>. Si c'est une carte d'un autre jeu, changez de jeu. Sinon, posez-la à plat, bien éclairée, sans reflet, et remplissez le cadre.${f.photo ? ' Astuce : recadrez la photo sur la carte seule.' : ''}`;
+      const text = f.why === 'don' ? 'Les cartes DON!! ne sont pas encore dans la base CardScan. Les autres cartes One Piece sont reconnues.'
+        : f.why === 'error' ? esc(f.msg || 'Une erreur est survenue, réessayez.')
+        : f.why === 'nocard' ? `Aucune carte <b>${esc(cur)}</b> repérée. ${f.photo ? 'Photographiez la carte seule, en entier, bien éclairée.' : 'Remplissez le cadre avec la carte, bien éclairée.'}`
+          : `Pas trouvée parmi les cartes <b>${esc(cur)}</b>. Autre jeu ? Changez de jeu. Sinon : carte à plat, sans reflet${f.photo ? ', photo recadrée sur la carte' : ', qui remplit le cadre'}.`;
+      const nameNote = !f.name || f.why === 'error' || f.why === 'nocard' ? '' : f.name === 'unread' ? ' Son nom n\'a pas pu être lu non plus.' : ` Lecture du nom impossible : ${esc(f.name)}`;
       el.innerHTML = `<div class="peek peek--fail">${close}
-        <p class="peek__q">${f.why === 'error' ? 'Analyse impossible' : 'Carte non reconnue'}</p>
-        <p class="peek__text">${text}</p>
+        <p class="peek__q">${f.why === 'error' ? 'Analyse impossible' : f.why === 'don' ? 'Carte DON!!' : 'Carte non reconnue'}</p>
+        <p class="peek__text">${text}${nameNote}</p>
         <div class="peek__actions">
           <button type="button" class="btn" data-peek-pickgame>Changer de jeu</button>
           <button type="button" class="btn primary" data-peek-search>Chercher par nom</button>
@@ -941,7 +943,7 @@ function renderPeek() {
       <div class="peek__main">
         <button type="button" class="peek__thumbbtn" data-peek-detail tabindex="-1" aria-hidden="true">${peekThumb(c, 'peek__thumb')}</button>
         <div class="peek__meta">
-          <p class="peek__eyebrow">${peek.sure ? 'Carte reconnue' : confirm ? 'À confirmer' : 'Votre choix'}${item ? ` <span class="tag tag--up">×${item.qty} en collection</span>` : ''}</p>
+          <p class="peek__eyebrow">${peek.sure ? (peek.byName ? 'Reconnue par son nom' : 'Carte reconnue') : confirm ? 'À confirmer' : 'Votre choix'}${item ? ` <span class="tag tag--up">×${item.qty} en collection</span>` : ''}</p>
           <h2 class="peek__name" id="peek-name">${esc(mainName(c)).replace(/([.\-/])(?=\S)/g, '$1<wbr>')}</h2>
           ${origLine(c, 'alt-name')}
           <p class="peek__set">${setLine(c)}</p>
@@ -954,11 +956,12 @@ function renderPeek() {
         <button type="button" class="btn primary" data-peek-add aria-describedby="peek-name">${ICON.plus}Ajouter</button>
       </div>
       ${!peek.sure && peek.cards.length > 1 ? '<button type="button" class="peek__link" data-peek-back>‹ Autres possibilités</button>' : ''}
+      ${peek.sure && peek.byName && peek.cards.length > 1 ? `<button type="button" class="peek__link" data-peek-back>Autre édition ? ${peek.cards.length === 2 ? 'Voir l\'autre' : `Voir les ${peek.cards.length - 1} autres`}</button>` : ''}
       ${confirm ? '<button type="button" class="peek__link" data-peek-search>Ce n\'est pas elle ? Chercher par nom</button>' : ''}
     </div>`;
   } else {
     el.innerHTML = `<div class="peek peek--pick${slam ? ' is-new' : ''}">${close}
-      <p class="peek__q" id="peek-q">Laquelle est-ce ?</p>
+      <p class="peek__q" id="peek-q">${peek.byName ? 'Quelle édition ?' : 'Laquelle est-ce ?'}</p>
       <ul class="peek__carousel" aria-labelledby="peek-q">${peek.cards.map((c, i) => `<li><button type="button" class="cand" data-cand="${i}">
           ${peekThumb(c, 'cand__img')}
           <span class="cand__code">${esc(c.setCode || c.set || '')}${c.number ? ` · ${esc(c.number)}` : ''}</span>
@@ -1012,19 +1015,21 @@ function focusKeyPeek(el) {
   return null;
 }
 
-function showPeek(cards, { sure, ms = null }) {
+function showPeek(cards, { sure, ms = null, byName = false }) {
   const prev = peek.card || peek.cards[0];
   peek.fresh = !(prev && cards[0] && keyOf(prev) === keyOf(cards[0]) && peek.sure === sure);
-  peek.cards = cards; peek.sure = sure; peek.fail = false; peek.finish = null; peek.ms = ms;
+  peek.cards = cards; peek.sure = sure; peek.byName = byName; peek.fail = false; peek.finish = null; peek.ms = ms;
   peek.card = sure || cards.length === 1 ? cards[0] : null; // une seule candidate : affichée, marquée « À confirmer »
   if (peek.fresh) peek.slamAt = performance.now();
   if (peek.fresh && sure) { peek.punch = true; flashCamera(); }
+  photoDone(!!sure);
   renderPeek();
 }
 function showPeekFail(fail = { why: 'unknown' }) {
   const same = JSON.stringify(peek.fail) === JSON.stringify(fail);
   peek.cards = []; peek.card = null; peek.fail = fail;
   if (!same) peek.slamAt = performance.now();
+  photoDone(false);
   renderPeek();
 }
 
@@ -1143,6 +1148,7 @@ function leaveDemo() {
 }
 
 function startDemoMode() {
+  leavePhoto();
   stopCamera();
   state.demoCtl?.stop();
   state.demo = true;
@@ -1177,6 +1183,7 @@ const CAMERA_ERRORS = {
 };
 
 async function startCamera() {
+  leavePhoto();
   leaveDemo();
   stopCamera();
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -1223,6 +1230,7 @@ async function startCamera() {
 
 /** Source d'image active : la caméra, ou la table virtuelle du mode démo. */
 function source() {
+  if (state.photo) { const c = $('#photo-canvas'); return { el: c, w: c.width, h: c.height }; }
   if (state.demo) { const c = $('#demo-canvas'); return { el: c, w: c.width, h: c.height }; }
   const v = $('#video');
   if (v.readyState < 2) return { el: v, w: 0, h: 0 }; // pas encore d'image décodée
@@ -1299,11 +1307,13 @@ const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: n
   // autre jeu : une base étrangère testée par image, à tour de rôle ; proposition après 2 images concordantes
   probeIdx: 0, otherLast: null, otherShown: null, dismissed: null, probeMs: null,
   lastPhoto: null, // empreintes de la dernière analyse manuelle (déclencheur, photo) : réutilisées après un changement de jeu
+  // lecture du nom (js/ocr.js) en scan continu : une à la fois, après NAME_AFTER_MS de carte vue mais pas reconnue
+  nameBusy: false, nameAt: 0, nameLastId: null, nameErr: '',
 };
 const UNSURE_HINT_MS = 3000, UNSURE_FAIL_MS = 6000, PROBE_AFTER_MS = 1200;
 
 function resetUnsure() {
-  scan.unsureSince = 0; scan.noQuad = 0; scan.hinted = false; scan.failShown = false; scan.otherLast = null; scan.otherGame = null;
+  scan.unsureSince = 0; scan.noQuad = 0; scan.hinted = false; scan.failShown = false; scan.otherLast = null; scan.otherGame = null; scan.nameLastId = null;
   $('#batch-hud-msg') && ($('#batch-hud-msg').hidden = true);
 }
 
@@ -1316,7 +1326,7 @@ function dbg(info) {
   if (!el) {
     el = document.createElement('div');
     el.id = 'scan-debug'; el.className = 'scan-debug';
-    el.innerHTML = '<canvas width="126" height="176" aria-label="Carte redressée vue par l\'analyse"></canvas><pre></pre>';
+    el.innerHTML = '<canvas width="126" height="176" aria-label="Carte redressée vue par l\'analyse"></canvas><pre></pre><canvas class="scan-debug__name" width="252" height="48" aria-label="Zone du nom lue" hidden></canvas>';
     $('.scan-stage').prepend(el);
   }
   const d = dbgState, g = state.game;
@@ -1327,12 +1337,22 @@ function dbg(info) {
     `Luminosité : ${Number.isFinite(d.luma) ? Math.round(d.luma) : '—'}${d.black ? ' (IMAGE NOIRE)' : ''} · bords : ${d.quad == null ? '—' : d.quad ? 'oui' : 'non'}`,
     `Meilleure : ${d.best || '—'}`,
     `Analyse : ${Number.isFinite(d.ms) ? `${Math.round(d.ms)} ms` : '—'}${d.other ? ` · autre jeu : ${d.other}` : ''}`,
+    d.ocr ? `Nom lu : «${(d.ocr.text || '').replace(/\s+/g, ' ').slice(0, 70) || '—'}»` : '',
+    d.ocr ? `Nom retenu : ${d.ocr.ok ? `${d.ocr.matches[0].meta[1]} (« ${d.ocr.name} », ressemblance ${d.ocr.sim.toFixed(2)}, confiance ${Math.round(d.ocr.conf || 0)}, empreinte ${d.ocr.matches[0].score})`
+      : d.ocr.foreign ? `autre jeu : ${GAME_LABEL[d.ocr.foreign.game]} ${d.ocr.foreign.name}` : d.ocr.special === 'don' ? 'carte DON!! (absente de la base)' : d.ocr.why === 'error' ? `ERREUR ${d.ocr.error}` : 'aucun'} · ${Math.round(d.ocr.ms)} ms · ${d.ocr.passes || 0} lecture(s), ${d.ocr.mode || '—'}` : '',
     d.error ? `Erreur : ${d.error}` : '',
     `${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`,
   ].filter(Boolean).join('\n');
   if (info.view) {
     const cx = el.querySelector('canvas').getContext('2d');
     cx.drawImage(info.view, 0, 0, 126, 176);
+  }
+  const zone = info.ocr?.view;
+  if (zone) {
+    const c = el.querySelector('.scan-debug__name');
+    c.hidden = false;
+    c.height = Math.max(16, Math.round((252 * zone.height) / zone.width));
+    c.getContext('2d').drawImage(zone, 0, 0, c.width, c.height);
   }
 }
 if (DEBUG) {
@@ -1402,8 +1422,10 @@ on('game:change', ({ game }) => {
   scan.lastPhoto = null; scan.otherShown = null; scan.dismissed = null; scan.shownId = null;
   resetUnsure();
   if (!photo || Date.now() - photo.t > 120000) return; // photo de plus de 2 min : sans rapport
+  if (photo.photo) photoBusy('Analyse de la photo…');
   recognize(game, photo.hashes).then((matches) => {
-    if (state.game === game) return showMatches(matches, { ms: photo.ms, quad: photo.quad, hashes: photo.hashes, photo: photo.photo });
+    // le nom est relu dans le nouveau jeu si l'empreinte ne suffit pas (image gardée : photo, ou copie de la vidéo)
+    if (state.game === game) return decide({ matches, ms: photo.ms, quad: photo.quad, hashes: photo.hashes, photo: photo.photo, src: photo.src, rect: photo.rect, game, foreign: false });
   }).catch((e) => { setStatus(e.message || 'Une erreur est survenue, réessayez.'); showPeekFail({ why: 'error', msg: e.message }); });
 });
 
@@ -1424,11 +1446,11 @@ function noteUnsure(quad, hashes, best) {
       if (o.meta[0] !== scan.otherShown) proposeGame(o);
     }).catch((e) => console.warn(e));
   }
-  if (t >= UNSURE_HINT_MS && !scan.hinted && (!scan.otherLast || scan.otherLast !== scan.otherShown)) {
+  if (t >= UNSURE_HINT_MS && !scan.hinted && !scan.nameLastId && (!scan.otherLast || scan.otherLast !== scan.otherShown)) {
     scan.hinted = true;
     setStatus(`Carte repérée, mais pas reconnue parmi les cartes ${cur}. Rapprochez-vous, évitez les reflets, ou changez de jeu si ce n'est pas une carte ${cur}.`);
   }
-  if (t >= UNSURE_FAIL_MS && !scan.failShown && !scan.otherShown) {
+  if (t >= UNSURE_FAIL_MS && !scan.failShown && !scan.otherShown && !scan.nameBusy && !scan.nameLastId) {
     scan.failShown = true;
     if (state.support) { const m = $('#batch-hud-msg'); if (m) m.hidden = false; }
     else if (!peek.cards.length && !peek.pinned) showPeekFail({ why: 'unknown' });
@@ -1436,12 +1458,11 @@ function noteUnsure(quad, hashes, best) {
 }
 
 /** Affiche le résultat d'un scan (feuille « peek ») et va chercher les prix des candidates. */
-async function showMatches(matches, { auto, ms, confident = isConfident(matches), quad, hashes, photo = false } = {}) {
+async function showMatches(matches, { auto, ms, confident = isConfident(matches), quad, hashes, photo = false, byName = null, named = null, alive = () => true } = {}) {
   const game = state.game;
-  // on ne garde que les candidats crédibles et proches du meilleur
-  const good = matches.length ? matches.filter((m) => m.score <= MAYBE && m.score <= matches[0].score + 35) : [];
-  // une seule candidate ne suffit pas à être « sûre » (ux E1 : un Yu-Gi-Oh! annoncé comme Porygon-Z)
-  const sure = !!good.length && (good[0].score <= SURE || (confident && good[0].score <= MAYBE));
+  // on ne garde que les candidats crédibles et proches du meilleur ; reconnue par son nom : toutes les éditions
+  // de ce nom, de la plus ressemblante à la moins ressemblante
+  const { good, sure } = byName ? { good: matches, sure: true } : hashVerdict(matches, confident);
   if (!good.length || (!auto && !sure && hashes)) {
     // pas reconnue dans ce jeu : la carte vient peut-être d'un autre jeu (toutes les bases sont essayées)
     if (!auto && hashes) {
@@ -1449,31 +1470,137 @@ async function showMatches(matches, { auto, ms, confident = isConfident(matches)
       const t0 = performance.now();
       const other = await probeOtherGames(hashes, good[0] || null, { all: true });
       dbg({ other: `${other ? `${GAME_LABEL[other.game]} : ${other.meta[1]} ${other.score}` : 'aucun'} (${Math.round(performance.now() - t0)} ms, toutes bases)` });
-      if (game !== state.game) return;
+      if (game !== state.game || !alive()) return;
       if (other) { proposeGame(other); return; }
     }
     if (!good.length) {
       const cur = GAME_LABEL[game];
+      // pas de contour trouvé, mais du texte lisible : il y a bien une carte (tenue en main, doigt sur un bord…)
+      if (!quad && named?.letters >= 6) quad = 'texte';
       setStatus(!quad ? `Aucune carte repérée dans ${photo ? 'la photo' : 'l\'image'}. ${photo ? 'Photographiez la carte seule, en entier' : 'Remplissez le cadre avec la carte'}, ou cherchez-la par son nom.`
         : `Carte non reconnue parmi les cartes ${cur}. Changez de jeu si besoin, ou cherchez-la par son nom.`);
-      if (!auto) showPeekFail({ why: quad ? 'unknown' : 'nocard', photo });
+      if (named?.why === 'error') setStatus(`${$('#scan-status').textContent} La lecture du nom a échoué : ${named.error}`);
+      if (!auto) showPeekFail({ why: quad ? 'unknown' : 'nocard', photo, name: named ? (named.why === 'error' ? named.error : 'unread') : '' });
       return;
     }
   }
   // une même illustration peut exister dans plusieurs extensions : on garde l'ordre des scores
   const seq = ++state.searchSeq;
-  const cands = good.slice(0, 4).map((m) => applyFr(cardFromMeta(game, m.meta), m.fr)); // m.fr : impression française reconnue
+  const cands = good.slice(0, byName ? 6 : 4).map((m) => applyFr(cardFromMeta(game, m.meta), m.fr)); // m.fr : impression française reconnue
   state.results = cands; state.resultsNotice = '';
   // une seule annonce (lecteur d'écran) : la feuille n'est pas une région live, le message d'état dit tout
-  setStatus(sure ? `Reconnue : ${mainName(cands[0])}. Ajouter ou Détails dans la fiche en bas.`
+  setStatus(byName ? `Reconnue par son nom : ${mainName(cands[0])}.${cands.length > 1 ? ' Autre édition ? Voir la fiche en bas.' : ' Ajouter ou Détails dans la fiche en bas.'}`
+    : sure ? `Reconnue : ${mainName(cands[0])}. Ajouter ou Détails dans la fiche en bas.`
     : cands.length === 1 ? `À confirmer : ${mainName(cands[0])}. Vérifiez la carte dans la fiche en bas.`
       : `${cands.length} cartes possibles : touchez la bonne dans la fiche en bas.`);
   $('#search-input').value = cands[0].name;
   $('#results').innerHTML = '';
-  showPeek(cands, { sure, ms });
+  showPeek(cands, { sure, ms, byName: !!byName });
   if (sure && !state.demo) navigator.vibrate?.(60);
   // prix (en parallèle, 15 s au plus)
   await Promise.all(cands.map((c, i) => loadPrice(c, good[i].fr, game, seq)));
+}
+
+/* ---------- Lecture du nom imprimé (2e méthode de reconnaissance, js/ocr.js) ---------- */
+
+/** Verdict de l'empreinte : candidats crédibles (good) et carte « sûre ». */
+function hashVerdict(matches, confident = isConfident(matches)) {
+  const good = matches.length ? matches.filter((m) => m.score <= MAYBE && m.score <= matches[0].score + 35) : [];
+  // une seule candidate ne suffit pas à être « sûre » (ux E1 : un Yu-Gi-Oh! annoncé comme Porygon-Z)
+  const sure = !!good.length && (good[0].score <= SURE || (confident && good[0].score <= MAYBE));
+  return { good, sure };
+}
+
+// module chargé à la première lecture (le moteur Tesseract, ~3 Mo, encore plus tard : à la première image lue)
+let ocrModule = null;
+const ocrLib = () => (ocrModule ||= import('./ocr.js').catch(() => {
+  ocrModule = null;
+  throw new Error('le module n\'a pas pu être chargé. Réessayez une fois en ligne.');
+}));
+const NAME_AFTER_MS = 1500, NAME_EVERY_MS = 2000; // scan continu : carte vue depuis 1,5 s, une lecture toutes les 2 s au plus
+
+/** Copie fixe de l'image (la vidéo avance) pour relire le nom après un changement de jeu. */
+function frozen(src) {
+  if (src.el instanceof HTMLCanvasElement && !state.demo) return src;
+  const c = document.createElement('canvas');
+  const k = Math.min(1, 1600 / Math.max(src.w, src.h));
+  c.width = Math.round(src.w * k); c.height = Math.round(src.h * k);
+  c.getContext('2d').drawImage(src.el, 0, 0, c.width, c.height);
+  return { el: c, w: c.width, h: c.height, k };
+}
+
+/** Lit le nom imprimé sur la carte. Ne lève jamais d'exception : { ok, matches, foreign, why, error, … }. */
+async function readCardName({ src, quad, rect, game, hashes, auto = false, foreign = true }) {
+  let lib;
+  try { lib = await ocrLib(); } catch (e) { const n = { ok: false, why: 'error', error: e.message, ms: 0, text: '', matches: [] }; dbg({ ocr: n }); return n; }
+  if (!auto || (!state.support && !scan.nameLastId)) setStatus(lib.ocrState() === 'ready' ? 'Lecture du nom de la carte…' : 'Lecture du nom de la carte… (préparation de la lecture, une seule fois)');
+  if (!auto) photoBusy('Lecture du nom…');
+  const k = src.k || 1; // copie réduite : coordonnées ramenées à son échelle
+  const sc = (q) => q && q.map(([x, y]) => [x * k, y * k]);
+  const n = await lib.identifyByName({ source: src.el, w: src.w, h: src.h, quad: sc(quad), rect: rect && rect.map((v) => v * k), game, hashes,
+    foreign: !foreign ? false : auto ? true : 'all', games: GAMES, maxPasses: auto ? 4 : 8 });
+  dbg({ ocr: n });
+  if (DEBUG) console.log('[nom]', n.ok ? n.matches[0].meta[1] : n.foreign ? `autre jeu ${n.foreign.game}` : n.special || n.why, `«${n.text}»`, Math.round(n.ms), 'ms');
+  if (n.why === 'error') console.warn('[lecture du nom]', n.error);
+  return n;
+}
+
+/** Coins d'un rectangle [x, y, w, h] (cadre de visée pris comme contour de la carte). */
+const rectQuad = ([x, y, w, h]) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+/**
+ * Analyse manuelle (déclencheur, photo, changement de jeu) : l'empreinte d'abord ; si elle n'est pas sûre,
+ * lecture du nom ; sinon, résultat de l'empreinte (candidates, autre jeu, ou échec expliqué).
+ */
+async function decide({ matches, confident = isConfident(matches), hashes, quad, src, rect, game, ms, photo = false, foreign = true, alive = () => true }) {
+  if (!hashVerdict(matches, confident).sure && hashes?.length && src) {
+    // sans contour trouvé : le cadre de visée (caméra) sert de contour, la photo entière est lue sinon
+    const n = await readCardName({ src, quad: quad || (!photo && rect ? rectQuad(rect) : null), rect, game, hashes, foreign });
+    if (game !== state.game || !alive()) return;
+    if (n.ok) return showMatches(n.matches, { ms: (ms || 0) + n.ms, quad, hashes, photo, byName: n, alive });
+    if (n.special === 'don') return showDon();
+    if (n.foreign && n.foreign.game !== scan.dismissed) { proposeGame({ game: n.foreign.game, meta: n.foreign.meta, score: 0 }); return; }
+    return showMatches(matches, { ms, confident, quad, hashes, photo, named: n, alive });
+  }
+  return showMatches(matches, { ms, confident, quad, hashes, photo, alive });
+}
+
+const DON_MSG = 'Carte DON!! : ces cartes ne sont pas encore dans la base CardScan.';
+/** Carte DON!! de One Piece reconnue par son texte : absente de la base, on le dit clairement. */
+function showDon({ auto = false } = {}) {
+  setStatus(DON_MSG);
+  if (state.support) { toast(DON_MSG); return; }
+  if (auto && ($('#detail').open || (peek.pinned && performance.now() - peek.touchedAt < PEEK_HOLD_MS))) return;
+  showPeekFail({ why: 'don' });
+}
+
+/** Scan continu : la carte est vue mais l'empreinte hésite depuis un moment -> lecture du nom en arrière-plan. */
+function maybeReadName(src, a, game) {
+  const now = performance.now();
+  if (scan.nameBusy || !a.quad || !scan.unsureSince || now - scan.unsureSince < NAME_AFTER_MS || now - scan.nameAt < NAME_EVERY_MS) return;
+  scan.nameBusy = true; scan.nameAt = now;
+  const shownBefore = scan.shownId;
+  readCardName({ src: frozen(src), quad: a.quad, game, hashes: a.hashes, auto: true }).then((n) => {
+    if (game !== state.game || scan.paused || (!state.stream && !state.demo)) return;
+    if (scan.shownId !== shownBefore && scan.shownId) return; // l'empreinte a reconnu une carte entre-temps
+    if (n.ok) {
+      const best = n.matches[0];
+      scan.nameAt = performance.now() + 2000; // carte lue : on attend plus longtemps avant de relire
+      if (best.meta[0] === scan.nameLastId || best.meta[0] === scan.shownId) return; // déjà affichée
+      scan.nameLastId = best.meta[0]; scan.shownId = best.meta[0]; scan.misses = 0;
+      if (state.support) { state.zone = a.quad; addToBatch(best.meta, best.fr); return; }
+      if ($('#detail').open || (peek.pinned && performance.now() - peek.touchedAt < PEEK_HOLD_MS)) return;
+      drawQuad(a.quad, { ok: true });
+      showMatches(n.matches, { auto: true, ms: n.ms, quad: a.quad, byName: n }).catch((e) => console.warn(e));
+    } else if (n.special === 'don') {
+      scan.nameAt = performance.now() + 2000;
+      if (scan.nameLastId !== 'don') { scan.nameLastId = 'don'; showDon({ auto: true }); }
+    } else if (n.foreign) {
+      if (n.foreign.game !== scan.dismissed && n.foreign.meta[0] !== scan.otherShown) proposeGame({ game: n.foreign.game, meta: n.foreign.meta, score: 0 });
+    } else if (n.why === 'error') {
+      if (scan.nameErr !== n.error) { scan.nameErr = n.error; setStatus(`Lecture du nom impossible : ${n.error}`); }
+    } else if (!state.support) setStatus('Carte repérée, nom pas encore lu : rapprochez-la, évitez les reflets sur le nom.');
+  }).catch((e) => console.warn(e)).finally(() => { scan.nameBusy = false; });
 }
 
 async function scanOnce({ auto = false } = {}) {
@@ -1508,7 +1635,7 @@ async function scanOnce({ auto = false } = {}) {
     dbg({ src: srcTxt, luma: a.luma, black: false, quad: !!a.quad, best: dbgBest(matches), ms, view: a.view, error: '' });
     if (DEBUG) console.log('[scan]', a.quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'écart:', gap, confident ? 'OK' : '', 'affichée:', scan.shownId, 'ratés:', scan.misses);
     if (auto) {
-      if (confident) resetUnsure(); else noteUnsure(a.quad, a.hashes, best);
+      if (confident) resetUnsure(); else { noteUnsure(a.quad, a.hashes, best); maybeReadName(src, a, game); }
       // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
       if (!confident) { if (++scan.misses >= 3) scan.shownId = null; }
       else scan.misses = 0;
@@ -1524,9 +1651,15 @@ async function scanOnce({ auto = false } = {}) {
         addToBatch(best.meta, best.fr);
         return;
       }
-      // une carte : la feuille de résultat s'affiche (ou se met à jour) et le scan continue derrière
-    } else scan.lastPhoto = { hashes: a.hashes, quad: a.quad, ms, t: Date.now() };
-    await showMatches(matches, { auto, ms, confident, quad: a.quad, hashes: auto ? undefined : a.hashes });
+      // une carte : la feuille de résultat s'affiche (ou se met à jour) et le scan continue derrière, sans attendre
+      // les prix (jusqu'à 15 s si un service répond mal : la carte suivante doit pouvoir être reconnue entre-temps)
+      showMatches(matches, { auto, ms, confident, quad: a.quad }).catch((e) => console.warn(e));
+      return;
+    }
+    // déclencheur : empreinte, puis lecture du nom si besoin (image figée : la vidéo continue pendant la lecture)
+    const still = frozen(src), rect = frameInVideo(src);
+    scan.lastPhoto = { hashes: a.hashes, quad: a.quad, ms, t: Date.now(), src: still, rect };
+    await decide({ matches, confident, hashes: a.hashes, quad: a.quad, src: still, rect, game, ms });
   } catch (e) {
     console.error(e);
     dbg({ error: e.message || String(e) });
@@ -1701,14 +1834,66 @@ function scanVideo() {
   scanOnce().finally(() => $('#btn-scan').classList.remove('busy'));
 }
 
+/* ---------- Photo importée : affichée dans la zone caméra, à la place de l'accueil ---------- */
+let photoSeq = 0;
+/** Affiche la photo (copie dans #photo-canvas) ; la caméra et la démo sont coupées. */
+function showPhoto(src) {
+  pauseAutoScan(); leaveDemo(); stopCamera(); closePeek();
+  const c = $('#photo-canvas');
+  c.width = src.w; c.height = src.h;
+  c.getContext('2d').drawImage(src.el, 0, 0);
+  state.photo = { quad: null };
+  const cam = $('.camera');
+  cam.classList.remove('found', 'unsure');
+  cam.classList.add('live', 'photo');
+  $('#photo-bar').hidden = false;
+  setShutter(false);
+  drawQuad(null);
+  // le bouton « Importer une photo » vient de disparaître : le focus passe aux actions de la photo
+  if ($('#camera-off').contains(document.activeElement)) $('#btn-photo-close').focus({ preventScroll: true });
+}
+/** Message et animation d'analyse sur la photo ('' : terminé). */
+function photoBusy(msg) {
+  if (!state.photo) return;
+  $('#photo-msg').textContent = msg;
+  $('.camera').classList.toggle('scanning', !!msg);
+}
+/** Résultat affiché : fin de l'animation, contour plein (reconnue) ou en pointillés. */
+function photoDone(ok) {
+  if (!state.photo) return;
+  photoBusy('');
+  state.photo.ok = ok;
+  drawQuad(state.photo.quad, { ok });
+}
+/** Ferme la photo (×, caméra, démo) : retour à l'accueil du scanner. */
+function leavePhoto({ focus = false } = {}) {
+  if (!state.photo) return false;
+  photoSeq++;
+  photoBusy('');
+  state.photo = null;
+  if (scan.lastPhoto?.photo) scan.lastPhoto = null;
+  closePeek();
+  $('.camera').classList.remove('photo', 'live', 'scanning');
+  $('#photo-bar').hidden = true;
+  drawQuad(null);
+  const c = $('#photo-canvas'); c.width = 1; c.height = 1; // libère la mémoire de la photo
+  if (focus) { setStatus(''); $('#btn-start-cam').focus({ preventScroll: true }); }
+  return true;
+}
+
 async function scanFile(file) {
   if (!file) return;
   setStatus('Analyse de la photo…');
   closePeek();
+  const seq = ++photoSeq, alive = () => seq === photoSeq;
   try {
     // décodage sûr sur mobile : orientation EXIF, HEIC illisible signalé, photo réduite (limite des canvas iOS)
     const src = await photoSource(file);
+    if (!alive()) return;
+    showPhoto(src);
+    photoBusy('Analyse de la photo…');
     await loadBase(state.game, setStatus);
+    if (!alive()) return;
     const t0 = performance.now();
     // bords détectés automatiquement, plus toute la photo (scan, image du web : la carte remplit l'image)
     const a = analyze(src.el, src.w, src.h, [0, 0, src.w, src.h], null, { debug: DEBUG });
@@ -1718,11 +1903,16 @@ async function scanFile(file) {
       throw new Error('La photo semble entièrement noire : le téléphone ne l\'a pas transmise correctement. Réessayez, ou choisissez-la depuis la galerie.');
     }
     const matches = await recognize(state.game, a.hashes);
+    if (!alive()) return;
     const ms = performance.now() - t0;
     dbg({ src: size, luma: a.luma, black: false, quad: !!a.quad, best: dbgBest(matches), ms, view: a.view, error: '' });
-    scan.lastPhoto = { hashes: a.hashes, quad: a.quad, ms, photo: true, t: Date.now() };
-    await showMatches(matches, { ms, quad: a.quad, hashes: a.hashes, photo: true });
+    const rect = [0, 0, src.w, src.h];
+    state.photo.quad = a.quad;
+    if (a.quad) drawQuad(a.quad); // bords trouvés : contour en pointillés pendant la suite de l'analyse
+    scan.lastPhoto = { hashes: a.hashes, quad: a.quad, ms, photo: true, t: Date.now(), src, rect };
+    await decide({ matches, hashes: a.hashes, quad: a.quad, src, rect, game: state.game, ms, photo: true, alive });
   } catch (e) {
+    if (!alive()) return;
     console.warn(e);
     dbg({ error: `photo : ${e.message || e}` });
     setStatus(e.message || 'La photo n\'a pas pu être analysée, réessayez.');
@@ -1841,7 +2031,11 @@ $('#btn-demo-quit').addEventListener('click', stopDemoMode);
 $('#btn-batch-find').addEventListener('click', () => focusSearch());
 $('#btn-batch-game').addEventListener('click', () => $('#game-picker-btn').click());
 $('#btn-scan').addEventListener('click', scanVideo);
-$('#file-input').addEventListener('change', (e) => { scanFile(e.target.files[0]); e.target.value = ''; }); // même fichier réimportable
+// même fichier réimportable ; « Nouvelle photo » (sur la photo affichée) utilise son propre champ
+['#file-input', '#file-input-2'].forEach((id) => $(id).addEventListener('change', (e) => { scanFile(e.target.files[0]); e.target.value = ''; }));
+$('#btn-photo-close').addEventListener('click', () => { leavePhoto({ focus: true }); });
+// rotation, fenêtre redimensionnée : le contour suit la photo
+window.addEventListener('resize', () => { if (state.photo && !$('.camera').classList.contains('scanning')) drawQuad(state.photo.quad, { ok: !!state.photo.ok }); });
 $('#search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch($('#search-input').value); });
 $('#btn-refresh').addEventListener('click', refreshPrices);
 $('#detail').addEventListener('close', () => {

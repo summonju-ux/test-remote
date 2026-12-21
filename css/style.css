@@ -134,6 +134,38 @@ body.support .hint { bottom: calc(var(--sp-3) + 56px); }
 .camera-off__link:hover { color: var(--on-ink); }
 .file-btn { position: relative; } /* .btn : voir css/base.css */
 
+/* ---------- Photo importée : affichée dans la zone caméra (comme la vidéo), contour détecté par-dessus ---------- */
+.photo-canvas, .photo-scan, .photo-msg, .photo-bar { display: none; }
+.camera.photo .photo-canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.camera.photo :is(video, .demo-canvas, .frame, .hint, .batch-hud, .demo-bar) { display: none; }
+.camera.photo .photo-bar:not([hidden]) { position: absolute; top: var(--sp-2); left: var(--sp-2); right: var(--sp-2); z-index: 3;
+  display: flex; align-items: center; gap: var(--sp-2); }
+.photo-bar__badge { margin-right: auto; padding: 6px var(--sp-3); border-radius: var(--r-pill); background: var(--ink); color: var(--on-ink);
+  font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: .04em; box-shadow: 0 0 0 2px var(--game); }
+.photo-bar__new { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-4);
+  border: 2px solid var(--ink); border-radius: var(--r-pill); background: var(--cream); color: var(--ink); font-size: var(--fs-sm);
+  font-weight: var(--fw-black); white-space: nowrap; cursor: pointer; box-shadow: 3px 3px 0 var(--ink); }
+.photo-bar__new:hover { background: var(--game); color: var(--on-game); }
+.photo-bar__new:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.photo-bar__close { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 2px solid var(--ink);
+  border-radius: var(--r-pill); background: var(--ink); color: var(--cream); cursor: pointer; box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 45%, transparent); }
+.photo-bar__close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.photo-bar__close:hover { background: var(--ink-2); }
+.photo-bar__close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* analyse en cours : la photo s'assombrit, une bande à la couleur du jeu la parcourt, message en bas */
+.camera.photo.scanning .photo-scan { display: block; position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none;
+  background: rgb(21 17 12 / .35); }
+.camera.photo.scanning .photo-scan::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22%;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--game) 55%, transparent) 85%, var(--game));
+  box-shadow: 0 2px 0 var(--game); animation: photo-sweep 1.3s var(--ease) infinite; }
+@keyframes photo-sweep { from { transform: translateY(-100%); } to { transform: translateY(460%); } }
+@media (prefers-reduced-motion: reduce) { .camera.photo.scanning .photo-scan::after { display: none; } }
+/* écran bas : la feuille monte jusqu'en haut de la photo, l'autocollant « Carte trouvée » couvrirait « Nouvelle photo » */
+@media (max-height: 760px) { body:has(.camera.photo) .peek__found { display: none; } }
+.camera.photo.scanning .photo-msg { display: block; position: absolute; left: 50%; bottom: var(--sp-3); z-index: 2; max-width: calc(100% - var(--sp-6));
+  margin: 0; transform: translateX(-50%); padding: 8px var(--sp-4); border-radius: var(--r-pill); background: var(--ink); color: var(--cream);
+  font-size: var(--fs-sm); font-weight: var(--fw-black); text-align: center; white-space: nowrap; box-shadow: 0 0 0 2px var(--game); }
+
 /* bandeau de la rafale, en bas de l'image */
 .batch-hud { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); z-index: 2; display: flex; align-items: center;
   gap: var(--sp-3); min-height: 52px; padding: 0 4px 0 var(--sp-4); border-radius: var(--r-pill);
@@ -252,8 +284,13 @@ body.has-peek #view-scan { padding-bottom: 300px; } /* le contenu du scanner res
 .peek__q { margin: 0; padding-right: 44px; min-height: 40px; display: flex; align-items: center; font-family: var(--font-display);
   font-size: var(--fs-xl); font-weight: var(--fw-black); font-stretch: var(--wide); text-transform: uppercase; line-height: var(--lh-tight); }
 .peek__text { margin: var(--sp-1) 0 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
-.peek--fail .peek__actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-@media (max-width: 359px) { .peek--fail .peek__actions { grid-template-columns: minmax(0, 1fr); } }
+/* feuille d'échec compacte : titre sur une ligne, texte court, deux boutons côte à côte */
+.peek--fail { padding: var(--sp-3) var(--sp-4); }
+.peek--fail .peek__q { min-height: 44px; font-size: clamp(1rem, 4.6vw, var(--fs-lg)); line-height: 1.05; }
+.peek--fail .peek__text { margin-top: 2px; }
+.peek--fail .peek__actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: var(--sp-3); }
+.peek--fail .peek__actions .btn { min-height: 48px; padding: 0 var(--sp-2); font-size: var(--fs-sm); font-stretch: 100%; line-height: 1.1; text-transform: none; white-space: normal; }
+.peek--fail .peek__actions .btn.primary { font-size: var(--fs-sm); }
 .peek__text b { color: var(--text); font-weight: var(--fw-black); }
 .peek__retry { min-height: 40px; margin-left: var(--sp-2); padding: 0 var(--sp-3); border: 2px solid var(--ink); border-radius: var(--r-pill);
   background: var(--surface-1); color: var(--text); font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: var(--fw-bold); font-stretch: 100%;
@@ -598,3 +635,7 @@ body:is([data-view="collection"], [data-view="decks"]) .topbar h1::before { box-
   background: var(--ink); color: var(--on-ink); font-size: var(--fs-2xs); }
 .scan-debug canvas { flex: none; width: 63px; height: 88px; border-radius: 3px; background: var(--ink-2); }
 .scan-debug pre { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; line-height: 1.35; }
+.scan-debug { flex-wrap: wrap; }
+.scan-debug pre { flex-basis: calc(100% - 63px - var(--sp-2)); }
+.scan-debug canvas.scan-debug__name[hidden] { display: none; }
+.scan-debug canvas.scan-debug__name { width: 100%; height: auto; max-height: 64px; object-fit: contain; background: #fff; }

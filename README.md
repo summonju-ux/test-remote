@@ -42,6 +42,7 @@ Pokémon : les cotes que republie pokemontcg.io (`cardmarket.prices`) ne sont pl
 
 1. **Base de cartes** (`data/`) : pour chaque carte existante, on a téléchargé son image et calculé une *empreinte visuelle* (hash perceptuel DCT de 256 bits sur l'illustration et de 256 bits sur la carte entière). La base contient seulement ces empreintes et le nom, l'extension et le numéro de chaque carte : environ 1,5 Mo pour Pokémon, 5 Mo pour Magic et 1,2 Mo pour Yu-Gi-Oh!, moins de 0,5 Mo pour One Piece et Lorcana, téléchargés une seule fois.
 2. **Au scan** : plusieurs fois par seconde, l'application **détecte les bords de la carte** n'importe où dans l'image (contours de Sobel, droites de Hough, recherche du quadrilatère aux proportions d'une carte, affinage sur le bord extérieur), la **redresse** (correction de perspective), calcule son empreinte et la compare à toute la base. Sans bords détectés, elle se rabat sur le cadre de visée. Quand la même carte ressort avec un score sûr, sa fiche s'ouvre toute seule.
+   **Lecture du nom** : quand l'empreinte n'est pas sûre (vraie photo : reflet, pochette, doigt, couleurs d'impression), l'appli lit le nom imprimé dans sa zone selon le jeu (en haut pour Pokémon, Magic et Yu-Gi-Oh!, en bas pour One Piece, au milieu pour Lorcana ; carte tournée de 180° essayée aussi), avec Tesseract en WebAssembly hébergé dans `vendor/tesseract/` et chargé à la première lecture (≈ 4 Mo compressés, 6 Mo sinon). Le texte lu est rapproché des noms de la base (trigrammes, distance d'édition, accents ignorés ; noms français pour Pokémon), puis l'empreinte classe les éditions de ce nom : la plus ressemblante est « Reconnue par son nom », les autres restent proposées. Un nom lu dans un autre jeu propose « Passer à … ». En scan continu : une lecture à la fois, après 1,5 s de carte vue mais pas reconnue, au plus toutes les 2 s. Rien n'est envoyé.
 3. **Prix** : récupérés en direct pour la carte reconnue (Scryfall / YGOPRODeck, qui republient les prix Cardmarket), ou lus dans le price guide servi avec l'appli (Pokémon, One Piece, Lorcana).
 
 Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, reflet, compression) :
@@ -157,6 +158,9 @@ js/app.js             caméra, scan, affichage, collection
 js/hash.js            empreinte visuelle d'une carte (partagé avec l'outil de construction)
 js/detect.js          détection des bords de la carte et redressement (sans OpenCV)
 js/recognizer.js      chargement de la base et recherche de la carte filmée
+js/ocr.js             lecture du nom imprimé (Tesseract, chargé à la demande) et reconnaissance par le nom
+js/names.js           correspondance texte lu → noms de cartes (tolérante aux erreurs de lecture)
+vendor/tesseract/     tesseract.js 7, moteur WebAssembly et données de langue anglaises (Apache 2.0)
 js/demo.js            mode démo (table virtuelle, sans caméra)
 js/frame-guard.js     refuse l'affichage dans le cadre d'un autre site
 js/decouvrir.js       script de la page de présentation

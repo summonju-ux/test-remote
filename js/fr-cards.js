@@ -75,7 +75,7 @@ export function mergeFr(en, fr, enCards, frCards, enIndex, top = 6, margin = FR_
   return out.slice(0, top);
 }
 
-const frPrint = (row) => ({ id: row.frId, name: row.name, set: row.set, number: row.number, image: row.image, imageLarge: row.imageLarge });
+export const frPrint = (row) => ({ id: row.frId, name: row.name, set: row.set, number: row.number, image: row.image, imageLarge: row.imageLarge });
 
 /**
  * Vote de langue sur les dernières images d'une même carte (scan en continu : plusieurs images par seconde).
