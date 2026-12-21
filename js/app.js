@@ -646,6 +646,7 @@ function undoAdd(card, wasNew) {
   if (wasNew || it.qty <= 1) state.collection = state.collection.filter((x) => x !== it);
   else it.qty -= 1;
   saveCollection();
+  emit('card:add-undone', { card }); // session de scan (js/features/session.js)
   if ($('#detail').open && detailUI.key === keyOf(card)) openDetail(card);
 }
 
@@ -702,6 +703,7 @@ function detailClick(e, card) {
   if (e.target.closest('[data-add]')) {
     const fin = detailUI.finish.get(k);
     addToCollection(card, fin ? { finish: fin } : {});
+    emit('card:added', { card, extra: fin ? { finish: fin } : {}, source: 'detail' });
     detailUI.finish.delete(k);
     openDetail(card, { focus: '[data-qty="1"]' });
     toast('Ajoutée', { tone: 'success', actions: [
@@ -1078,7 +1080,9 @@ function peekAdd() {
   const c = peek.card;
   if (!c) return;
   const wasNew = !findItem(c);
-  addToCollection(c, { ...(peek.finish ? { finish: peek.finish } : {}), ...(c.printLang ? { lang: c.printLang } : {}) }); // impression reconnue (ex. française)
+  const extra = { ...(peek.finish ? { finish: peek.finish } : {}), ...(c.printLang ? { lang: c.printLang } : {}) }; // impression reconnue (ex. française)
+  addToCollection(c, extra);
+  emit('card:added', { card: c, extra, source: 'scan' });
   if (!state.demo) navigator.vibrate?.(40);
   toast(`Ajoutée : ${mainName(c)}`, { tone: 'success', action: 'Annuler', onAction: () => undoAdd(c, wasNew) });
   setStatus(`Ajoutée${state.demo ? ' (démo, rien n\'est enregistré)' : ' à la collection'} : ${mainName(c)}. Montrez la carte suivante.`);
@@ -2087,7 +2091,11 @@ $('#btn-batch-add').addEventListener('click', () => {
   if (batchOpts.condition) extra.condition = batchOpts.condition;
   if (batchOpts.lang) extra.lang = batchOpts.lang;
   if (Number.isFinite(batchOpts.buyPrice)) extra.buyPrice = batchOpts.buyPrice;
-  for (const it of state.batch) for (let i = 0; i < it.qty; i++, n++) addToCollection(it.card, { ...(it.card.printLang ? { lang: it.card.printLang } : {}), ...extra });
+  for (const it of state.batch) {
+    const ex = { ...(it.card.printLang ? { lang: it.card.printLang } : {}), ...extra };
+    for (let i = 0; i < it.qty; i++, n++) addToCollection(it.card, ex);
+    emit('card:added', { card: it.card, extra: ex, qty: it.qty, source: 'batch' });
+  }
   batchBump = null;
   state.batch = []; saveBatch();
   toast(`${n} carte${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''} à la collection`, { tone: 'success', action: 'Voir', onAction: () => showView('collection') });

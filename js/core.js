@@ -89,6 +89,9 @@ export const itemValue = (item) => (unitValue(item) ?? 0) * item.qty;
 // 'prices:refreshed'  ({ updated, failed } après « Actualiser les cotes »)
 // 'view:show'         ({ id } quand un onglet s'affiche)
 // 'game:change'       ({ game })
+// 'card:added'        ({ card, extra, qty?, source: 'scan'|'detail'|'batch' } : carte ajoutée à la collection depuis le
+//                      scanner, la fiche ou la rafale ; extra = { finish?, condition?, lang? }) -> js/features/session.js
+// 'card:add-undone'   ({ card } : « Annuler » d'un ajout)
 const bus = new EventTarget();
 export const on = (type, fn) => bus.addEventListener(type, (e) => fn(e.detail));
 export const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));

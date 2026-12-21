@@ -47,7 +47,7 @@
 <section class="legal lap s-cream" aria-label="Texte">
   <div class="wrap">
     <article class="prose">
-      <p class="updated">Dernière mise à jour : 20 décembre 2026</p>
+      <p class="updated">Dernière mise à jour : 21 décembre 2026</p>
       <div class="box box--game">
         <p><strong>En bref.</strong> Pas de compte, pas de cookie, pas de publicité, pas de mesure d'audience, aucun traceur. Votre collection reste dans le navigateur de votre téléphone. Les images de la caméra sont analysées sur le téléphone et ne sont jamais envoyées. L'éditeur ne reçoit aucune donnée vous concernant.</p>
       </div>
@@ -75,6 +75,9 @@
           <tr><td><code>cardscan.usd.v1</code></td><td>Affichage ou non du prix américain (TCGplayer, en dollars) dans la fiche.</td></tr>
           <tr><td><code>cardscan.batch.v1</code></td><td>Cartes de la rafale en cours (mode support).</td></tr>
           <tr><td><code>cardscan.batch-opts.v1</code></td><td>Options appliquées à la rafale (état, langue, prix d'achat).</td></tr>
+          <tr><td><code>cardscan.session.v1</code></td><td>Session de scan en cours : cartes ajoutées depuis le scanner (version, état, langue, quantité, cote au moment du scan), réglages de l'offre de rachat, prix fixés à la main, et le nom ou la référence du client et la note si vous les avez saisis.</td></tr>
+          <tr><td><code>cardscan.sessions.v1</code></td><td>Historique des sessions closes (100 au plus), avec les mêmes informations, client et note compris.</td></tr>
+          <tr><td><code>cardscan.session-opts.v1</code></td><td>Réglages par défaut de l'offre de rachat (pourcentage de la cote, arrondi, minimum par carte).</td></tr>
           <tr><td><code>cardscan.backup.v1</code></td><td>Date de votre dernière sauvegarde et rappel de sauvegarde masqué.</td></tr>
           <tr><td><code>cardscan.names-fr.v1</code></td><td>Noms français des cartes Magic et Yu-Gi-Oh! déjà consultées (cache, pour ne pas les redemander).</td></tr>
           <tr><td><code>cardscan.game</code></td><td>Dernier jeu choisi dans le scanner.</td></tr>
@@ -115,7 +118,10 @@
       <p><strong>Liens vers Cardmarket.</strong> Les liens « voir l'offre » ouvrent le site de Cardmarket uniquement quand vous les touchez ; Cardmarket applique alors sa propre politique (cookies compris).</p>
 
       <h2>Sauvegarde et export</h2>
-      <p>Les boutons de sauvegarde et d'export créent un fichier sur votre appareil (<code>cardscan-sauvegarde-AAAA-MM-JJ.json</code> ou <code>cardscan-collection-AAAA-MM-JJ.csv</code>) : la sauvegarde contient votre collection, l'historique de sa valeur, vos alertes et vos decks ; l'export CSV, la liste de la collection. Ce fichier n'est envoyé nulle part : vous choisissez où le ranger et avec qui le partager. Il peut contenir vos prix d'achat et vos notes ; gardez-le en lieu sûr. La restauration lit le fichier dans le navigateur, sans l'envoyer.</p>
+      <p>Les boutons de sauvegarde et d'export créent un fichier sur votre appareil (<code>cardscan-sauvegarde-AAAA-MM-JJ.json</code> ou <code>cardscan-collection-AAAA-MM-JJ.csv</code>) : la sauvegarde contient votre collection, l'historique de sa valeur, vos alertes, vos decks et l'historique de vos sessions de scan (client et note compris) ; l'export CSV, la liste de la collection. Ce fichier n'est envoyé nulle part : vous choisissez où le ranger et avec qui le partager. Il peut contenir vos prix d'achat et vos notes ; gardez-le en lieu sûr. La restauration lit le fichier dans le navigateur, sans l'envoyer.</p>
+
+      <h2>Récapitulatif de session et nom du client</h2>
+      <p>Le récapitulatif d'une session de scan (par exemple quand un magasin rachète des cartes à un client) peut porter le nom ou la référence d'un client et une note. Ces champs sont facultatifs et restent sur votre téléphone (clés <code>cardscan.session.v1</code> et <code>cardscan.sessions.v1</code>) : ils ne sont envoyés à aucun service. Ils figurent dans les fichiers que vous créez vous-même (<code>rachat-AAAA-MM-JJ-client.csv</code>, impression ou PDF, texte copié ou partagé) et dans la sauvegarde de la collection. Si vous saisissez le nom d'une personne, c'est vous qui en êtes responsable : ne gardez que ce qui est utile et supprimez les sessions dont vous n'avez plus besoin (Historique des sessions, bouton Supprimer).</p>
 
       <h2>Partage de listes</h2>
       <p>Vous pouvez partager vos listes « Je cherche » et « J'échange » par un lien ou un QR code. Ce lien contient les cartes de la liste (jeu, numéro, quantité, version, état) et, si vous en avez choisi un, votre pseudo. Il ne contient ni prix ni autre donnée. L'appli ne l'envoie à personne : il ne va que là où vous le partagez, et la liste n'est stockée sur aucun serveur.</p>

@@ -8,12 +8,14 @@ import { safeUrl, safeImage, fold, pokemonFrNamer } from '../api.js';
 import { cleanGraded, graderOf, fmtGrade } from './grading.js';
 import { importPanel, initImport } from './import-ui.js';
 import { cleanDecks } from './decks.js';
+import { cleanSessions } from './session.js';
 import { cleanAlerts } from './my-copy.js';
 
 const SNAP_KEY = 'cardscan.portfolio.v1';
 const VIEW_KEY = 'cardscan.portfolio.view.v1';
 const ALERTS_KEY = 'cardscan.alerts.v1';
 const DECKS_KEY = 'cardscan.decks.v1';
+const SESSIONS_KEY = 'cardscan.sessions.v1'; // sessions de scan closes (js/features/session.js)
 const MAX_SNAPS = 730;
 const MAX_FILE = 5 * 1024 * 1024;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -685,6 +687,7 @@ function parseBackup(text) {
     // (elle ne doit ni écraser les données actuelles ni remplir le stockage du téléphone)
     alerts: Array.isArray(extra.alerts) ? capList(cleanAlerts(extra.alerts)) : undefined,
     decks: Array.isArray(extra.decks) ? capList(cleanDecks(extra.decks)) : undefined,
+    sessions: Array.isArray(extra.sessions) ? capList(cleanSessions(extra.sessions)) : undefined,
   };
 }
 
@@ -762,10 +765,12 @@ function bindRemind(root) {
 function backupPayload() {
   const alerts = load(ALERTS_KEY, undefined);
   const decks = load(DECKS_KEY, undefined);
+  const sessions = load(SESSIONS_KEY, undefined);
   return {
     app: 'CardScan', format: 'cardscan-backup', version: 1, exportedAt: new Date().toISOString(),
     collection: app.state.collection, snapshots: snaps,
     ...(alerts !== undefined ? { alerts } : {}), ...(decks !== undefined ? { decks } : {}),
+    ...(Array.isArray(sessions) && sessions.length ? { sessions } : {}),
   };
 }
 
@@ -775,7 +780,8 @@ function previewHtml(p) {
   const keys = new Set(cur.map((it) => it.key));
   const fresh = p.items.filter((it) => !keys.has(it.key)).length;
   const extras = [p.snapshots.length ? `${p.snapshots.length} relevé${p.snapshots.length > 1 ? 's' : ''} de valeur` : '',
-    p.alerts !== undefined ? 'les alertes' : '', p.decks !== undefined ? 'les decks' : ''].filter(Boolean);
+    p.alerts !== undefined ? 'les alertes' : '', p.decks !== undefined ? 'les decks' : '',
+    p.sessions !== undefined ? `${p.sessions.length} session${p.sessions.length > 1 ? 's' : ''} de scan` : ''].filter(Boolean);
   return `<div class="pf-preview">
     <p><strong>${p.items.length > 1 ? `${nWord(p.items.length, p.items)} seront importés` : `${nWord(1, p.items)} sera importé`}.</strong>
       ${p.rejected ? `<span class="down">${p.rejected} entrée${p.rejected > 1 ? 's' : ''} invalide${p.rejected > 1 ? 's' : ''} ignorée${p.rejected > 1 ? 's' : ''}.</span>` : ''}</p>
@@ -816,7 +822,7 @@ function applyImport(box, mode) {
   // alertes / decks (déjà revalidés par parseBackup) : restaurés seulement s'ils n'existent pas ou en mode « remplacer »
   const restored = [];
   let full = false;
-  for (const [key, v, label] of [[ALERTS_KEY, p.alerts, 'les alertes'], [DECKS_KEY, p.decks, 'les decks']]) {
+  for (const [key, v, label] of [[ALERTS_KEY, p.alerts, 'les alertes'], [DECKS_KEY, p.decks, 'les decks'], [SESSIONS_KEY, p.sessions, 'les sessions de scan']]) {
     if (v === undefined) continue;
     if (mode === 'replace' || localStorage.getItem(key) === null) { if (store(key, v)) restored.push(label); else full = true; }
   }
@@ -826,7 +832,8 @@ function applyImport(box, mode) {
   if (!app.demo && !collectionSaved()) full = true;
   const b = $('[data-panel="pf-backup"] [data-import]');
   const verb = mode === 'replace' ? 'restaurée' : 'ajoutée';
-  const restMsg = restored.length > 1 ? 'Alertes et decks restaurés' : restored[0] === 'les decks' ? 'Decks restaurés' : 'Alertes restaurées';
+  const restMsg = restored.length > 1 ? `${restored.join(', ').replace(/^l/, 'L').replace(/, ([^,]*)$/, ' et $1')} restaurés`
+    : { 'les decks': 'Decks restaurés', 'les sessions de scan': 'Sessions de scan restaurées' }[restored[0]] || 'Alertes restaurées';
   if (b) showImport(b, `<p class="pf-msg up">Import terminé : ${added} carte${added > 1 ? 's' : ''} ${verb}${added > 1 ? 's' : ''}.</p>
     ${restored.length ? `<p class="pf-hint">${restMsg} : rechargez la page pour les voir. <button type="button" class="btn ghost" data-act="reload">Recharger</button></p>` : ''}`);
   if (full) app.toast?.('Stockage du téléphone plein : une partie de la sauvegarde n\'a pas pu être enregistrée. Supprimez des cartes ou des decks, puis réessayez.', { tone: 'error', timeout: 10000 });
