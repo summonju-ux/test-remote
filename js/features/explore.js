@@ -1,15 +1,18 @@
 // Module « explore » : onglet Explorer = catalogues du jeu choisi dans la barre du haut,
-// en trois segments : Séries (js/features/sets.js) | Scellés (js/features/sealed.js) | Tendances (js/features/market.js).
+// en quatre segments : Séries (js/features/sets.js) | Scellés (js/features/sealed.js) | Sorties (js/features/releases.js)
+// | Tendances (js/features/market.js).
 // Chaque segment exporte un « volet » { mount(el), show(), isActive?() } ; le dernier segment ouvert est mémorisé.
 import { $, $$, load, store, hooks } from '../core.js';
 import { pane as setsPane } from './sets.js';
 import { pane as sealedPane } from './sealed.js';
+import { pane as releasesPane } from './releases.js';
 import { pane as marketPane, init as initMarket } from './market.js';
 
 const SEG_KEY = 'cardscan.explore.v1';
 const SEGMENTS = [
   { id: 'sets', label: 'Séries', pane: setsPane },
   { id: 'sealed', label: 'Scellés', pane: sealedPane },
+  { id: 'news', label: 'Sorties', pane: releasesPane },
   { id: 'market', label: 'Tendances', pane: marketPane },
 ];
 // boussole (et non une loupe : on ne confond pas Explorer avec « Chercher » du scanner)

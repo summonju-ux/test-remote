@@ -358,3 +358,6 @@ export function init(a) {
     },
   });
 }
+
+// Réutilisés par Explorer > Sorties (js/features/releases.js) : nouveautés scellées du catalogue.
+export { loadGame as loadSealed, toCard as sealedToCard, rowHtml as sealedRowHtml };

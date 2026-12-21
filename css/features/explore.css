@@ -6,6 +6,7 @@
 /* grand écran : le bandeau ne fait pas toute la largeur, il devient un bloc arrondi détaché de la barre du haut */
 @media (min-width: 640px) { .xp-head { margin-top: 0; border-radius: var(--r-xl); } }
 .xp-seg > button { min-height: 40px; font-size: var(--fs-md); }
+@media (max-width: 420px) { .xp-seg > button { padding: 0 var(--sp-2); font-size: var(--fs-sm); } } /* 4 segments sur 320–420 px */
 .xp-pane[hidden] { display: none; }
 
 /* Champ de recherche commun aux deux segments */
