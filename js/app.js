@@ -249,7 +249,9 @@ function collRow(it, showGame) {
   const c = it.card;
   const d = itemDelta(it);
   const badges = hooks.rowBadges.map((f) => { try { return f(it) || ''; } catch { return ''; } }).join('');
-  const sub = [c.set, c.number].filter(Boolean).map(esc).join(' · ');
+  const ver = it.finish && finishList(c).find((f) => f.id === it.finish);
+  // Yu-Gi-Oh! : l'édition choisie (code · rareté) remplace « N éditions »
+  const sub = (c.game === 'yugioh' && ver ? [c.set, ver.label] : [c.set, c.number, ver?.label]).filter(Boolean).map(esc).join(' · ');
   return `<button type="button" class="coll-row" data-key="${esc(it.key)}" data-game="${esc(c.game)}">
     <span class="coll-row__thumb">${collThumb(c)}</span>
     <span class="coll-row__meta">
@@ -422,6 +424,21 @@ function staleTag(card) {
   return `<small class="stale" title="Ancienne cote : prix actuel indisponible">${label}</small>`;
 }
 const finishList = (card) => (Array.isArray(card?.finishes) ? card.finishes.filter((f) => f && typeof f.id === 'string' && Number.isFinite(f.price)) : []);
+/** Version par défaut : celle dont le prix est la cote affichée (ex. « Normale »), sinon aucune (édition à choisir). */
+const defaultFinish = (card) => finishList(card).find((f) => f.price === card.mainPrice)?.id;
+/**
+ * Choix de la version (normale, reverse, holo, foil, édition…) : boutons jusqu'à 4 versions, liste au-delà
+ * (Yu-Gi-Oh! : une version par édition). attr : data-finish (fiche) ou data-peek-finish (feuille de scan).
+ */
+function versionPicker(fins, chosen, attr, labelId) {
+  if (fins.length <= 4) {
+    return `<div class="${attr === 'data-finish' ? 'dt-chips' : 'peek__chips'}" role="group" aria-labelledby="${labelId}">${fins.map((f) => `<button type="button" class="chip" ${attr}="${esc(f.id)}" aria-pressed="${f.id === chosen}">${esc(f.label)}<span class="dt-chip-price">${f.approx ? '≈ ' : ''}${eur(f.price)}</span></button>`).join('')}</div>`;
+  }
+  return `<select class="select ver-select" ${attr}-select aria-labelledby="${labelId}">
+    <option value=""${chosen ? '' : ' selected'}>Choisir (${fins.length} versions)…</option>
+    ${fins.map((f) => `<option value="${esc(f.id)}"${f.id === chosen ? ' selected' : ''}>${esc(f.label)} — ${f.approx ? '≈ ' : ''}${eur(f.price)}</option>`).join('')}
+  </select>`;
+}
 const setLine = (card) => `${esc(card.set || '')}${card.setCode ? ` (${esc(card.setCode)})` : ''}${card.number ? (card.priceFrom ? ' · ' : ' · n° ') + esc(card.number) : ''}`;
 
 /* Périodes de l'historique Cardmarket (data/history, js/history.js) ; « 7 j » / « 30 j » gardent les libellés
@@ -569,21 +586,22 @@ function detailHtml(card, item) {
   const small = safeImage(card.image);
   const img = src ? `<img src="${esc(src)}"${small && small !== src ? ` data-fallback="${esc(small)}"` : ''} alt="${esc(mainName(card))}">`
     : `<div class="noimg big">${card.kind === 'sealed' ? GLYPH.sealed : ''}</div>`;
-  const label = card.priceFrom ? 'À partir de' : 'Cote Cardmarket';
+  const label = chosenF?.approx ? 'Cote de l\'édition' : card.priceFrom ? 'À partir de' : 'Cote Cardmarket';
   const hasPrice = !card.light && Number.isFinite(heroPrice);
 
   // prix pas encore là : on attend un peu (nouvel essai automatique), puis on le dit et on propose de réessayer
   const priceBlock = card.light
     ? `<p class="dt-loading" role="status">${card.priceFailed ? 'Cote indisponible pour l\'instant : le service des prix ne répond pas ou la connexion est coupée.' : 'Cote en cours de chargement…'}</p><button type="button" class="btn btn--sm" data-retry>Réessayer</button>`
-    : hasPrice ? `<p class="price price--lg price--gold dt-price">${eur(heroPrice)}</p>`
+    : hasPrice ? `<p class="price price--lg price--gold dt-price">${chosenF?.approx ? '<small class="from">≈</small> ' : ''}${eur(heroPrice)}</p>`
     : `<p class="dt-noprice">${card.offline
         ? 'Cote indisponible pour l\'instant : le service des prix ne répond pas. Réessayez plus tard ou ouvrez Cardmarket.'
         : 'Pas encore de cote Cardmarket pour cette version : ouvrez Cardmarket pour voir les offres.'}</p>`;
 
   const versions = fins.length >= 2 ? `<div class="dt-versions">
       <p class="dt-vlabel" id="dt-vlabel">${item ? 'Version de mon exemplaire' : 'Version'}</p>
-      <div class="dt-chips" role="group" aria-labelledby="dt-vlabel">${fins.map((f) => `<button type="button" class="chip" data-finish="${esc(f.id)}" aria-pressed="${f.id === chosen}">${esc(f.label)}<span class="dt-chip-price">${eur(f.price)}</span></button>`).join('')}</div>
-      ${item && !chosen ? '<p class="dt-vhint">Touchez la version de votre exemplaire : sa valeur en dépend.</p>' : ''}
+      ${versionPicker(fins, chosen, 'data-finish', 'dt-vlabel')}
+      ${item && !chosen ? `<p class="dt-vhint">${fins.length > 4 ? 'Choisissez' : 'Touchez'} la version de votre exemplaire : sa valeur en dépend.</p>` : ''}
+      ${card.finishNote ? `<p class="note">${esc(card.finishNote)}</p>` : ''}
     </div>` : '';
 
   const chart = chartHtml(series, period);
@@ -618,7 +636,7 @@ function detailHtml(card, item) {
         <p class="dt-plabel">${esc(label)}${chosenF ? ` · ${esc(chosenF.label)}` : ''}</p>
         ${priceBlock}
         <p class="dt-var" data-var>${hasPrice ? varHtml(period) : ''}</p>
-        ${priceDateHtml(card)}
+        ${chosenF?.approx ? `<p class="dt-date">TCGplayer, converti en euros · Cardmarket dès ${eur(card.mainPrice)}</p>` : priceDateHtml(card)}
         ${priceLinesHtml(card, chosen)}
       </div>
     </div>
@@ -681,6 +699,16 @@ function openDetail(card, { focus } = {}) {
     setTimeout(() => { if (dlg.open && detailUI.key === k) body.querySelector('[data-retry]')?.click(); }, 1200);
   }
   dlg.onclick = (e) => detailClick(e, card);
+  dlg.onchange = (e) => {
+    const sel = e.target.closest('[data-finish-select]');
+    if (!sel) return;
+    const id = sel.value, k = keyOf(card);
+    if (id && !finishList(card).some((f) => f.id === id)) return;
+    const it = findItem(card);
+    if (it) { if (id) it.finish = id; else delete it.finish; saveCollection(); }
+    else detailUI.finish.set(k, id || undefined);
+    openDetail(card, { focus: '[data-finish-select]' });
+  };
   loadChartHistory(card);
   if (!dlg.open) {
     const a = document.activeElement;
@@ -934,7 +962,8 @@ function renderPeek() {
     const c = peek.card;
     const item = findItem(c);
     const fins = finishList(c);
-    const f = fins.find((x) => x.id === peek.finish);
+    const chosenFin = peek.finish ?? defaultFinish(c);
+    const f = fins.find((x) => x.id === chosenFin);
     const price = f ? f.price : c.mainPrice;
     const confirm = !peek.sure && peek.cards.length === 1; // une seule candidate, pas assez ressemblante pour être sûre
     const found = peek.sure && Number.isFinite(peek.ms)
@@ -952,7 +981,7 @@ function renderPeek() {
           <p class="peek__price price price--lg price--gold${punch ? ' is-punch' : ''}">${c.priceFail ? '<span class="peek__loading">Prix indisponible</span> <button type="button" class="peek__retry" data-peek-retry>Réessayer</button>' : c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small> ' : ''}${punch ? `<span class="peek__amount" data-v="${price}" aria-hidden="true">${eur(price)}</span><span class="visually-hidden">${eur(price)}</span>` : eur(price)}${staleTag(c)}`}</p>
         </div>
       </div>
-      ${fins.length >= 2 ? `<div class="peek__chips" role="group" aria-label="Version">${fins.map((x) => `<button type="button" class="chip" data-peek-finish="${esc(x.id)}" aria-pressed="${x.id === peek.finish}">${esc(x.label)} <span class="dt-chip-price">${eur(x.price)}</span></button>`).join('')}</div>` : ''}
+      ${fins.length >= 2 ? `<p class="visually-hidden" id="peek-vlabel">Version de la carte</p>${versionPicker(fins, chosenFin, 'data-peek-finish', 'peek-vlabel')}` : ''}
       <div class="peek__actions">
         <button type="button" class="btn" data-peek-detail aria-describedby="peek-name">Détails</button>
         <button type="button" class="btn primary" data-peek-add aria-describedby="peek-name">${ICON.plus}Ajouter</button>
@@ -1080,7 +1109,8 @@ function peekAdd() {
   const c = peek.card;
   if (!c) return;
   const wasNew = !findItem(c);
-  const extra = { ...(peek.finish ? { finish: peek.finish } : {}), ...(c.printLang ? { lang: c.printLang } : {}) }; // impression reconnue (ex. française)
+  const fin = peek.finish ?? defaultFinish(c);
+  const extra = { ...(fin ? { finish: fin } : {}), ...(c.printLang ? { lang: c.printLang } : {}) }; // impression reconnue (ex. française)
   addToCollection(c, extra);
   emit('card:added', { card: c, extra, source: 'scan' });
   if (!state.demo) navigator.vibrate?.(40);
@@ -1089,6 +1119,12 @@ function peekAdd() {
   closePeek({ restoreFocus: true });
 }
 
+$('#scan-sheet').addEventListener('change', (e) => {
+  const sel = e.target.closest('[data-peek-finish-select]');
+  if (!sel || !peek.card) return;
+  peek.finish = sel.value || null;
+  renderPeek(); $('#scan-sheet [data-peek-finish-select]')?.focus();
+});
 $('#scan-sheet').addEventListener('pointerdown', pinPeek);
 $('#scan-sheet').addEventListener('focusin', pinPeek);
 $('#scan-sheet').addEventListener('keydown', (e) => { pinPeek(e); if (e.key === 'Escape') { e.preventDefault(); closePeek({ restoreFocus: true }); } });
@@ -1108,7 +1144,7 @@ $('#scan-sheet').addEventListener('click', (e) => {
     return;
   }
   if (t.hasAttribute('data-peek-back')) { peek.card = null; peek.finish = null; renderPeek(); $('#scan-sheet [data-cand]')?.focus(); return; }
-  if (t.dataset.peekFinish) { peek.finish = peek.finish === t.dataset.peekFinish ? null : t.dataset.peekFinish; renderPeek(); return; }
+  if (t.dataset.peekFinish) { peek.finish = t.dataset.peekFinish; renderPeek(); $(`#scan-sheet [data-peek-finish="${CSS.escape(t.dataset.peekFinish)}"]`)?.focus(); return; }
   if (t.dataset.cand) {
     const c = peek.cards[Number(t.dataset.cand)];
     if (c) { peek.card = c; peek.finish = null; renderPeek(); $('#scan-sheet [data-peek-add]')?.focus(); }

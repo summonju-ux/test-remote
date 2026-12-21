@@ -448,8 +448,14 @@ function pokemontcgFields(c) {
   };
 }
 
+/** Rare holo : la version de base est holographique (« Holo »), l'autre est la reverse holo. */
+function holoLabel(f, rarity) {
+  if (!/holo/i.test(rarity || '') || /reverse/i.test(rarity || '') || !Array.isArray(f.finishes)) return f;
+  return { ...f, finishes: f.finishes.map((x) => (x.id === 'normal' ? { ...x, label: 'Holo' } : x)) };
+}
+
 function normalizePokemon(c, guide) {
-  const f = pokemonGuideFields(guide, c.id) || pokemontcgFields(c);
+  const f = holoLabel(pokemonGuideFields(guide, c.id) || pokemontcgFields(c), c.rarity);
   return {
     id: c.id,
     game: 'pokemon',
@@ -693,6 +699,8 @@ function normalizeYugioh(c, imageId) {
     mainPrice: cm || null,
     trend: [],
     editions: sets.map((e) => ({ name: e.set_name, code: e.set_code, rarity: e.set_rarity })),
+    finishes: ygoFinishes(sets),
+    finishNote: 'Prix par édition : cote TCGplayer de l\'édition, convertie en euros au taux BCE (indicatif). Repérez le code imprimé sous l\'illustration (ex. LOB-EN005) et la rareté.',
     priceLive: true, // YGOPRODeck : prix Cardmarket relevés chaque jour (pas de date par carte)
     priceSource: 'YGOPRODeck',
     ...usdFields(c.card_prices?.[0]?.tcgplayer_price), // TCGplayer : le moins cher, toutes éditions
@@ -700,7 +708,38 @@ function normalizeYugioh(c, imageId) {
   return setFr(card, fr || cachedFr(`yugioh:${c.id}`));
 }
 
+// Taux BCE (data/fx.json, relevé chaque nuit) : convertit les cotes TCGplayer par édition (Yu-Gi-Oh!) en euros.
+let ygoFx = null, ygoFxP = null;
+const loadYgoFx = () => (ygoFxP ||= fetch('data/fx.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((x) => {
+  const day = isoDay(x?.date);
+  ygoFx = day && x.usdPerEur > 0.5 && x.usdPerEur < 3 && Date.now() - Date.parse(`${day}T00:00:00Z`) < 10 * 864e5 ? x.usdPerEur : null;
+  if (!ygoFx) ygoFxP = null; // on retentera
+}));
+
+/** Abréviation d'une rareté Yu-Gi-Oh! pour l'identifiant de version : « Ultra Rare » -> UlRa. */
+const rarityCode = (r) => String(r || '').split(/\s+/).map((w) => w.slice(0, 2)).join('').replace(/[^A-Za-z0-9]/g, '');
+
+/**
+ * Versions d'une carte Yu-Gi-Oh! : une par édition (code imprimé + rareté), prix TCGplayer de cette édition
+ * converti en euros (indicatif). Aucune si le taux du jour manque : on ne montre pas un prix faux.
+ */
+function ygoFinishes(sets) {
+  if (!ygoFx || !Array.isArray(sets)) return [];
+  const seen = new Set(), out = [];
+  for (const e of sets) {
+    const usd = num(e.set_price);
+    const code = String(e.set_code || '').replace(/[^A-Za-z0-9-]/g, '');
+    if (!(usd > 0) || !code) continue;
+    const id = `${code}_${rarityCode(e.set_rarity)}`.slice(0, 24);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, label: `${code} · ${e.set_rarity || 'rareté ?'}`, price: Math.round((usd / ygoFx) * 100) / 100, approx: true });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true })).slice(0, 60);
+}
+
 async function ygoQuery(params) {
+  await loadYgoFx();
   // YGOPRODeck répond 400 quand aucune carte ne correspond
   const res = await fetch(`${YGO}?${params}`, { headers: { Accept: 'application/json' } }).catch(() => null);
   if (!res) throw new ServiceError(navigator.onLine === false ? MSG_OFFLINE : MSG_DOWN, 0);

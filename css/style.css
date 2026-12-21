@@ -639,3 +639,6 @@ body:is([data-view="collection"], [data-view="decks"]) .topbar h1::before { box-
 .scan-debug pre { flex-basis: calc(100% - 63px - var(--sp-2)); }
 .scan-debug canvas.scan-debug__name[hidden] { display: none; }
 .scan-debug canvas.scan-debug__name { width: 100%; height: auto; max-height: 64px; object-fit: contain; background: #fff; }
+
+/* Choix de la version quand il y en a plus de 4 (Yu-Gi-Oh! : une par édition) */
+.ver-select { margin-top: var(--sp-2); font-size: var(--fs-sm); text-overflow: ellipsis; }

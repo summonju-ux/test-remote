@@ -638,8 +638,8 @@ function cleanItem(it) {
       .map((e) => ({ name: str(e.name, 120), code: str(e.code, 40), rarity: str(e.rarity, 80) }));
   }
   if (Array.isArray(c.finishes)) {
-    card.finishes = c.finishes.filter((f) => f && typeof f.id === 'string' && fin(f.price)).slice(0, 20)
-      .map((f) => ({ id: f.id.slice(0, 40), label: str(f.label, 80), price: f.price }));
+    card.finishes = c.finishes.filter((f) => f && typeof f.id === 'string' && fin(f.price)).slice(0, 60)
+      .map((f) => ({ id: f.id.slice(0, 40), label: str(f.label, 80), price: f.price, ...(f.approx === true ? { approx: true } : {}) }));
   }
   const item = {
     ...copyPrimitives(it, ITEM_KEYS),

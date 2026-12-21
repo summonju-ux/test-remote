@@ -107,7 +107,7 @@ function cleanLine(l) {
   if (!l || typeof l !== 'object' || Array.isArray(l)) return null;
   if (!isGame(l.game) || typeof l.cid !== 'string' || !l.cid || l.cid.length > 200 || /^\.+$/.test(l.cid)) return null;
   if (!Number.isInteger(l.qty) || l.qty < 1 || l.qty > MAX_QTY) return null;
-  const fins = Array.isArray(l.fins) ? l.fins.filter((f) => f && typeof f.id === 'string' && f.id && fin(f.price) && f.price >= 0).slice(0, 10)
+  const fins = Array.isArray(l.fins) ? l.fins.filter((f) => f && typeof f.id === 'string' && f.id && fin(f.price) && f.price >= 0).slice(0, 60)
     .map((f) => ({ id: f.id.slice(0, 40), label: str(f.label, 80), price: f.price })) : [];
   const out = {
     id: typeof l.id === 'string' && /^[a-z0-9]{1,24}$/i.test(l.id) ? l.id : uid(),
@@ -216,7 +216,7 @@ function archive(s) {
 /* ---------------- Ajouts (depuis js/app.js) ---------------- */
 
 function lineFrom(card, extra = {}, qty = 1) {
-  const fins = Array.isArray(card.finishes) ? card.finishes.filter((f) => f && typeof f.id === 'string' && fin(f.price)).slice(0, 10)
+  const fins = Array.isArray(card.finishes) ? card.finishes.filter((f) => f && typeof f.id === 'string' && fin(f.price)).slice(0, 60)
     .map((f) => ({ id: f.id, label: String(f.label || ''), price: f.price })) : [];
   const finish = typeof extra.finish === 'string' && fins.some((f) => f.id === extra.finish) ? extra.finish
     : (fins.find((f) => f.price === card.mainPrice)?.id || '');
@@ -444,7 +444,7 @@ function lineHtml(l, s) {
       <button type="button" class="icon-btn ss-line__rm" data-act="rm" data-fk="${id}:rm" aria-label="Retirer de la session : ${n}">${ICO.trash}</button>
     </div>
     <div class="ss-line__ctrl">
-      ${fins ? `<label class="ss-mini"><span>Version</span><select data-f="finish" data-fk="${id}:finish">${l.fins.map((f) => `<option value="${esc(f.id)}"${f.id === l.finish ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}</select></label>` : ''}
+      ${fins ? `<label class="ss-mini"><span>Version</span><select data-f="finish" data-fk="${id}:finish">${l.finish ? '' : '<option value="" selected>Non précisée</option>'}${l.fins.map((f) => `<option value="${esc(f.id)}"${f.id === l.finish ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}</select></label>` : ''}
       ${l.sealed ? '' : `<label class="ss-mini ss-mini--cond"><span>État</span><select data-f="cond" data-fk="${id}:cond" aria-describedby="ss-cond-hint">${conditionOptions(l.cond)}</select></label>`}
       <div class="ss-mini"><span id="ss-q-${id}">Quantité</span>
         <span class="stepper" role="group" aria-labelledby="ss-q-${id}">
