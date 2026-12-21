@@ -752,7 +752,8 @@ function loadLocal(game) {
     ]).then(([base, prices]) => ({
       date: prices.date,
       prices: prices.prices || {},
-      rows: base.cards.map(([id, name, set, number, idProduct]) => ({ id, name, set: base.sets[set], number, idProduct })),
+      // DON!! (One Piece) : [.., 0, fichier image source, cote USD, date] (tools/build-index.mjs)
+      rows: base.cards.map(([id, name, set, number, idProduct, file, usd, usdDate]) => ({ id, name, set: base.sets[set], number, idProduct, file, usd, usdDate })),
     })).catch((e) => { delete localData[game]; throw e; });
   }
   return localData[game];
@@ -764,9 +765,10 @@ function normalizeLocal(game, r, data) {
   const row = (r.idProduct && data.prices[r.idProduct]) || [];
   const image = `data/${game}/${r.id}.webp`; // miniature locale (100 px) : listes, hors ligne
   // grande image pour la fiche et la grille : CDN de la source (Lorcast, OPTCG API)
-  const large = remoteLarge(game, r.id) || image;
-  // One Piece : le code (OP01-077) identifie la carte dans la recherche Cardmarket
-  const q = game === 'onepiece' ? r.number.split(' ')[0] : r.name;
+  const don = game === 'onepiece' && typeof r.file === 'string' && /^[\w\-.%]+\.(jpg|png|webp)$/i.test(r.file);
+  const large = (don ? `https://optcgapi.com/media/static/Card_Images/${encodeURIComponent(r.file)}` : remoteLarge(game, r.id)) || image;
+  // One Piece : le code (OP01-077) identifie la carte dans la recherche Cardmarket ; DON!! : son nom
+  const q = don ? r.name : game === 'onepiece' ? r.number.split(' ')[0] : r.name;
   return {
     id: r.id, game, name: r.name, set: r.set, setCode: '', number: r.number, rarity: '',
     image, imageLarge: large,
@@ -774,6 +776,7 @@ function normalizeLocal(game, r, data) {
     ...guidePrices(row, FOIL_ALT),
     priceDate: isoDay(data.date) || undefined,
     priceSource: 'le relevé quotidien Cardmarket',
+    ...(don ? usdFields(r.usd, null, isoDay(r.usdDate)) : {}),
   };
 }
 

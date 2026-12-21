@@ -311,6 +311,15 @@ export async function identifyByName({ source, w, h, quad = null, rect = null, g
       res.ok = res.matches.length > 0;
       if (!res.ok) res.why = 'noname';
     } else if (other) res.foreign = other;
+    else if (res.special === 'don' && game === 'onepiece') {
+      // DON!! : le texte dit « DON!! », l'empreinte choisit la version (illustration, extension, dorée…)
+      const idx = await donIndices();
+      if (idx.length) {
+        res.matches = (await rankIndices(game, hashes, idx, [], 8)).map((m) => Object.assign(m, { byName: true }));
+        res.ok = res.matches.length > 0;
+        if (res.ok) { res.name = 'DON!!'; res.sim = 1; res.special = ''; }
+      }
+    }
   } catch (e) {
     res.why = 'error'; res.error = e?.message || String(e);
   }
@@ -318,9 +327,19 @@ export async function identifyByName({ source, w, h, quad = null, rect = null, g
   return res;
 }
 
+let donIdx = null;
+/** Indices des cartes DON!! dans la base One Piece (vide si la base n'en contient pas). */
+async function donIndices() {
+  if (!donIdx) {
+    const { cards } = await loadBase('onepiece');
+    donIdx = cards.reduce((a, m, i) => (m[3] === 'DON!!' ? (a.push(i), a) : a), []);
+  }
+  return donIdx;
+}
+
 /**
- * Carte DON!! de One Piece (« CARTE DON!! », « Votre tour +1000 » / « Your Turn +1000 ») : ces cartes n'ont pas
- * de prix propre et ne sont pas dans la base ; on le dit au lieu d'un échec sans explication.
+ * Carte DON!! de One Piece (« CARTE DON!! », « Votre tour +1000 » / « Your Turn +1000 ») : leur texte est le même
+ * pour toutes ; identifyByName cherche alors la version parmi les DON!! de la base, par l'empreinte.
  * Lecture tolérante : « Votreltourg+1000 », « ‘otre tour +1000 », « CARTE DON!! », « DON!! CARD ».
  */
 export function isDonCard(text) {

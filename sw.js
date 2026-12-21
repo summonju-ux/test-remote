@@ -2,7 +2,7 @@
 // Les prix passent toujours par le réseau d'abord ; les fichiers de prix du site (data/*-prices.json,
 // data/pokemon-cm.json…) et l'historique des cotes (data/history/…, mis à jour chaque nuit) sont gardés au
 // passage en secours hors ligne, comme les bases de cartes.
-const CACHE = 'cardscan-v24';
+const CACHE = 'cardscan-v25';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/api.js', 'js/history.js', 'js/hash.js', 'js/recognizer.js', 'js/ocr.js', 'js/names.js', 'js/fr-cards.js', 'js/detect.js', 'js/demo.js', 'js/frame-guard.js', 'js/core.js', 'css/base.css', 'fonts/archivo.css', 'fonts/archivo-latin.woff2', 'fonts/archivo-latin-ext.woff2', 'js/features/index.js',
   'js/features/my-copy.js', 'js/features/portfolio.js', 'js/features/sets.js', 'js/features/decks.js', 'js/features/cm-export.js', 'js/features/lists.js', 'js/features/session.js', 'js/features/market.js', 'js/features/fr-print.js', 'js/features/grading.js', 'js/features/import-parse.js', 'js/features/import-resolve.js', 'js/features/import-ui.js', 'js/qr.js', 'js/features/sealed.js', 'js/features/explore.js', 'js/onboarding.js',
   'css/features.css', 'css/features/my-copy.css', 'css/features/portfolio.css', 'css/features/sets.css', 'css/features/decks.css', 'css/features/lists.css', 'css/features/session.css', 'css/features/market.css', 'css/features/fr-print.css', 'css/features/sealed.css', 'css/features/explore.css', 'css/onboarding.css',

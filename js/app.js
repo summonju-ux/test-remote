@@ -916,7 +916,7 @@ function renderPeek() {
         </div>
       </div>`;
     } else {
-      const text = f.why === 'don' ? 'Les cartes DON!! ne sont pas encore dans la base CardScan. Les autres cartes One Piece sont reconnues.'
+      const text = f.why === 'don' ? (state.game === 'onepiece' ? 'Version de cette carte DON!! non trouvée : recadrez-la, sans reflet, ou cherchez « DON » par son nom.' : 'Carte DON!! de One Piece : choisissez le jeu One Piece pour la reconnaître.')
         : f.why === 'error' ? esc(f.msg || 'Une erreur est survenue, réessayez.')
         : f.why === 'nocard' ? `Aucune carte <b>${esc(cur)}</b> repérée. ${f.photo ? 'Photographiez la carte seule, en entier, bien éclairée.' : 'Remplissez le cadre avec la carte, bien éclairée.'}`
           : `Pas trouvée parmi les cartes <b>${esc(cur)}</b>. Autre jeu ? Changez de jeu. Sinon : carte à plat, sans reflet${f.photo ? ', photo recadrée sur la carte' : ', qui remplit le cadre'}.`;
@@ -1343,7 +1343,7 @@ function dbg(info) {
     `Analyse : ${Number.isFinite(d.ms) ? `${Math.round(d.ms)} ms` : '—'}${d.other ? ` · autre jeu : ${d.other}` : ''}`,
     d.ocr ? `Nom lu : «${(d.ocr.text || '').replace(/\s+/g, ' ').slice(0, 70) || '—'}»` : '',
     d.ocr ? `Nom retenu : ${d.ocr.ok ? `${d.ocr.matches[0].meta[1]} (« ${d.ocr.name} », ressemblance ${d.ocr.sim.toFixed(2)}, confiance ${Math.round(d.ocr.conf || 0)}, empreinte ${d.ocr.matches[0].score})`
-      : d.ocr.foreign ? `autre jeu : ${GAME_LABEL[d.ocr.foreign.game]} ${d.ocr.foreign.name}` : d.ocr.special === 'don' ? 'carte DON!! (absente de la base)' : d.ocr.why === 'error' ? `ERREUR ${d.ocr.error}` : 'aucun'} · ${Math.round(d.ocr.ms)} ms · ${d.ocr.passes || 0} lecture(s), ${d.ocr.mode || '—'}` : '',
+      : d.ocr.foreign ? `autre jeu : ${GAME_LABEL[d.ocr.foreign.game]} ${d.ocr.foreign.name}` : d.ocr.special === 'don' ? 'carte DON!! (version non trouvée)' : d.ocr.why === 'error' ? `ERREUR ${d.ocr.error}` : 'aucun'} · ${Math.round(d.ocr.ms)} ms · ${d.ocr.passes || 0} lecture(s), ${d.ocr.mode || '—'}` : '',
     d.error ? `Erreur : ${d.error}` : '',
     `${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`,
   ].filter(Boolean).join('\n');
@@ -1569,11 +1569,11 @@ async function decide({ matches, confident = isConfident(matches), hashes, quad,
   return showMatches(matches, { ms, confident, quad, hashes, photo, alive });
 }
 
-const DON_MSG = 'Carte DON!! : ces cartes ne sont pas encore dans la base CardScan.';
-/** Carte DON!! de One Piece reconnue par son texte : absente de la base, on le dit clairement. */
+/** Carte DON!! lue par son texte mais version non trouvée (ou jeu autre que One Piece) : on le dit clairement. */
 function showDon({ auto = false } = {}) {
-  setStatus(DON_MSG);
-  if (state.support) { toast(DON_MSG); return; }
+  const msg = state.game === 'onepiece' ? 'Carte DON!! : version non trouvée, recadrez la carte.' : 'Carte DON!! de One Piece : choisissez le jeu One Piece.';
+  setStatus(msg);
+  if (state.support) { toast(msg); return; }
   if (auto && ($('#detail').open || (peek.pinned && performance.now() - peek.touchedAt < PEEK_HOLD_MS))) return;
   showPeekFail({ why: 'don' });
 }

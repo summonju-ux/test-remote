@@ -76,7 +76,7 @@ function usdSection() {
     },
     render(card) {
       if (!hasUsd(card)) return '';
-      const src = card.game === 'magic' ? 'Scryfall' : card.game === 'yugioh' ? 'YGOPRODeck' : 'pokemontcg.io';
+      const src = card.game === 'magic' ? 'Scryfall' : card.game === 'yugioh' ? 'YGOPRODeck' : card.game === 'onepiece' ? 'OPTCG API' : 'pokemontcg.io';
       const rate = fx ? `Conversion en euros au taux de référence de la BCE du ${esc(frDay(fx.date))} (1 € = ${String(fx.usdPerEur).replace('.', ',')} $), indicative.`
         : 'Sans taux de change récent, le prix reste en dollars.';
       return `<label class="mk-switch">

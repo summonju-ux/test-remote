@@ -187,7 +187,33 @@ export async function listOnePiece() {
   }
   // « Roronoa Zoro (OP01-001) » -> OP01-001
   linkProducts(cards, await cmProducts('onepiece', (n) => /\(([A-Z0-9]+-[A-Z0-9]+)\)\s*$/.exec(n)?.[1]));
-  return cards.map((c) => ({ ...c, meta: [c.id, c.name, c.setName, c.number, null, c.idProduct || null] }));
+  const out = cards.map((c) => ({ ...c, meta: [c.id, c.name, c.setName, c.number, null, c.idProduct || null] }));
+  return out.concat(await listDon());
+}
+
+/**
+ * Cartes DON!! (187 versions : starters, boosters, promos, dorées…). Pas de code de carte : on ne les relie pas
+ * à Cardmarket (noms trop différents, mieux vaut pas de prix qu'un prix d'une autre version) ; la cote US de
+ * la source (TCGplayer) est gardée. extra = [nom du fichier image chez la source, cote USD, date de la cote].
+ */
+async function listDon() {
+  const list = (await get('https://optcgapi.com/api/allDonCards/')) || [];
+  const seen = new Set();
+  const cards = [];
+  for (const c of list) {
+    const file = String(c.card_image || '').split('/media/static/Card_Images/')[1];
+    if (!file || !/^[\w\-.%]+\.(jpg|png|webp)$/i.test(file) || seen.has(c.card_image_id)) continue;
+    seen.add(c.card_image_id);
+    // « DON!! Card (Sanji) » -> « DON!! (Sanji) » ; « DON!! Card // Green Compass » -> « DON!! (Green Compass) »
+    const name = String(c.card_name).replace(/^DON!!\s*Card\b\s*/i, 'DON!! ').replace(/\/\/\s*(.+)$/, '($1)').replace(/\s+/g, ' ').trim();
+    const usd = Number(c.market_price) > 0 ? Number(c.market_price) : 0;
+    cards.push({
+      id: c.card_image_id, name, setName: c.set_name || 'DON!!', number: 'DON!!', img: c.card_image, thumb: c.card_image_id,
+      meta: [c.card_image_id, name, c.set_name || 'DON!!', 'DON!!', null, null, [file, usd, c.date_scraped || '']],
+    });
+  }
+  console.log(`DON!! : ${cards.length} cartes`);
+  return cards;
 }
 
 export async function listLorcana() {
@@ -262,10 +288,14 @@ async function hashImage(buf) {
  */
 function compact(metas) {
   const sets = [], setIdx = new Map();
-  const cards = metas.map(([id, name, set, number, img, idProduct]) => {
+  const cards = metas.map(([id, name, set, number, img, idProduct, extra]) => {
     if (!setIdx.has(set)) { setIdx.set(set, sets.length); sets.push(set); }
     const row = [id, name, setIdx.get(set), number];
-    if (CM_GAME[game]) { if (idProduct) row.push(idProduct); return row; } // miniature : data/<jeu>/<id>.webp
+    if (CM_GAME[game]) { // miniature : data/<jeu>/<id>.webp
+      if (idProduct || extra) row.push(idProduct || 0);
+      if (extra) row.push(...extra); // DON!! : [fichier image source, cote USD, date]
+      return row;
+    }
     if (game === 'yugioh') { if (img) row.push(img); return row; } // img = id d'illustration alternative
     const cut = id.lastIndexOf('-');
     const derived = game === 'magic'
