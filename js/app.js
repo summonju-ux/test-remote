@@ -262,6 +262,9 @@ function collRow(it, showGame) {
     <span class="coll-row__end">${collPrice(c, unitValue(it))}
       <span class="coll-row__badges">${d ? `<span class="tag tag--${d > 0 ? 'up' : 'down'}">${deltaHtml(d)}</span>` : ''}${badges}</span>
     </span>
+    <span class="coll-row__c coll-row__set2">${showGame ? `${esc(GAME_LABEL[c.game])} · ` : ''}${sub}</span>
+    <span class="coll-row__c coll-row__q">${it.qty}</span>
+    <span class="coll-row__c coll-row__tot">${unitValue(it) === null ? '—' : eur(itemValue(it))}</span>
   </button>`;
 }
 function collTile(it, showGame) {
@@ -299,8 +302,32 @@ function renderCollectionList() {
       <p class="empty__text">Modifiez la recherche ou les filtres.</p>
       <button type="button" class="btn" data-coll-act="reset">Effacer les filtres</button></div>`;
   } else {
-    list.innerHTML = grid ? shown.map((it) => collTile(it, showGame)).join('') : shown.map((it) => collRow(it, showGame)).join('');
+    list.innerHTML = grid ? shown.map((it) => collTile(it, showGame)).join('') : collHead() + shown.map((it) => collRow(it, showGame)).join('');
   }
+}
+
+/* En-tête du tableau de la collection (affiché sur grand écran seulement, css/desktop.css) : un clic trie
+   par la colonne, via le sélecteur de tri de la barre d'outils (js/features/portfolio.js). */
+const sortSelect = () => $('#collection-toolbar select[name="sort"]');
+function collHead() {
+  const cur = sortSelect()?.value || '';
+  const th = (col, label, asc, desc) => {
+    if (!asc && !desc) return `<span class="coll-head__th" data-col="${col}">${label}</span>`;
+    const st = cur === asc ? 'ascending' : cur === desc ? 'descending' : 'none';
+    return `<button type="button" class="coll-head__th" data-col="${col}" data-sort-asc="${asc || ''}" data-sort-desc="${desc || ''}" aria-sort="${st}" title="Trier">${label}</button>`;
+  };
+  return `<div class="coll-head">${th('name', 'Carte', 'name', '')}${th('set', 'Édition')}${th('qty', 'Qté')}${th('end', 'Cote · variation', '', 'change')}${th('tot', 'Total', 'value-asc', 'value-desc')}</div>`;
+}
+function onCollHead(e) {
+  const b = e.target.closest('.coll-head__th[data-sort-asc], .coll-head__th[data-sort-desc]');
+  const sel = sortSelect();
+  if (!b || !sel) return false;
+  const { sortAsc: asc, sortDesc: desc } = b.dataset;
+  const next = asc && desc ? (sel.value === desc ? asc : desc) : (asc || desc);
+  sel.value = next;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  $(`#collection-list .coll-head__th[data-col="${b.dataset.col}"]`)?.focus();
+  return true;
 }
 
 /** Menu « ⋯ » de la collection (feuille modale). `panelId` : panneau à faire défiler en vue. */
@@ -2168,6 +2195,7 @@ document.addEventListener('visibilitychange', () => {
   else if (document.visibilityState === 'visible' && state.resumeCamera) { state.resumeCamera = false; startCamera(); }
 });
 $('#collection-list').addEventListener('click', (e) => {
+  if (onCollHead(e)) return;
   const act = e.target.closest('[data-coll-act]')?.dataset.collAct;
   if (act === 'scan') { showView('scan'); return; }
   if (act === 'search') { focusSearch(); return; }
