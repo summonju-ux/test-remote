@@ -77,6 +77,7 @@
           <tr><td><code>cardscan.batch-opts.v1</code></td><td>Options appliquées à la rafale (état, langue, prix d'achat).</td></tr>
           <tr><td><code>cardscan.session.v1</code></td><td>Session de scan en cours : cartes ajoutées depuis le scanner (version, état, langue, quantité, cote au moment du scan), réglages de l'offre de rachat, prix fixés à la main, et le nom ou la référence du client et la note si vous les avez saisis.</td></tr>
           <tr><td><code>cardscan.sessions.v1</code></td><td>Historique des sessions closes (100 au plus), avec les mêmes informations, client et note compris.</td></tr>
+          <tr><td><code>cardscan.shop.v1</code></td><td>Bon de commande du Dock (page commande.html, côté boutique) : nom de la boutique, e-mail et téléphone de réception, prix, délai. Ces informations sont aussi incluses dans le lien que la boutique donne à ses clients.</td></tr>
           <tr><td><code>cardscan.session-opts.v1</code></td><td>Réglages par défaut de l'offre de rachat (pourcentage de la cote, arrondi, minimum par carte).</td></tr>
           <tr><td><code>cardscan.backup.v1</code></td><td>Date de votre dernière sauvegarde et rappel de sauvegarde masqué.</td></tr>
           <tr><td><code>cardscan.names-fr.v1</code></td><td>Noms français des cartes Magic et Yu-Gi-Oh! déjà consultées (cache, pour ne pas les redemander).</td></tr>
@@ -121,6 +122,7 @@
       <p>Les boutons de sauvegarde et d'export créent un fichier sur votre appareil (<code>cardscan-sauvegarde-AAAA-MM-JJ.json</code> ou <code>cardscan-collection-AAAA-MM-JJ.csv</code>) : la sauvegarde contient votre collection, l'historique de sa valeur, vos alertes, vos decks et l'historique de vos sessions de scan (client et note compris) ; l'export CSV, la liste de la collection. Ce fichier n'est envoyé nulle part : vous choisissez où le ranger et avec qui le partager. Il peut contenir vos prix d'achat et vos notes ; gardez-le en lieu sûr. La restauration lit le fichier dans le navigateur, sans l'envoyer.</p>
 
       <h2>Récapitulatif de session et nom du client</h2>
+      <p>Le bon de commande du Dock (page commande.html) n'envoie rien : la commande du client part par sa propre messagerie (e-mail, SMS ou partage) vers la boutique, et ses coordonnées ne sont pas enregistrées par la page. Les coordonnées de la boutique sont contenues dans le lien qu'elle diffuse.</p>
       <p>Le récapitulatif d'une session de scan (par exemple quand un magasin rachète des cartes à un client) peut porter le nom ou la référence d'un client et une note. Ces champs sont facultatifs et restent sur votre téléphone (clés <code>cardscan.session.v1</code> et <code>cardscan.sessions.v1</code>) : ils ne sont envoyés à aucun service. Ils figurent dans les fichiers que vous créez vous-même (<code>rachat-AAAA-MM-JJ-client.csv</code>, impression ou PDF, texte copié ou partagé) et dans la sauvegarde de la collection. Si vous saisissez le nom d'une personne, c'est vous qui en êtes responsable : ne gardez que ce qui est utile et supprimez les sessions dont vous n'avez plus besoin (Historique des sessions, bouton Supprimer).</p>
 
       <h2>Partage de listes</h2>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Commander un CardScan Dock</title>
+<meta name="description" content="Bon de commande du CardScan Dock, le support de scan de cartes imprimé en 3D : la boutique prépare son lien, le client remplit et envoie sa commande.">
+<meta name="theme-color" content="#15110c">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<script src="js/frame-guard.js"></script>
+<link rel="stylesheet" href="fonts/archivo.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/commande.css">
+</head>
+<body>
+<a class="skip visually-hidden" href="#contenu">Aller au contenu</a>
+<header class="cm-top">
+  <a class="cm-brand" href="support.html">CardScan <span>Dock</span></a>
+  <span class="cm-shop" id="shop-badge" hidden></span>
+</header>
+
+<main id="contenu" class="cm-wrap">
+
+  <!-- Vue client : remplie quand le lien contient la configuration de la boutique (#b=…) -->
+  <section id="client" hidden aria-labelledby="t-client">
+    <div class="cm-hero">
+      <img src="support/apercu.png" width="1600" height="1400" alt="Le CardScan Dock en blanc mat : téléphone posé sur le capot, carte sur la tablette inclinée, tiroir amovible en bas, logo gravé sur le flanc.">
+      <div>
+        <p class="eyebrow" id="c-shop"></p>
+        <h1 class="cm-title" id="t-client">CardScan Dock</h1>
+        <p class="cm-lede">Le support de comptoir pour scanner vos cartes à la chaîne avec l'appli CardScan&nbsp;: le téléphone sur le capot, la carte sur la tablette, puis elle tombe dans le tiroir. Une pièce en blanc mat, logo gravé, imprimée en 3D.</p>
+        <p class="cm-price" id="c-price"></p>
+        <ul class="cm-facts" id="c-facts"></ul>
+      </div>
+    </div>
+
+    <form id="order" class="panel cm-form" novalidate>
+      <h2 class="cm-h2">Votre commande</h2>
+      <div class="cm-grid">
+        <label class="field"><span class="field__label">Quantité</span>
+          <input type="number" name="qty" min="1" max="20" value="1" inputmode="numeric" required></label>
+        <label class="field"><span class="field__label">Format de vos cartes</span>
+          <select name="format">
+            <option value="std">Standard 63 × 88 mm (Pokémon, Magic, One Piece, Lorcana)</option>
+            <option value="ygo">Yu-Gi-Oh! 59 × 86 mm</option>
+          </select></label>
+        <label class="field"><span class="field__label">Cartes en pochette&nbsp;?</span>
+          <select name="sleeve"><option value="oui">Oui</option><option value="non">Non</option></select></label>
+        <label class="field" id="f-finish"><span class="field__label">Finition</span>
+          <select name="finish"></select></label>
+        <label class="field" id="f-mode"><span class="field__label">Réception</span>
+          <select name="mode"></select></label>
+        <label class="field"><span class="field__label">Modèle de votre téléphone <small>(facultatif, pour régler la hauteur)</small></span>
+          <input name="phone" maxlength="60" autocomplete="off"></label>
+      </div>
+      <h2 class="cm-h2">Vos coordonnées</h2>
+      <div class="cm-grid">
+        <label class="field"><span class="field__label">Nom ou pseudo</span>
+          <input name="name" maxlength="80" autocomplete="name" required></label>
+        <label class="field"><span class="field__label">Téléphone ou e-mail pour vous répondre</span>
+          <input name="contact" maxlength="120" autocomplete="email" required></label>
+        <label class="field cm-wide" id="f-address" hidden><span class="field__label">Adresse de livraison</span>
+          <textarea name="address" maxlength="300" autocomplete="street-address"></textarea></label>
+        <label class="field cm-wide"><span class="field__label">Message <small>(facultatif)</small></span>
+          <textarea name="note" maxlength="500"></textarea></label>
+      </div>
+      <p class="field__error" id="form-error" role="alert"></p>
+      <div class="cm-total" aria-live="polite"><span>Total indicatif</span><strong id="c-total" class="price price--md">—</strong></div>
+      <button type="submit" class="btn btn--primary btn--block">Préparer mon bon de commande</button>
+      <p class="cm-note">Rien n'est envoyé à CardScan : votre commande part directement à la boutique, par votre messagerie, quand vous appuyez sur « Envoyer ». Le prix, le délai et le paiement sont confirmés par la boutique.</p>
+    </form>
+
+    <section id="bon" class="cm-bon" hidden aria-labelledby="t-bon" tabindex="-1">
+      <div class="cm-sheet" id="sheet"></div>
+      <div class="cm-actions" id="send"></div>
+      <button type="button" class="btn btn--ghost" id="edit">Modifier ma commande</button>
+    </section>
+  </section>
+
+  <!-- Vue boutique : préparer le lien et l'affiche à donner aux clients -->
+  <section id="shop" hidden aria-labelledby="t-shop">
+    <h1 class="cm-title" id="t-shop">Bon de commande pour vos clients</h1>
+    <p class="cm-lede">Renseignez votre boutique une fois&nbsp;: vous obtenez un lien et une affiche avec QR code. Vos clients y choisissent leur Dock et vous envoient leur bon de commande par e-mail ou SMS. Vos réglages restent sur ce téléphone et sont inclus dans le lien, rien n'est stocké en ligne.</p>
+
+    <form id="cfg" class="panel cm-form" novalidate>
+      <div class="cm-grid">
+        <label class="field cm-wide"><span class="field__label">Nom de la boutique</span>
+          <input name="n" maxlength="60" required autocomplete="organization"></label>
+        <label class="field"><span class="field__label">E-mail de réception des commandes</span>
+          <input name="e" type="email" maxlength="120" autocomplete="email"></label>
+        <label class="field"><span class="field__label">Téléphone (SMS) de réception</span>
+          <input name="t" type="tel" maxlength="20" autocomplete="tel"></label>
+        <label class="field"><span class="field__label">Prix du Dock (€) <small>vide = sur devis</small></span>
+          <input name="p" inputmode="decimal" maxlength="8"></label>
+        <label class="field"><span class="field__label">Supplément logo noir (€) <small>vide = non proposé</small></span>
+          <input name="l" inputmode="decimal" maxlength="8"></label>
+        <label class="field"><span class="field__label">Retrait en boutique</span>
+          <select name="r"><option value="1">Proposé</option><option value="0">Non</option></select></label>
+        <label class="field"><span class="field__label">Envoi postal (€) <small>vide = non proposé</small></span>
+          <input name="s" inputmode="decimal" maxlength="8"></label>
+        <label class="field cm-wide"><span class="field__label">Délai annoncé <small>(ex. « 5 jours ouvrés »)</small></span>
+          <input name="d" maxlength="60"></label>
+      </div>
+      <p class="field__error" id="cfg-error" role="alert"></p>
+      <button type="submit" class="btn btn--primary btn--block">Créer le lien et l'affiche</button>
+    </form>
+
+    <section id="share" class="cm-share" hidden aria-labelledby="t-share" tabindex="-1">
+      <h2 class="cm-h2" id="t-share">À donner à vos clients</h2>
+      <div class="cm-poster" id="poster"></div>
+      <div class="cm-actions">
+        <button type="button" class="btn btn--primary" id="copy">Copier le lien</button>
+        <button type="button" class="btn" id="share-btn">Partager</button>
+        <a class="btn" id="open">Voir comme un client</a>
+        <button type="button" class="btn" id="print">Imprimer l'affiche</button>
+      </div>
+      <p class="cm-note">Le lien contient vos coordonnées de réception, telles que vous les avez saisies : ne le diffusez qu'aux personnes à qui vous voulez les donner. Vous restez le vendeur : prix, garantie, droit de rétractation et paiement relèvent de votre boutique.</p>
+    </section>
+  </section>
+
+</main>
+<script type="module" src="js/commande.js"></script>
+</body>
+</html>
