@@ -5,3 +5,5 @@
   font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
 .dt-frprint__set { color: var(--text); font-weight: var(--fw-bold); overflow-wrap: anywhere; }
 .dt-frprint__note { flex-basis: 100%; line-height: var(--lh-snug); }
+.dt-frprint__adj { display: block; margin-top: 4px; font-size: var(--fs-sm); }
+.dt-frprint__adj b { font-weight: var(--fw-black); }

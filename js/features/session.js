@@ -65,9 +65,9 @@ const slug = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 
 /* ---------------- Calculs ---------------- */
 
-/** Cote unitaire d'une ligne : version choisie puis état (même règle que la collection), arrondie au centime. */
+/** Cote unitaire d'une ligne : version choisie, état puis décote de langue (même règle que la collection), arrondie au centime. */
 function unitOf(l) {
-  const u = unitValue({ card: { mainPrice: l.base, finishes: l.fins, kind: l.sealed ? 'sealed' : undefined }, finish: l.finish || undefined, condition: l.cond });
+  const u = unitValue({ card: { game: l.game, mainPrice: l.base, finishes: l.fins, kind: l.sealed ? 'sealed' : undefined }, finish: l.finish || undefined, condition: l.cond, lang: l.lang || undefined });
   return u === null ? null : r2(u);
 }
 /** Offre unitaire calculée (sans le prix forcé) : % de la cote, arrondi au pas choisi, minimum par carte. */

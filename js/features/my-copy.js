@@ -1,5 +1,5 @@
 // Module « my-copy » : mon exemplaire (version, état, langue, prix d'achat, notes, carte gradée), prix par version et alertes de prix.
-import { $, esc, eur, pct, isGame, keyOf, load, store, CONDITIONS, conditionOf, conditionOptions, LANGS, unitValue, hooks, on } from '../core.js';
+import { $, esc, eur, pct, isGame, keyOf, load, store, CONDITIONS, conditionOf, conditionOptions, LANGS, unitValue, langAdjOf, hooks, on } from '../core.js';
 import { safeImage } from '../api.js';
 import { GRADERS, graderOf, gradeSteps, cleanGraded, gradeLabel, fmtGrade, certUrl } from './grading.js';
 
@@ -203,8 +203,10 @@ function summaryHtml(item) {
       rows.push(`<div class="mc-pl ${cls}"><dt>${diff < -0.004 ? 'Moins-value' : 'Plus-value'}</dt><dd>${sign}${eur(diff)}${paid > 0 ? ` <small>(${pct((diff / paid) * 100)})</small>` : ''}</dd></div>`);
     }
   }
+  const adj = !manual && !isSealed(item.card) ? langAdjOf(item.card.game, item.lang) : 0;
+  const adjHint = adj ? `<p class="mc-hint">Décote ${esc(langLabel(item.lang).toLowerCase())} appliquée : ${adj > 0 ? '+' : '−'}${Math.abs(adj)} % (réglable dans Collection › ⋯ › Décote par langue).</p>` : '';
   const gradeHint = g && !manual ? '<p class="mc-hint">Carte gradée sans valeur saisie : la cote de la carte non gradée est utilisée.</p>' : '';
-  return `<dl class="mc-summary">${rows.join('')}</dl>${unit === null ? '<p class="mc-hint">Prix pas encore connu : la valeur s\'affichera après actualisation des cotes.</p>' : ''}${gradeHint}`;
+  return `<dl class="mc-summary">${rows.join('')}</dl>${unit === null ? '<p class="mc-hint">Prix pas encore connu : la valeur s\'affichera après actualisation des cotes.</p>' : ''}${gradeHint}${adjHint}`;
 }
 
 const coefHint = (c) => `${c.name} : ${c.desc}. Les cotes Cardmarket correspondent à du Near Mint ; estimation pour cet état : cote × ${String(c.factor).replace('.', ',')} (barème indicatif).`;

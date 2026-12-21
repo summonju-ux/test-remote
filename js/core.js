@@ -67,7 +67,33 @@ export const conditionOptions = (selected) => CONDITIONS.map((c) =>
 export const CONDITION_HINT = 'Les cotes Cardmarket correspondent à une carte Near Mint (NM) : les états inférieurs appliquent une décote.';
 export const LANGS = [['fr', 'Français'], ['en', 'Anglais'], ['ja', 'Japonais'], ['de', 'Allemand'], ['it', 'Italien'], ['es', 'Espagnol'], ['pt', 'Portugais'], ['zh', 'Chinois'], ['ko', 'Coréen']];
 
-/** Prix unitaire de référence d'un exemplaire : version choisie, puis état. null si inconnu. */
+/* ---------- Décote par langue (réglée par l'utilisateur, js/features/lang-adj.js) ---------- */
+// Cardmarket ne publie pas de cote par langue : chacun règle, par jeu, l'écart qu'il constate
+// (ex. Pokémon VF −20 %). { jeu: { langue: pourcentage } } ; absent = 0 (la cote telle quelle).
+export const LANG_ADJ_KEY = 'cardscan.langadj.v1';
+export const LANG_ADJ_MIN = -90, LANG_ADJ_MAX = 200;
+let langAdj = null;
+const validAdj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+export function langAdjAll() {
+  langAdj ||= load(LANG_ADJ_KEY, {}, validAdj);
+  return langAdj;
+}
+/** Ajustement en % pour un jeu et une langue (0 si non réglé ou langue non précisée). */
+export function langAdjOf(game, lang) {
+  const v = lang ? langAdjAll()[game]?.[lang] : 0;
+  return Number.isFinite(v) && v >= LANG_ADJ_MIN && v <= LANG_ADJ_MAX ? v : 0;
+}
+export function setLangAdj(game, lang, pctValue) {
+  const all = { ...langAdjAll() };
+  const g = { ...(all[game] || {}) };
+  if (!pctValue) delete g[lang]; else g[lang] = Math.max(LANG_ADJ_MIN, Math.min(LANG_ADJ_MAX, Math.round(pctValue)));
+  if (Object.keys(g).length) all[game] = g; else delete all[game];
+  langAdj = all;
+  store(LANG_ADJ_KEY, all);
+}
+export const langFactor = (game, lang) => 1 + langAdjOf(game, lang) / 100;
+
+/** Prix unitaire de référence d'un exemplaire : version choisie, puis état et langue. null si inconnu. */
 export function unitValue(item) {
   // carte gradée (js/features/grading.js) : la valeur saisie à la main remplace la cote calculée
   const gv = item.graded?.value;
@@ -79,7 +105,7 @@ export function unitValue(item) {
     if (f && Number.isFinite(f.price)) p = f.price;
   }
   if (!Number.isFinite(p)) return null;
-  return c.kind === 'sealed' ? p : p * conditionOf(item.condition).factor;
+  return c.kind === 'sealed' ? p : p * conditionOf(item.condition).factor * langFactor(c.game, item.lang);
 }
 /** Valeur totale d'un élément (quantité comprise). */
 export const itemValue = (item) => (unitValue(item) ?? 0) * item.qty;

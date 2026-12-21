@@ -336,3 +336,13 @@ button.coll-banner { cursor: pointer; }
 .imp-pick__btn small { color: var(--text-2); font-weight: var(--fw-medium); }
 .imp-pick__btn:hover { border-color: var(--line-strong); }
 .imp-pick__btn[aria-current="true"] { border-color: var(--gold); }
+/* décote par langue (js/features/lang-adj.js) */
+.la-game { margin-top: var(--sp-3); max-width: 280px; }
+.la-list { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0 0; padding: 0; list-style: none; }
+.la-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.la-lang { font-weight: var(--fw-bold); }
+.la-val { min-width: 7ch; font-size: var(--fs-sm); }
+.la-val.down { color: var(--down, inherit); }
+.la-val.up { color: var(--up, inherit); }
+.la-more { margin-top: var(--sp-3); }
+.la-more > summary { padding: 12px 0; cursor: pointer; font-weight: var(--fw-bold); }
