@@ -91,7 +91,23 @@ jobs:
             exit 0
           fi
           git commit -m "Prix Cardmarket du $(date -u +%F)"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:gh-pages
+          URL="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          # gh-pages peut avoir reçu un déploiement pendant le calcul : on se recale puis on réessaie.
+          for i in 1 2 3 4 5; do
+            if git push "$URL" HEAD:gh-pages; then exit 0; fi
+            echo "Push refusé, recalage sur gh-pages (essai $i)…"
+            git fetch "$URL" gh-pages
+            MINE=$(git rev-parse HEAD)
+            if ! git rebase -X theirs FETCH_HEAD; then
+              # Repli : on repart du gh-pages distant et on n'y remet que nos fichiers de données.
+              git rebase --abort
+              git reset --hard FETCH_HEAD
+              git checkout "$MINE" -- data
+              git commit -m "Prix Cardmarket du $(date -u +%F)" || exit 0
+            fi
+            sleep $((i * 5))
+          done
+          exit 1
 
       - name: Signaler l'échec des liens Pokémon
         if: steps.map.outcome == 'failure'
