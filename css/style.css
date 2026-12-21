@@ -504,6 +504,10 @@ section.detail-section { margin: var(--sp-3) 0; }
   background: var(--surface-2); color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-black); text-align: left; cursor: pointer; }
 .dt-rowbtn:hover span { text-decoration: underline; text-underline-offset: 3px; }
 .dt-rowbtn .dsec__chev { margin-left: auto; }
+a.dt-rowbtn { text-decoration: none; }
+.dt-ebay > svg { width: 18px; height: 18px; margin-left: auto; flex: none; fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dt-ebay__aff { margin-left: auto; padding-left: var(--sp-3); color: var(--text-2); font-size: var(--fs-xs, 12px); font-weight: 600; }
+.dt-ebay__aff + svg { margin-left: var(--sp-2); }
 .prices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
 .prices td { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .prices td:first-child { overflow-wrap: anywhere; color: var(--text-2); }

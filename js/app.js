@@ -6,6 +6,7 @@ import { $, esc, eur, today, withTimeout, GAME_LABEL, GAMES, CM_GAME, isGame, ke
 import { initOnboarding } from './onboarding.js';
 import { initFeatures } from './features/index.js';
 import { cardHistory, peekHistory } from './history.js';
+import { ebaySoldUrl, ebayAffiliate } from './ebay.js';
 const PRICE_SOURCE = { pokemon: 'le relevé quotidien Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le relevé quotidien Cardmarket', lorcana: 'le relevé quotidien Cardmarket' };
 /** Source affichée sous la fiche (les fiches enregistrées avant le lexique unique disent encore « price guide »). */
 const sourceLabel = (card) => String(card.kind === 'sealed' ? 'le relevé quotidien Cardmarket' : card.priceSource || PRICE_SOURCE[card.game] || 'Cardmarket').replace(/price guide/g, 'relevé quotidien');
@@ -647,6 +648,7 @@ function detailHtml(card, item) {
       ${pricesRow}
       ${editionsRow}
       ${card.editions ? '' : `<button type="button" class="dt-rowbtn" data-editions><span>Autres éditions de cette carte</span>${ICON.chev}</button>`}
+      <a class="dt-rowbtn dt-ebay" href="${esc(ebaySoldUrl(card))}" target="_blank" rel="${ebayAffiliate() ? 'sponsored ' : ''}noopener noreferrer"><span>Ventes réussies sur eBay</span>${ebayAffiliate() ? '<small class="dt-ebay__aff">lien affilié</small>' : ''}${ICON.ext}<span class="visually-hidden"> (nouvel onglet)</span></a>
     </div>
     ${card.priceFrom ? '<p class="note">Yu-Gi-Oh! : prix de la réédition la moins chère sur Cardmarket. Une édition rare peut valoir bien plus : vérifiez le code d\'édition imprimé sur votre carte.</p>' : ''}
     <p class="note">Cote Cardmarket en euros${priceWhen(card)}, via ${esc(sourceLabel(card))}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
