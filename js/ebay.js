@@ -13,7 +13,7 @@ export const EBAY = {
 };
 
 /** Mots-clés de langue ajoutés à la recherche eBay (titres d'annonces : « VF », « FR », « anglais »…). */
-export const EBAY_LANG = { fr: ' (fr,vf,français,francais)', en: ' (en,eng,anglais,english,vo)' };
+export const EBAY_LANG = { fr: ' (fr,vf,français,francais)', en: ' (en,eng,anglais,english,vo)', ja: ' (jp,jap,japonais,japanese)' };
 
 export const ebayAffiliate = () => /^\d{6,12}$/.test(EBAY.campid);
 

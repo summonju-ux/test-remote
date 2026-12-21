@@ -77,7 +77,7 @@ function addToCollection(card, extra = {}) {
   if (item) item.qty += 1;
   else {
     // langue d'impression connue (reconnue au scan, ou VF / VO choisie sur la fiche) : celle de l'exemplaire
-    const lang = card.printLang === 'fr' || card.printLang === 'en' ? { lang: card.printLang } : {};
+    const lang = ['fr', 'en', 'ja'].includes(card.printLang) ? { lang: card.printLang } : {};
     item = { key: keyOf(card), card, qty: 1, addedAt: Date.now(), history: [], ...lang, ...extra };
     state.collection.unshift(item);
   }
@@ -684,7 +684,7 @@ function detailHtml(card, item) {
       ${pricesRow}
       ${editionsRow}
       ${card.editions ? '' : `<button type="button" class="dt-rowbtn" data-editions><span>Autres éditions de cette carte</span>${ICON.chev}</button>`}
-      <a class="dt-rowbtn dt-ebay" href="${esc(ebaySoldUrl(card))}" target="_blank" rel="${ebayAffiliate() ? 'sponsored ' : ''}noopener noreferrer"><span>Ventes réussies sur eBay${card.kind !== 'sealed' && card.printLang === 'fr' ? ' en VF' : card.kind !== 'sealed' && card.printLang === 'en' ? ' en VO' : ''}</span>${ebayAffiliate() ? '<small class="dt-ebay__aff">lien affilié</small>' : ''}${ICON.ext}<span class="visually-hidden"> (nouvel onglet)</span></a>
+      <a class="dt-rowbtn dt-ebay" href="${esc(ebaySoldUrl(card))}" target="_blank" rel="${ebayAffiliate() ? 'sponsored ' : ''}noopener noreferrer"><span>Ventes réussies sur eBay${card.kind !== 'sealed' && card.printLang === 'fr' ? ' en VF' : card.kind !== 'sealed' && card.printLang === 'en' ? ' en VO' : card.kind !== 'sealed' && card.printLang === 'ja' ? ' (cartes japonaises)' : ''}</span>${ebayAffiliate() ? '<small class="dt-ebay__aff">lien affilié</small>' : ''}${ICON.ext}<span class="visually-hidden"> (nouvel onglet)</span></a>
     </div>
     ${card.priceFrom ? '<p class="note">Yu-Gi-Oh! : prix de la réédition la moins chère sur Cardmarket. Une édition rare peut valoir bien plus : vérifiez le code d\'édition imprimé sur votre carte.</p>' : ''}
     <p class="note">Cote Cardmarket en euros${priceWhen(card)}, via ${esc(sourceLabel(card))}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>

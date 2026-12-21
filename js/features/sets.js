@@ -3,13 +3,15 @@
 // progression), puis le détail d'une extension carte par carte : ce que l'on a, ce qui manque, ce que ça vaut.
 // Sources : Pokémon → pokemontcg.io (cartes) + price guide Cardmarket (prix, voir api.js) ; Magic → Scryfall ; Yu-Gi-Oh! → YGOPRODeck ;
 // One Piece et Lorcana → base locale (data/<jeu>.json) + price guide Cardmarket (data/<jeu>-prices.json).
-import { esc, eur, GAME_LABEL, CM_GAME, isGame, keyOf, itemValue, load, store, on } from '../core.js';
+import { esc, eur, GAME_LABEL, CM_GAME, isGame, keyOf, itemValue, load, store, on, hooks } from '../core.js';
+import { expandFr, frPrint } from '../fr-cards.js';
 import { safeUrl, safeImage, largeImage, ygoImage, fold, nameRank, loadPokemonGuide, pokemonGuideRow } from '../api.js';
 import { renderBuyPanel, ICON_CART } from './cm-export.js';
 
 const SCRYFALL = 'https://api.scryfall.com';
 const PTCG = 'https://api.pokemontcg.io/v2';
 const YGO = 'https://db.ygoprodeck.com/api/v7';
+const TCGDEX = 'https://api.tcgdex.net/v2';
 const PREFS_KEY = 'cardscan.sets.v1';
 const PAGE = 120;        // cartes affichées d'un coup (puis « Afficher plus »)
 const LIST_PAGE = 60;    // extensions affichées d'un coup
@@ -104,14 +106,66 @@ function opCode(rows) {
   return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
 
+/* ---------------- Langue des séries (full set FR, EN ou JP) ---------------- */
+// Choix par jeu (cardscan.sets.v1 : lang). « Toutes » : comme avant. Une langue : seuls les exemplaires de cette
+// langue comptent (item.lang). Pokémon FR : noms d'extensions et de cartes, visuels français (TCGdex, base de l'appli).
+// Pokémon JP : les extensions japonaises (TCGdex), qui ne sont pas les mêmes que les anglaises. Magic FR / JP :
+// noms imprimés et visuels de la langue (Scryfall). Les autres jeux gardent les noms anglais (pas de source).
+const SET_LANGS = [['', 'Toutes les langues'], ['fr', 'Français'], ['en', 'Anglais'], ['ja', 'Japonais']];
+const LANG_WORD = { fr: 'françaises', en: 'anglaises', ja: 'japonaises' };
+
+/** Correspondances françaises Pokémon (data/pokemon-fr-cards.json) : extensions et cartes, par id anglais. */
+let frPoke = null;
+function loadFrPoke() {
+  frPoke ||= fetch('data/pokemon-fr-cards.json').then((r) => { if (!r.ok) throw new NetError('Noms français indisponibles.'); return r.json(); })
+    .then((j) => {
+      const sets = new Map();
+      for (const row of j.sets || []) if (Array.isArray(row) && row[3] && row[2]) sets.set(String(row[3]), String(row[2]));
+      const cards = new Map(expandFr(j).map((x) => [x.enId, frPrint(x)]));
+      return { sets, cards };
+    }).catch((e) => { frPoke = null; throw e; });
+  return frPoke;
+}
+
+/** Magic : impressions d'une extension dans une langue (Scryfall), par numéro de collection. */
+const magicLang = new Map(); // 'set|lang' -> Promise<Map numéro -> { name, image, imageLarge }>
+function loadMagicLang(set, lang) {
+  const k = `${set.id}|${lang}`;
+  if (!magicLang.has(k)) {
+    magicLang.set(k, (async () => {
+      const out = new Map();
+      let url = `${SCRYFALL}/cards/search?q=${encodeURIComponent(`e:${set.id} lang:${lang}`)}&unique=prints&include_extras=true&include_variations=true&order=set`;
+      for (let guard = 0; url && guard < 30; guard++) {
+        const d = await getJSON(url);
+        if (!d) break;
+        for (const c of d.data || []) {
+          const face = c.image_uris ? c : (c.card_faces && c.card_faces[0]) || {};
+          const img = face.image_uris || {};
+          out.set(String(c.collector_number), { name: face.printed_name || c.printed_name || '', image: safeImage(img.small || img.normal), imageLarge: safeImage(img.normal || img.large) });
+        }
+        url = d.has_more && typeof d.next_page === 'string' && d.next_page.startsWith(`${SCRYFALL}/cards/search?`) ? d.next_page : null;
+      }
+      return out;
+    })().catch((e) => { magicLang.delete(k); throw e; }));
+  }
+  return magicLang.get(k);
+}
+
 /* ---------------- Listes d'extensions ---------------- */
 // Extension : { id, name, code, date (AAAA-MM-JJ ou ''), total, symbol?, main (affichée par défaut) }
 
 const setsCache = {};
-function loadSets(game) {
-  if (!setsCache[game]) setsCache[game] = SET_LOADERS[game]().catch((e) => { delete setsCache[game]; throw e; });
-  return setsCache[game];
+/** Catalogue d'extensions : celui du jeu, ou les extensions japonaises Pokémon. */
+const variant = (game, lang) => (game === 'pokemon' && lang === 'ja' ? 'pokemon-ja' : game);
+function loadSets(game, lang = '') {
+  const v = variant(game, lang);
+  if (!setsCache[v]) setsCache[v] = SET_LOADERS[v]().catch((e) => { delete setsCache[v]; throw e; });
+  return setsCache[v];
 }
+
+// ordre des séries japonaises (de la plus ancienne à la plus récente), d'après le préfixe des codes TCGdex
+const JA_SERIES = [/^PMCG/, /^neo/, /^VS/, /^web/i, /^E\d/, /^ADV/, /^PCG/, /^L+\d?/, /^BW/, /^XY/, /^SM/, /^S\d|^S[A-Z]/, /^SV/, /^M\d|^M[A-Z]/];
+const jaRank = (id) => { const i = JA_SERIES.findIndex((re) => re.test(id)); return i < 0 ? -1 : i; };
 
 const SET_LOADERS = {
   async pokemon() {
@@ -150,6 +204,13 @@ const SET_LOADERS = {
   },
   onepiece: () => localSets('onepiece'),
   lorcana: () => localSets('lorcana'),
+  async 'pokemon-ja'() {
+    const d = await getJSON(`${TCGDEX}/ja/sets`);
+    if (!Array.isArray(d)) throw new NetError('Liste des extensions japonaises indisponible.');
+    return d.filter((s) => s && typeof s.id === 'string' && /^[\w.-]{1,20}$/.test(s.id) && (s.cardCount?.total || 0) > 0)
+      .map((s, i) => ({ id: `ja-${s.id}`, tid: s.id, name: String(s.name || s.id), code: s.id, date: '', total: Number(s.cardCount.total) || 0, main: true, ja: true, i }))
+      .sort((a, b) => jaRank(b.tid) - jaRank(a.tid) || collator.compare(b.tid, a.tid));
+  },
 };
 
 async function localSets(game) {
@@ -262,7 +323,22 @@ const CARD_LOADERS = {
   },
   onepiece: (set) => localCards('onepiece', set),
   lorcana: (set) => localCards('lorcana', set),
+  async 'pokemon-ja'(set) {
+    const d = await getJSON(`${TCGDEX}/ja/sets/${encodeURIComponent(set.tid)}`);
+    if (!d) throw new NetError('Extension introuvable.');
+    const cards = (d.cards || []).filter((c) => c && typeof c.id === 'string' && /^[\w.-]{1,30}$/.test(c.id)).map((c) => {
+      const base = typeof c.image === 'string' && c.image.startsWith('https://assets.tcgdex.net/ja/') ? c.image : '';
+      return jaCard({ id: `ja-${c.id}`, name: String(c.name || ''), set: set.name, setCode: set.code, number: String(c.localId || ''),
+        image: base ? `${base}/low.webp` : null, imageLarge: base ? `${base}/high.webp` : null });
+    });
+    return { cards, noPrices: 'Cardmarket ne publie pas de cote pour ces cartes japonaises dans son relevé quotidien.' };
+  },
 };
+
+/** Carte japonaise (catalogue TCGdex) : fiche complète sans cote, ajoutable à la collection en langue japonaise. */
+function jaCard(o) {
+  return { ...light('pokemon', { ...o, mainPrice: null, cardmarketUrl: searchUrl('pokemon', o.name) }), light: false, printLang: 'ja', ja: true, priceSource: 'TCGdex (catalogue japonais, sans cote Cardmarket)' };
+}
 
 async function localCards(game, set) {
   const loc = await loadLocal(game);
@@ -280,11 +356,12 @@ async function localCards(game, set) {
 const cardsCache = new Map();
 function loadCards(game, set, onUpdate) {
   const k = `${game}|${set.id}`;
+  const loader = CARD_LOADERS[set.ja ? 'pokemon-ja' : game];
   let entry = cardsCache.get(k);
   if (entry && entry.status !== 'error') return entry;
   entry = { status: 'loading', cards: [], total: set.total, error: null };
   cardsCache.set(k, entry);
-  CARD_LOADERS[game](set, (cards, total) => { entry.cards = cards.slice(); entry.total = total; onUpdate(entry); })
+  loader(set, (cards, total) => { entry.cards = cards.slice(); entry.total = total; onUpdate(entry); })
     .then((r) => { Object.assign(entry, r, { status: 'done' }); entry.total = entry.cards.length; })
     .catch((e) => { entry.status = 'error'; entry.error = e instanceof NetError ? e.message : 'Chargement impossible. Vérifiez la connexion et réessayez.'; console.warn(e); })
     .finally(() => onUpdate(entry));
@@ -293,15 +370,17 @@ function loadCards(game, set, onUpdate) {
 
 /* ---------------- Possession ---------------- */
 
+/** Exemplaire compté dans la langue choisie (« Toutes » : tous). */
+const inLang = (it) => !ui.lang || it.lang === ui.lang;
 function ownedMap(game) {
   const m = new Map();
-  for (const it of app.state.collection) if (it.card?.game === game) m.set(it.key, it);
+  for (const it of app.state.collection) if (it.card?.game === game && inLang(it)) m.set(it.key, it);
   return m;
 }
 
 /** Nombre de cartes possédées (distinctes) par extension, pour la liste. */
 async function ownedBySet(game, sets) {
-  const items = app.state.collection.filter((it) => it.card?.game === game && it.card.kind !== 'sealed');
+  const items = app.state.collection.filter((it) => it.card?.game === game && it.card.kind !== 'sealed' && inLang(it));
   const count = new Map();
   if (!items.length) return count;
   const add = (id, n = 1) => { if (id !== undefined && id !== null) count.set(String(id), (count.get(String(id)) || 0) + n); };
@@ -336,7 +415,12 @@ ui.view = ['list', 'binder'].includes(prefs.view) ? prefs.view : 'grid';
 ui.sort = ['number', 'price-desc', 'price-asc'].includes(prefs.sort) ? prefs.sort : 'number';
 ui.binderCols = prefs.binder === 4 ? 4 : 3;   // classeur : 3×3 (9 pochettes) ou 4×3 (12)
 ui.page = 0;                                  // page du classeur affichée
-const savePrefs = () => store(PREFS_KEY, { view: ui.view, sort: ui.sort, binder: ui.binderCols });
+ui.langs = prefs.lang && typeof prefs.lang === 'object' && !Array.isArray(prefs.lang) ? { ...prefs.lang } : {}; // jeu -> langue des séries
+ui.lang = '';
+const savePrefs = () => store(PREFS_KEY, { view: ui.view, sort: ui.sort, binder: ui.binderCols, lang: ui.langs });
+const langFor = (game) => (['fr', 'en', 'ja'].includes(ui.langs[game]) ? ui.langs[game] : '');
+/** Nom affiché d'une extension : français en mode FR quand il est connu. */
+const setName = (s) => (ui.lang === 'fr' && s.nameFr ? s.nameFr : s.name);
 
 // visible = onglet Explorer affiché et segment « Séries » choisi (fourni par js/features/explore.js)
 export const pane = { mount: mountPane, show: showPane, isVisible: () => false };
@@ -362,12 +446,18 @@ function renderList() {
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
       <input id="sets-q" class="input" type="search" placeholder="Nom ou code d'extension" autocomplete="off" enterkeyhint="search" maxlength="60" value="${esc(ui.query)}">
     </form>
+    <div class="field sets-lang"><label class="field__label" for="sets-lang">Langue de mes séries</label>
+      <select id="sets-lang" class="select" data-lang>${SET_LANGS.map(([k, l]) => `<option value="${k}"${k === ui.lang ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div class="sets-list-body" data-body><p class="sets-status" role="status" aria-live="polite"><span class="sets-spin" aria-hidden="true"></span>Chargement des extensions ${esc(GAME_LABEL[ui.game])}…</p></div>
   </div>`;
-  const game = ui.game;
-  loadSets(game).then(async (sets) => {
+  const game = ui.game, lang = ui.lang;
+  loadSets(game, lang).then(async (sets) => {
+    if (game === 'pokemon' && lang === 'fr') {
+      const fr = await loadFrPoke().catch(() => null);
+      if (fr) for (const s of sets) { const n = fr.sets.get(s.id); if (n) s.nameFr = n; }
+    }
     const owned = await ownedBySet(game, sets);
-    if (seq !== ui.seq || ui.screen !== 'list' || ui.game !== game) return;
+    if (seq !== ui.seq || ui.screen !== 'list' || ui.game !== game || ui.lang !== lang) return;
     ui.sets = sets; ui.owned = owned;
     fillList();
   }).catch((e) => {
@@ -380,15 +470,15 @@ function renderList() {
 function setRow(s, owned) {
   const n = owned.get(s.id) || 0;
   const future = s.date && s.date > todayIso();
-  const meta = [s.code && s.code !== s.name ? s.code : '', s.date ? (future ? `sortie ${frMonth(s.date)}` : frMonth(s.date)) : '',
-    s.total ? plural(s.total, 'carte') : ''].filter(Boolean).join(' · ');
+  const meta = [s.code && s.code !== s.name ? s.code : '', ui.lang === 'fr' && s.nameFr && s.nameFr !== s.name ? s.name : '',
+    s.date ? (future ? `sortie ${frMonth(s.date)}` : frMonth(s.date)) : '', s.total ? plural(s.total, 'carte') : ''].filter(Boolean).join(' · ');
   const sym = s.symbol ? `<img src="${esc(s.symbol)}" alt="" loading="lazy" decoding="async">`
     : `<span>${esc((s.code || s.name).slice(0, 5))}</span>`;
   const pct = s.total ? Math.min(100, Math.round((n / s.total) * 100)) : 0;
   return `<li><button type="button" class="sets-row${n ? ' has-owned' : ''}" data-set="${esc(s.id)}">
     <span class="sets-sym">${sym}</span>
     <span class="sets-row-main">
-      <span class="sets-row-name">${esc(s.name)}</span>
+      <span class="sets-row-name"${s.ja ? ' lang="ja"' : ui.lang === 'fr' && s.nameFr ? ' lang="fr"' : ''}>${esc(setName(s))}</span>
       <span class="sets-row-meta">${esc(meta)}</span>
       ${n ? `<span class="sets-row-prog"><progress max="${s.total || n}" value="${Math.min(n, s.total || n)}" aria-label="Progression : ${n} sur ${s.total}"></progress><span>${n}/${s.total || '?'} · ${pct} %</span></span>` : ''}
     </span>${CHEVRON}</button></li>`;
@@ -402,9 +492,9 @@ function fillList() {
   const q = fold(ui.query);
   // « OP-05 », « op05 », « mh2 »… : comparaison aussi sans espaces ni tirets
   const qc = q.replace(/ /g, '');
-  const match = (s) => { if (!q) return true; const h = fold(`${s.name} ${s.code} ${s.series || ''}`); return h.includes(q) || h.replace(/ /g, '').includes(qc); };
+  const match = (s) => { if (!q) return true; const h = fold(`${s.name} ${s.nameFr || ''} ${s.code} ${s.series || ''}`); return h.includes(q) || h.replace(/ /g, '').includes(qc); };
   // pertinence : code exact (« MH2 »), puis proximité du nom (identique, début, mots…), puis l'ordre d'origine
-  const score = (s) => (fold(s.code).replace(/ /g, '') === qc ? 0 : 1 + nameRank(s.name, ui.query));
+  const score = (s) => (fold(s.code).replace(/ /g, '') === qc ? 0 : 1 + Math.min(nameRank(s.name, ui.query), s.nameFr ? nameRank(s.nameFr, ui.query) : Infinity));
   const mine = sets.filter((s) => owned.get(s.id) && match(s))
     .sort((a, b) => (owned.get(b.id) / (b.total || 1)) - (owned.get(a.id) / (a.total || 1)) || owned.get(b.id) - owned.get(a.id));
   const mineIds = new Set(mine.map((s) => s.id));
@@ -422,7 +512,19 @@ function fillList() {
       <ul class="sets-rows">${shown.map((s) => setRow(s, owned)).join('')}</ul>
       ${rest.length > shown.length ? `<button type="button" class="btn ghost sets-more" data-more-sets>Afficher ${Math.min(LIST_PAGE, rest.length - shown.length)} extensions de plus <span>(${rest.length - shown.length} restantes)</span></button>` : ''}</section>`
       : q && !mine.length ? `<p class="empty">Aucune extension ne correspond à « ${esc(ui.query)} ».</p>` : ''}
-    ${ui.game === 'magic' && !q ? '<p class="note">Jetons, promos et produits numériques sont masqués : cherchez-les par leur nom.</p>' : ''}`;
+    ${ui.game === 'magic' && !q ? '<p class="note">Jetons, promos et produits numériques sont masqués : cherchez-les par leur nom.</p>' : ''}
+    ${langNote()}`;
+}
+
+/** Rappel sous la liste : ce que change la langue choisie, et les exemplaires sans langue (non comptés). */
+function langNote() {
+  if (!ui.lang) return '';
+  const g = ui.game;
+  const none = app.state.collection.filter((it) => it.card?.game === g && it.card.kind !== 'sealed' && !it.lang).length;
+  const names = g === 'pokemon' ? (ui.lang === 'ja' ? 'Extensions japonaises (noms japonais, via TCGdex) : ce ne sont pas les mêmes que les anglaises. Pas de cote Cardmarket pour ces cartes.' : ui.lang === 'fr' ? 'Noms et visuels français (TCGdex).' : '')
+    : g === 'magic' && ui.lang !== 'en' ? 'Noms d\'extensions en anglais ; noms des cartes et visuels de la langue dans chaque extension (Scryfall).'
+    : ui.lang !== 'en' ? `Noms en anglais : pas de source publique des noms ${LANG_WORD[ui.lang]} pour ${GAME_LABEL[g]}.` : '';
+  return `<p class="note sets-langnote">Seuls vos exemplaires en ${esc(SET_LANGS.find(([k]) => k === ui.lang)[1].toLowerCase())} comptent dans la progression. ${esc(names)}${none ? ` ${esc(plural(none, 'carte'))} sans langue précisée ${none > 1 ? 'ne sont pas comptées' : 'n\'est pas comptée'} : réglez la langue dans ${none > 1 ? 'leur' : 'sa'} fiche (Mon exemplaire).` : ''}</p>`;
 }
 
 /* ----- Écran 2 : une extension ----- */
@@ -456,11 +558,11 @@ function renderSet() {
   const game = ui.game;
   const entry = loadCards(game, s, (e) => { if (ui.screen === 'set' && ui.set === s && cardsCache.get(`${game}|${s.id}`) === e) scheduleUpdate(); });
   const future = s.date && s.date > todayIso();
-  const meta = [s.code && s.code !== s.name ? s.code : '', s.date ? (future ? `sortie prévue ${frMonth(s.date)}` : `sortie ${frMonth(s.date)}`) : '', s.series || '']
+  const meta = [s.code && s.code !== s.name ? s.code : '', ui.lang === 'fr' && s.nameFr && s.nameFr !== s.name ? s.name : '', s.date ? (future ? `sortie prévue ${frMonth(s.date)}` : `sortie ${frMonth(s.date)}`) : '', s.series || '']
     .filter(Boolean).join(' · ');
   ui.root.innerHTML = `<div class="sets-wrap">
     <div class="sets-nav"><button type="button" class="btn btn--ghost sets-back" data-back aria-label="Retour à la liste des séries">${BACK}<span>Séries</span></button><span class="sets-game" data-game="${esc(game)}"><span class="game-dot" aria-hidden="true"></span>${esc(GAME_LABEL[game])}</span></div>
-    <header class="sets-title"><h2 tabindex="-1" data-title>${esc(s.name)}</h2>${meta ? `<p>${esc(meta)}</p>` : ''}</header>
+    <header class="sets-title"><h2 tabindex="-1" data-title${s.ja ? ' lang="ja"' : ''}>${esc(setName(s))}</h2>${meta ? `<p>${esc(meta)}</p>` : ''}${ui.lang ? `<p class="sets-langtag">Série ${esc(LANG_WORD[ui.lang].replace(/s$/, ''))} : seuls vos exemplaires en ${esc(SET_LANGS.find(([k]) => k === ui.lang)[1].toLowerCase())} comptent</p>` : ''}</header>
     <div data-summary></div>
     <div class="sets-buy" data-buy hidden></div>
     <div class="sets-tools">
@@ -494,12 +596,35 @@ function scheduleUpdate() {
   updTimer = setTimeout(() => { updTimer = null; if (ui.screen === 'set' && ui.set) updateSet(cardsCache.get(`${ui.game}|${ui.set.id}`)); }, 250);
 }
 
+/**
+ * Cartes dans la langue choisie : noms et visuels français (Pokémon, Magic) ou japonais (Magic), quand ils sont connus.
+ * Copies : les cartes du cache gardent leurs données d'origine (nom anglais pour Cardmarket, fiche).
+ */
+function localize(entry) {
+  const game = ui.game, lang = ui.lang, set = ui.set;
+  if (!set || set.ja || !lang || lang === 'en' || !(game === 'pokemon' || game === 'magic')) return entry.cards;
+  if (game === 'pokemon' && lang !== 'fr') return entry.cards;
+  const k = `${game}|${set.id}|${lang}`;
+  if (entry.loc?.k !== k) {
+    entry.loc = { k, map: null };
+    const p = game === 'pokemon' ? loadFrPoke().then((fr) => fr.cards) : loadMagicLang(set, lang);
+    p.then((map) => { if (entry.loc?.k === k) { entry.loc.map = map; ui.gridSig = ''; scheduleUpdate(); } }).catch(() => {});
+  }
+  const map = entry.loc.map;
+  if (!map) return entry.cards;
+  return entry.cards.map((c) => {
+    const t = game === 'pokemon' ? map.get(c.id) : map.get(String(c.number));
+    if (!t) return c;
+    return { ...c, nameEn: c.name, name: t.name || c.name, image: t.image || c.image, imageLarge: t.imageLarge || t.image || c.imageLarge, locLang: lang };
+  });
+}
+
 /** Met à jour l'écran d'une extension sans le reconstruire (progression du chargement, collection, filtres). */
 function updateSet(entry) {
   const r = ui.root;
   if (!entry || !r.querySelector('[data-cards]')) return;
   const owned = ownedMap(ui.game);
-  const cards = entry.cards;
+  const cards = localize(entry);
   const loading = entry.status === 'loading';
   const ownedCards = cards.filter((c) => owned.has(keyOf(c)));
   const missing = cards.filter((c) => !owned.has(keyOf(c)));
@@ -537,8 +662,8 @@ function updateSet(entry) {
     const sorted = missing.slice().sort(byNumber);
     renderBuyPanel(buy, {
       game: ui.game, title: ui.set.name, count: missing.length,
-      lines: sorted.map((c) => ({ qty: 1, name: c.name, number: c.number })),
-      plain: sorted.map((c) => `1 ${c.name}${c.number ? ` (${ui.set.code && !c.number.startsWith(ui.set.code) ? `${ui.set.code} ` : ''}${c.number})` : ''}`).join('\n'),
+      lines: sorted.map((c) => ({ qty: 1, name: c.nameEn || c.name, number: c.number })),
+      plain: sorted.map((c) => `1 ${c.nameEn || c.name}${c.number ? ` (${ui.set.code && !c.number.startsWith(ui.set.code) ? `${ui.set.code} ` : ''}${c.number})` : ''}`).join('\n'),
       cost: entry.noPrices || !missPriced.length ? '' : `${eur(missValue)}${unpriced ? ` <small>(${plural(unpriced, 'carte')} sans prix)</small>` : ''}`,
     });
   } else if (!showBuy) { buy.dataset.sig = ''; buy.innerHTML = ''; }
@@ -610,7 +735,7 @@ function tile(c, item) {
   return `<li><button type="button" class="sets-card ${has ? 'is-owned' : 'is-missing'}" data-key="${esc(keyOf(c))}">
     <span class="sets-thumb">${thumb(c)}${has ? `<span class="sets-badge">${TICK}${item.qty > 1 ? `<span>×${item.qty}</span>` : ''}</span>` : ''}</span>
     <span class="sets-num">${esc(c.number || '—')}</span>
-    <span class="sets-name">${esc(c.name)}</span>
+    <span class="sets-name"${c.locLang ? ` lang="${c.locLang}"` : c.ja ? ' lang="ja"' : ''}>${esc(c.name)}</span>
     <span class="sets-price">${priceHtml(c)}</span>
     <span class="visually-hidden">${has ? `possédée${item.qty > 1 ? `, ${item.qty} exemplaires` : ''}` : 'manquante'}</span>
   </button></li>`;
@@ -619,7 +744,7 @@ function line(c, item) {
   const has = !!item;
   return `<li><button type="button" class="card-row sets-line ${has ? 'is-owned' : 'is-missing'}" data-key="${esc(keyOf(c))}">
     <span class="sets-thumb">${thumb(c, false)}</span>
-    <span class="meta"><span class="name">${esc(c.name)}</span><span class="set">${esc(c.number || '—')}${c.rarity ? ' · ' + esc(c.rarity) : ''}</span></span>
+    <span class="meta"><span class="name"${c.locLang ? ` lang="${c.locLang}"` : c.ja ? ' lang="ja"' : ''}>${esc(c.name)}</span><span class="set">${esc(c.number || '—')}${c.rarity ? ' · ' + esc(c.rarity) : ''}</span></span>
     <span class="price">${priceHtml(c)}<small class="${has ? 'sets-have' : ''}">${has ? `${TICK}Possédée${item.qty > 1 ? ` ×${item.qty}` : ''}` : 'Manquante'}</small></span>
   </button></li>`;
 }
@@ -841,7 +966,7 @@ function backToList() {
   ui.screen = 'list'; ui.set = null;
   render();
   // la liste est remplie de façon asynchrone (depuis le cache) : on rend ensuite la position et le focus
-  loadSets(ui.game).then(() => setTimeout(() => {
+  loadSets(ui.game, ui.lang).then(() => setTimeout(() => {
     window.scrollTo(0, ui.listScroll);
     const b = ui.root.querySelector(`[data-set="${CSS.escape(ui.lastSet || '')}"]`);
     (b || ui.root.querySelector('#sets-q'))?.focus({ preventScroll: true });
@@ -854,6 +979,7 @@ async function openCard(key, btn) {
   if (!card || ui.busyKey) return;
   const item = app.findItem(card);
   if (item && !item.card.light) { app.openDetail(item.card); return; }
+  if (card.ja) { app.openDetail(card); return; } // catalogue japonais : fiche sans cote, rien à recharger
   // fiche complète (tous les prix, cours) : un seul appel, à l'ouverture
   ui.busyKey = key;
   btn.setAttribute('aria-busy', 'true'); btn.classList.add('is-busy');
@@ -911,12 +1037,20 @@ function bind(root) {
     }
     const retry = t.closest('[data-retry]');
     if (retry) {
-      if (retry.dataset.retry === 'sets') { delete setsCache[ui.game]; render(); }
+      if (retry.dataset.retry === 'sets') { delete setsCache[variant(ui.game, ui.lang)]; render(); }
       else if (ui.set) { cardsCache.delete(`${ui.game}|${ui.set.id}`); render(); }
     }
   });
   root.addEventListener('change', (e) => {
     if (e.target.matches('[data-sort]')) { ui.sort = e.target.value; ui.limit = PAGE; savePrefs(); refreshSet(); }
+    if (e.target.matches('[data-lang]')) {
+      ui.lang = ['fr', 'en', 'ja'].includes(e.target.value) ? e.target.value : '';
+      if (ui.lang) ui.langs[ui.game] = ui.lang; else delete ui.langs[ui.game];
+      savePrefs();
+      ui.sets = null; ui.owned = null; ui.listLimit = LIST_PAGE;
+      render();
+      ui.root.querySelector('#sets-lang')?.focus();
+    }
   });
   root.addEventListener('input', (e) => {
     if (e.target.id === 'sets-q') { ui.query = e.target.value.slice(0, 60); ui.listLimit = LIST_PAGE; if (ui.sets) fillList(); }
@@ -940,6 +1074,7 @@ function refreshSet() {
 }
 
 function resetForGame() {
+  ui.lang = langFor(ui.game);
   ui.screen = 'list'; ui.set = null; ui.sets = null; ui.owned = null; ui.query = ''; ui.listLimit = LIST_PAGE; ui.listScroll = 0;
 }
 
@@ -957,6 +1092,8 @@ function showPane() {
 /** Le volet est affiché par l'onglet Explorer (js/features/explore.js) : ici, seulement les évènements. */
 export function init(a) {
   app = a;
+  // cartes japonaises (catalogue TCGdex) : pas de cote à actualiser, la fiche reste telle quelle
+  hooks.priceProviders.push({ test: (c) => c?.game === 'pokemon' && typeof c.id === 'string' && c.id.startsWith('ja-'), fetch: async (c) => ({ ...c }) });
   on('game:change', ({ game } = {}) => {
     if (!ui.mounted || !isGame(game) || game === ui.game) return;
     ui.game = game; resetForGame();

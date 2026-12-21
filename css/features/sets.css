@@ -226,3 +226,7 @@
 .cmx-merge { margin: calc(-1 * var(--sp-1)) 0 0; color: var(--text-2); font-size: var(--fs-xs); line-height: var(--lh-body); }
 .cmx-note { margin: 0; color: var(--text-3); font-size: var(--fs-xs); }
 .sets-slot-name em { display: block; font-style: normal; font-weight: var(--fw-regular); }
+/* langue des séries (full set FR / EN / JP) */
+.sets-lang { max-width: 320px; margin-top: var(--sp-3); }
+.sets-langtag { display: inline-block; margin-top: var(--sp-2); padding: 4px 10px; border-radius: var(--r-md); background: var(--surface-2); color: var(--text); font-size: var(--fs-xs); font-weight: var(--fw-bold); }
+.sets-langnote { margin-top: var(--sp-4); }
