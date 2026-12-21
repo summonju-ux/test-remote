@@ -85,7 +85,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/*-prices.json data/sealed-*.json data/landing-prices.json data/pokemon-cm.json data/history data/movers-*.json data/fx.json
+          PRIX="data/*-prices.json data/sealed-*.json data/landing-prices.json data/pokemon-cm.json data/history data/movers-*.json data/fx.json"
+          git add $PRIX
           if git diff --cached --quiet; then
             echo "Aucun changement de prix."
             exit 0
@@ -102,7 +103,7 @@ jobs:
               # Repli : on repart du gh-pages distant et on n'y remet que nos fichiers de données.
               git rebase --abort
               git reset --hard FETCH_HEAD
-              git checkout "$MINE" -- data
+              git diff --name-only FETCH_HEAD "$MINE" -- $PRIX | xargs -r git checkout "$MINE" --
               git commit -m "Prix Cardmarket du $(date -u +%F)" || exit 0
             fi
             sleep $((i * 5))
