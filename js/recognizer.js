@@ -59,8 +59,9 @@ export function loadBase(game, onProgress) {
       return { db, cards: json.cards.map((row) => expandCard(game, json.sets, row)), built: json.built };
     })().catch((e) => { delete bases[game]; failed[game] = e.message || String(e); throw e; });
   }
-  // Pokémon : la base des cartes françaises suit en arrière-plan (ne retarde pas le premier scan)
+  // Pokémon : les bases des cartes françaises et japonaises suivent en arrière-plan (ne retardent pas le premier scan)
   if (game === 'pokemon' && fr.wanted) bases[game].then(() => loadFrBase()).catch(() => {});
+  if (game === 'pokemon') bases[game].then(() => loadJaBase()).catch(() => {});
   return bases[game];
 }
 
@@ -96,6 +97,51 @@ export function loadFrBase(onProgress) {
     })().catch((e) => { fr.base = null; throw e; });
   }
   return fr.base;
+}
+
+/* ---------- Cartes Pokémon japonaises (extensions japonaises, base data/pokemon-ja-cards.*) ---------- */
+// Cartes à part entière (id « ja-<id TCGdex> », cote data/pokemon-ja-prices.json). Beaucoup partagent l'illustration
+// de la carte anglaise : un handicap (pen) est ajouté à leur score. Mesuré sur photos simulées : +5 -> 1 carte
+// anglaise sur 77 prise pour la japonaise, 75 % des japonaises reconnues en tête ; −5 (l'utilisateur collectionne
+// en japonais : Séries, langue « Japonais ») -> 87 % des japonaises, 14 % des anglaises prises pour la japonaise.
+// Dans les deux cas, les deux versions sont proposées quand elles se ressemblent.
+const JA_BASE = 'pokemon-ja-cards';
+const ja = { base: null, ready: null, pen: 5 };
+const JA_SAFE = /^[A-Za-z0-9._-]{1,40}$/;
+
+/** Le scanner favorise les cartes japonaises (collection en japonais) ou non. */
+export function setJapanesePriority(on) { ja.pen = on ? -5 : 5; }
+
+function loadJaBase() {
+  if (!ja.base) {
+    ja.base = (async () => {
+      const [bin, json] = await Promise.all([
+        fetchWithProgress(`data/${JA_BASE}.bin`),
+        fetch(`data/${JA_BASE}.json`).then((r) => { if (!r.ok) throw new Error('Base des cartes japonaises introuvable.'); return r.json(); }),
+      ]);
+      const db = new Uint32Array(bin.buffer, bin.byteOffset, bin.byteLength / 4);
+      if (db.length !== json.cards.length * WORDS) throw new Error('Base des cartes japonaises incohérente.');
+      const cards = json.cards.map(([n, name, si, id, src]) => {
+        const [sid, serie, setName] = json.sets[si] || [];
+        if (!JA_SAFE.test(sid || '') || !JA_SAFE.test(serie || '') || !JA_SAFE.test(String(n))) return ['', '', '', '', ''];
+        const cid = id && JA_SAFE.test(id) ? id : `${sid}-${n}`;
+        const image = src === 1 ? `https://images.scrydex.com/pokemon/${sid.toLowerCase()}_ja-${/^\d+$/.test(n) ? Number(n) : n}/small`
+          : `https://assets.tcgdex.net/ja/${serie}/${sid}/${encodeURIComponent(n)}/low.webp`;
+        return [`ja-${cid}`, String(name), String(setName || sid), String(n), image];
+      });
+      ja.ready = { db, cards };
+      return ja.ready;
+    })().catch((e) => { ja.base = null; throw e; });
+  }
+  return ja.base;
+}
+
+/** Ajoute les cartes japonaises les plus ressemblantes aux résultats (score avec handicap). */
+function withJa(res, hashes, top) {
+  if (!ja.ready) return res;
+  const jm = bestMatches(ja.ready.db, hashes, top).filter((m) => ja.ready.cards[m.index][0])
+    .map((m) => ({ meta: ja.ready.cards[m.index], score: Math.max(0, m.score + ja.pen), lang: 'ja' }));
+  return [...res, ...jm].sort((a, b) => a.score - b.score).slice(0, top);
 }
 
 const canvas = document.createElement('canvas');
@@ -219,13 +265,16 @@ export const MAYBE = 190;  // proposé comme candidat
 export async function recognize(game, hashes, top = 6) {
   if (!hashes.length) return [];
   const { db, cards } = await loadBase(game);
+  // première analyse juste après l'ouverture : la base japonaise (≈ 1 Mo) arrive d'ordinaire en 1-2 s, on l'attend 4 s au plus
+  if (game === 'pokemon' && !ja.ready) await Promise.race([loadJaBase().catch(() => null), new Promise((r) => setTimeout(r, 4000))]);
   if (game === 'pokemon' && fr.wanted && fr.ready) {
     const f = fr.ready;
     const res = mergeFr(bestMatches(db, hashes, top + 4), bestMatches(f.db, hashes, top + 4), cards, f.cards, f.enIndex, top, fr.margin);
     fr.vote.decide(res[0], fr.margin); // langue de la carte en tête : vote sur les dernières images de la même carte
-    return res;
+    return withJa(res, hashes, top);
   }
-  return bestMatches(db, hashes, top).map((m) => ({ meta: cards[m.index], score: m.score }));
+  const res = bestMatches(db, hashes, top).map((m) => ({ meta: cards[m.index], score: m.score }));
+  return game === 'pokemon' ? withJa(res, hashes, top) : res;
 }
 
 /* ---------- Lecture du nom (js/ocr.js) : noms des cartes et classement des éditions d'un nom ---------- */

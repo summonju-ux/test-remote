@@ -5,6 +5,7 @@
 // One Piece et Lorcana → base locale (data/<jeu>.json) + price guide Cardmarket (data/<jeu>-prices.json).
 import { esc, eur, GAME_LABEL, CM_GAME, isGame, keyOf, itemValue, load, store, on, hooks } from '../core.js';
 import { expandFr, frPrint } from '../fr-cards.js';
+import { setJapanesePriority } from '../recognizer.js';
 import { safeUrl, safeImage, largeImage, ygoImage, fold, nameRank, loadPokemonGuide, pokemonGuideRow } from '../api.js';
 import { renderBuyPanel, ICON_CART } from './cm-export.js';
 
@@ -330,16 +331,22 @@ const CARD_LOADERS = {
     const jp = await loadJaPrices().catch(() => null);
     const cards = (d.cards || []).filter((c) => c && typeof c.id === 'string' && /^[\w.-]{1,30}$/.test(c.id)).map((c) => {
       const base = typeof c.image === 'string' && c.image.startsWith('https://assets.tcgdex.net/ja/') ? c.image : '';
-      return jaCard({ id: `ja-${c.id}`, name: String(c.name || ''), set: set.name, setCode: set.code, number: String(c.localId || ''),
-        image: base ? `${base}/low.webp` : null, imageLarge: base ? `${base}/high.webp` : null }, jp);
+      // pas d'image chez TCGdex : celle de Scrydex (même code d'extension)
+      const n = String(c.localId || '');
+      const sx = /^[\w.-]{1,20}$/.test(n) ? `https://images.scrydex.com/pokemon/${set.tid.toLowerCase()}_ja-${/^\d+$/.test(n) ? Number(n) : n}` : '';
+      return jaCard({ id: `ja-${c.id}`, name: String(c.name || ''), set: set.name, setCode: set.code, number: n,
+        image: base ? `${base}/low.webp` : sx ? `${sx}/small` : null, imageLarge: base ? `${base}/high.webp` : sx ? `${sx}/large` : null }, jp);
     });
     return jp ? { cards, priceDate: jp.date } : { cards, noPrices: 'cotes des cartes japonaises indisponibles (hors ligne ?).' };
   },
 };
 
 /* Cotes des cartes japonaises : relevé quotidien Cardmarket (data/pokemon-ja-prices.json, tools/build-pokemon-ja.mjs) */
-let jaPrices = null;
+let jaPrices = null, jaPricesAt = 0;
+const JA_PRICES_TTL = 3600e3; // relevé quotidien : relu au plus une fois par heure
 export function loadJaPrices() {
+  if (jaPrices && Date.now() - jaPricesAt > JA_PRICES_TTL) jaPrices = null;
+  if (!jaPrices) jaPricesAt = Date.now();
   jaPrices ||= fetch('data/pokemon-ja-prices.json').then((r) => { if (!r.ok) throw new NetError('Cotes japonaises introuvables.'); return r.json(); })
     .then((j) => ({ date: isoDate(j?.date), prices: j && typeof j.prices === 'object' ? j.prices : {} }))
     .catch((e) => { jaPrices = null; throw e; });
@@ -1079,6 +1086,7 @@ function bind(root) {
       ui.lang = ['fr', 'en', 'ja'].includes(e.target.value) ? e.target.value : '';
       if (ui.lang) ui.langs[ui.game] = ui.lang; else delete ui.langs[ui.game];
       savePrefs();
+      setJapanesePriority(langFor('pokemon') === 'ja'); // le scanner favorise les cartes japonaises
       ui.sets = null; ui.owned = null; ui.listLimit = LIST_PAGE;
       render();
       ui.root.querySelector('#sets-lang')?.focus();
@@ -1107,6 +1115,7 @@ function refreshSet() {
 
 function resetForGame() {
   ui.lang = langFor(ui.game);
+  setJapanesePriority(langFor('pokemon') === 'ja');
   ui.screen = 'list'; ui.set = null; ui.sets = null; ui.owned = null; ui.query = ''; ui.listLimit = LIST_PAGE; ui.listScroll = 0;
 }
 
@@ -1124,11 +1133,11 @@ function showPane() {
 /** Le volet est affiché par l'onglet Explorer (js/features/explore.js) : ici, seulement les évènements. */
 export function init(a) {
   app = a;
-  // cartes japonaises (catalogue TCGdex) : pas de cote à actualiser, la fiche reste telle quelle
+  setJapanesePriority(langFor('pokemon') === 'ja');
   // cartes japonaises (catalogue TCGdex) : cote relue dans le relevé du jour (data/pokemon-ja-prices.json)
   hooks.priceProviders.push({
     test: (c) => c?.game === 'pokemon' && typeof c.id === 'string' && c.id.startsWith('ja-'),
-    fetch: async (c) => { jaPrices = null; return jaPriced({ ...c }, await loadJaPrices()); },
+    fetch: async (c) => { return jaPriced({ ...c, ja: true, printLang: 'ja', light: false }, await loadJaPrices()); },
   });
   on('game:change', ({ game } = {}) => {
     if (!ui.mounted || !isGame(game) || game === ui.game) return;

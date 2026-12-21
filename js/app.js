@@ -1135,7 +1135,7 @@ function replaceCard(old, full) {
 /** Prix d'une carte reconnue (15 s au plus) ; en cas d'échec la carte est marquée « Prix indisponible » (bouton Réessayer). */
 async function loadPrice(c, fr, game = c.game, seq = state.searchSeq) {
   try {
-    const full = await withTimeout(fetchCard(game, c.id, c.imageId), 15000);
+    const full = await withTimeout(game === c.game ? refreshCard(c) : fetchCard(game, c.id, c.imageId), 15000);
     if (seq !== state.searchSeq) return;
     if (full) replaceCard(c, applyFr(full, fr));
     else replaceCard(c, { ...c, priceFail: true, _fr: fr });
@@ -1411,7 +1411,11 @@ function drawQuad(quad, { zone = false, ok = false } = {}) {
 function cardFromMeta(game, [id, name, set, number, image]) {
   const imageId = game === 'yugioh' ? image.match(/(\d+)\.webp$/)?.[1] : undefined;
   if (game === 'yugioh') number = ''; // l'édition exacte n'est pas identifiable (même illustration)
-  return { id, game, name, set, number, image, imageLarge: image, imageId, prices: [], mainPrice: null, trend: [], light: true,
+  // carte japonaise (extensions japonaises) : grande image de la même source, langue japonaise
+  const jp = game === 'pokemon' && typeof id === 'string' && id.startsWith('ja-');
+  const large = jp ? image.replace(/\/low\.webp$/, '/high.webp').replace(/\/small$/, '/large') : image;
+  return { id, game, name, set, number, image, imageLarge: large, imageId, prices: [], mainPrice: null, trend: [], light: true,
+    ...(jp ? { ja: true, printLang: 'ja' } : {}),
     cardmarketUrl: `https://www.cardmarket.com/fr/${CM_GAME[game]}/Products/Search?searchString=${encodeURIComponent(name)}` };
 }
 
@@ -1912,7 +1916,7 @@ async function addToBatch(meta, fr) {
 async function batchPrice(it, fr, announce = false) {
   const c = it.card;
   try {
-    const full = await withTimeout(fetchCard(c.game, c.id, c.imageId), 15000);
+    const full = await withTimeout(refreshCard(c), 15000);
     if (!full) throw new Error('introuvable');
     it.card = applyFr(full, fr); saveBatch();
     if (announce) setStatus(`Ajoutée à la rafale : ${mainName(it.card)} · ${eur(it.card.mainPrice)}`);
