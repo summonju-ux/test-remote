@@ -1,14 +1,19 @@
-// CardScan Dock — support imprimé en 3D pour scanner ses cartes en rafale.
-// On pose le téléphone à plat sur le plateau, objectif au-dessus de la fenêtre,
-// puis on glisse les cartes une à une dans le bac : l'appli (mode « Support »)
-// les reconnaît et les ajoute à la pile toute seule.
+// CardScan Dock — support de scan imprimé en 3D, pensé pour un comptoir de boutique.
 //
-// Deux pièces, imprimables sans supports :
-//   part = "base"  : socle, bac à carte incliné, deux parois (imprimé debout)
-//   part = "shelf" : plateau du téléphone (imprimé à plat, il s'emboîte sur les tétons)
-// Conseils : PLA ou PETG mat ; socle dans une couleur vive et unie (bleu, vert) : elle contraste
-// avec les bordures noires, blanches et jaunes des cartes et aide la détection des bords
-// (à défaut, une feuille de papier de couleur au fond du bac). 0,2 mm, 3 périmètres, 15 %.
+// Vu de côté, un seul profil : socle, colonne arrière, tablette de scan et capot.
+//  1. On pose le téléphone à plat sur le capot, dos contre la butée, objectif au-dessus de la fenêtre.
+//  2. On pose une carte sur la tablette inclinée : l'appli (mode « Rafale avec support ») la reconnaît.
+//  3. On pousse la carte vers l'avant : elle passe la petite butée et tombe dans le tiroir.
+//  4. On sort le tiroir par l'avant pour récupérer la pile.
+// Côtés et avant ouverts : la lumière de la pièce éclaire la carte ; l'inclinaison renvoie les reflets.
+//
+// Impression (blanc mat conseillé) : le corps se pose COUCHÉ SUR LE CÔTÉ, sans aucun support
+// (profil à plat sur le plateau, arrondis des flancs faits couche par couche, fenêtre en pont).
+// Plateau d'au moins 220 × 220 mm. PLA ou PETG mat, 0,2 mm, 3 périmètres, 15-20 %.
+// Le tiroir s'imprime à l'endroit, sans support.
+// Le logo est gravé sur les deux flancs du capot (à hauteur d'yeux) et sur la façade du tiroir :
+// l'ombre de la gravure le rend lisible même en blanc sur blanc. Pour un logo noir : un feutre fin
+// dans la gravure, ou part = "logo" sur une imprimante multi-matériaux.
 //
 // Unités : millimètres. Ouvrir dans OpenSCAD (Fenêtre > Personnaliseur) pour régler.
 
@@ -24,110 +29,132 @@ clear = 1.0;
 
 /* [Téléphone] */
 // Distance objectif–carte. Si l'image est floue, augmentez-la (certains téléphones ne font pas la mise au point à moins de 12-15 cm).
-cam_dist = 140; // [100:5:220]
-// Largeur du plateau (plus large que le téléphone pour pouvoir le décaler)
-shelf_w = 124;
-// Profondeur du plateau
-shelf_d = 104;
+cam_dist = 130; // [100:5:180]
 // Côté de la fenêtre sous l'objectif
-window = 46;
+window = 50;
 
 /* [Support] */
-// Inclinaison du bac : renvoie le reflet des lampes (et du flash) hors de l'objectif
-tilt = 10; // [0:1:20]
-// Épaisseur des parois
-wall = 4;
+// Inclinaison de la tablette (vers l'avant) : renvoie les reflets hors de l'objectif
+tilt = 10; // [4:1:16]
+// Largeur du support
+width = 112;
+// Hauteur utile du tiroir (≈ 100 cartes en pochette pour 40 mm)
+drawer_h = 40;
+// Logo gravé
+logo = true;
+// Fichier du logo (SVG, une seule couleur) : remplacez-le pour graver votre propre logo
+logo_file = "logo-cardscan.svg";
+// Profondeur de la gravure
+logo_depth = 0.8;
+// Logements de patins antidérapants sous le socle (diamètre, 0 = aucun)
+pad_d = 12;
 // Pièce à exporter
-part = "all"; // [all, base, shelf]
+part = "all"; // [all, dock, tiroir, logo]
 
 /* [Hidden] */
-$fn = 48;
+$fn = 64;
 pw = card_w + (sleeve ? 4 : 0) + 2 * clear;   // largeur de la poche
 ph = card_h + (sleeve ? 4 : 0) + 2 * clear;   // longueur de la poche
-rim = 5;                                      // bords du bac autour de la poche
-tray_w = pw + 2 * rim;
-tray_d = ph + rim + 2;                        // ouvert à l'avant, butée à l'arrière
-gap = 3;                                      // entre bac et parois
-base_w = tray_w + 2 * gap + 2 * wall;
-base_d = tray_d + 16;
-plate_t = 3;                                  // épaisseur du socle
-front_h = 6;                                  // hauteur du bac à l'avant
-recess = 2.2;                                 // profondeur de la poche (carte + pochette)
-tray_y0 = 4;                                  // début du bac
-// centre de la carte (sur la surface inclinée)
-card_cy = tray_y0 + (ph / 2) * cos(tilt);
-card_cz = plate_t + front_h + tray_d * sin(tilt) - recess - (ph / 2) * sin(tilt);
-shelf_t = 4;
-shelf_z = card_cz + cam_dist - shelf_t;       // dessous du plateau (= haut des parois)
-peg_d = 6; peg_h = 4; peg_tol = 0.4;
-peg_y = [card_cy - 32, card_cy + 32];
-wall_x = base_w / 2 - wall / 2;
+W = max(width, pw + 30);
+base_t = 8;
+shelf_t = 9;
+hood_t = 16;
+col_d = 22;
+r_out = 3; r_in = 14; edge = 2;               // arrondis
+recess = 1.4;                                 // creux de la carte dans la tablette (butée avant)
+lip = 3;                                      // butée avant
+tol = 0.6;                                    // jeu du tiroir
+dw = pw + 14;                                 // largeur extérieure du tiroir
+dh = drawer_h + 2;                            // hauteur extérieure du tiroir
+s0 = 46;                                      // avant de la tablette
+col_y0 = s0 + lip + ph / cos(tilt) + 2;       // face avant de la colonne
+D = col_y0 + col_d;                           // profondeur totale
+sf = base_t + dh + tol + 4 + shelf_t;         // dessus de la tablette, à l'avant (point bas)
+sb = sf + (col_y0 - s0) * tan(tilt);          // dessus de la tablette, à l'arrière
+function shelf_top(y) = sf + (y - s0) * tan(tilt);
+card_cy = s0 + lip + (ph / 2) * cos(tilt);
+card_cz = shelf_top(card_cy) - recess;
+hood_top = card_cz + cam_dist;                // le dos du téléphone (et l'objectif) repose ici
+hood_bot = hood_top - hood_t;
+h0 = s0 - 6;                                  // avant du capot
+stop_h = 3;
 
-module rounded_box(size, r) {
-  // pavé aux arêtes verticales arrondies, coin à l'origine
-  hull() for (x = [r, size[0] - r], y = [r, size[1] - r]) translate([x, y, 0]) cylinder(r = r, h = size[2]);
+// Profil vu de côté (y vers l'arrière, z vers le haut)
+module profile() {
+  offset(r = r_out) offset(delta = -r_out)        // arrondis extérieurs
+  offset(r = -r_in) offset(delta = r_in)          // congés intérieurs
+  polygon([
+    [0, 0], [D, 0], [D, hood_top + stop_h], [D - 10, hood_top + stop_h], [D - 10, hood_top],
+    [h0, hood_top], [h0, hood_bot], [col_y0, hood_bot],
+    [col_y0, sb], [s0, sf], [s0, sf - shelf_t], [col_y0, sb - shelf_t - 6],
+    [col_y0, base_t], [0, base_t],
+  ]);
 }
 
-// Bac incliné : le dessus descend vers l'arrière ; la carte glisse dedans par l'avant
-// et vient se caler contre la butée arrière.
-back_h = front_h;                              // hauteur du bac à l'arrière (point bas)
-top_front = plate_t + back_h + tray_d * sin(tilt);
-module tray() {
+// Extrusion du profil sur la largeur, flancs arrondis (marches de 0,25 mm : une couche à l'impression)
+module body() {
+  n = 8;
+  for (i = [0 : n - 1]) {
+    t = (i + 0.5) * edge / n;
+    inset = edge - sqrt(edge * edge - (edge - t) * (edge - t));
+    for (s = [-1, 1]) translate([s * (W / 2 - i * edge / n) - (s > 0 ? edge / n : 0), 0, 0])
+      rotate([90, 0, 90]) linear_extrude(edge / n + 0.01) offset(delta = -inset) profile();
+  }
+  translate([-W / 2 + edge, 0, 0]) rotate([90, 0, 90]) linear_extrude(W - 2 * edge) profile();
+}
+
+module logo2d(len) resize([len, 0], auto = true) import(logo_file, center = true);
+
+// Logo sur la bande du capot, des deux côtés, lisible de gauche à droite
+module logo_cut() {
+  len = min((hood_t - 2 * edge - 3) * 1132.7 / 104, D - h0 - 30);
+  for (s = [-1, 1]) translate([s * (W / 2 + 0.01), (h0 + D) / 2 - 3, hood_bot + hood_t / 2])
+    rotate([90, 0, s > 0 ? 90 : -90]) translate([0, 0, -logo_depth])
+      linear_extrude(logo_depth + 0.01) logo2d(len);
+}
+
+module dock() {
   difference() {
-    hull() {
-      translate([-tray_w / 2, tray_y0, 0]) cube([tray_w, 0.01, top_front]);
-      translate([-tray_w / 2, tray_y0 + tray_d * cos(tilt), 0]) cube([tray_w, 0.01, plate_t + back_h]);
+    union() {
+      body();
+      // rails du tiroir sur le socle
+      for (s = [-1, 1]) translate([s * (dw / 2 + tol + 1.5) - 1.5, 4, base_t - 0.01])
+        cube([3, col_y0 - 6, 4]);
     }
-    // la poche, dans le plan incliné, qui déborde à l'avant pour glisser la carte
-    translate([0, tray_y0, top_front]) rotate([-tilt, 0, 0])
-      translate([-pw / 2, -10, -recess]) cube([pw, ph + 10, recess + 40]);
-    // encoche pour attraper la carte
-    translate([0, tray_y0 - 1, top_front]) rotate([-tilt, 0, 0])
-      scale([1, 0.8, 1]) cylinder(r = 14, h = 40, center = true);
+    // poche de la carte dans la tablette inclinée, petite butée à l'avant ; la colonne sert de butée arrière
+    translate([0, s0, sf]) rotate([tilt, 0, 0]) translate([-pw / 2, lip, -recess]) cube([pw, ph + 0.5, 20]);
+    // fenêtre sous l'objectif
+    translate([0, card_cy, hood_bot - 1]) linear_extrude(hood_t + 2) offset(r = 5) square(window - 10, center = true);
+    // repères d'alignement de l'objectif sur le capot
+    for (r = [0, 90]) translate([0, card_cy, hood_top - 0.6]) rotate([0, 0, r])
+      for (s = [-1, 1]) translate([s * (window / 2 + 11), 0, 0]) cube([12, 1, 1.2], center = true);
+    // patins antidérapants
+    if (pad_d > 0) for (x = [-W / 2 + pad_d, W / 2 - pad_d], y = [pad_d, D - pad_d])
+      translate([x, y, -1]) cylinder(d = pad_d + 0.5, h = 2);
+    if (logo) logo_cut();
   }
-  // butée arrière
-  translate([0, tray_y0, top_front]) rotate([-tilt, 0, 0])
-    translate([-tray_w / 2, ph, -recess]) cube([tray_w, tray_d - ph, recess + 4]);
 }
 
-module side_wall(side) {
-  h = shelf_z;
-  translate([side * wall_x - wall / 2, 0, 0]) difference() {
-    cube([wall, base_d, h]);
-    // grande fenêtre : lumière, vue sur la carte, moins de matière
-    translate([-1, 14, plate_t + 30]) rotate([0, 90, 0]) translate([-(h - plate_t - 30 - 16), 0, 0])
-      rounded_box([h - plate_t - 30 - 16, base_d - 28, wall + 2], 8);
-  }
-  // tétons qui tiennent le plateau
-  for (y = peg_y) translate([side * wall_x, y, h]) cylinder(d = peg_d, h = peg_h);
-}
-
-module base() {
-  // socle
-  translate([-base_w / 2, 0, 0]) rounded_box([base_w, base_d, plate_t], 4);
-  tray();
-  side_wall(-1);
-  side_wall(1);
-  // entretoise arrière basse : rigidifie sans gêner la lumière
-  translate([-base_w / 2, base_d - wall, 0]) cube([base_w, wall, plate_t + 22]);
-}
-
-module shelf() {
+// Tiroir : sous la tablette, il dépasse à l'avant pour recevoir la carte qui tombe ; se tire par l'avant
+dl = col_y0 - 8;                              // longueur extérieure
+module tiroir() {
   difference() {
-    translate([-shelf_w / 2, card_cy - shelf_d / 2, 0]) rounded_box([shelf_w, shelf_d, shelf_t], 6);
-    // fenêtre sous l'objectif, centrée au-dessus de la carte
-    translate([-window / 2, card_cy - window / 2, -1]) rounded_box([window, window, shelf_t + 2], 4);
-    // logements des tétons
-    for (s = [-1, 1], y = peg_y) translate([s * wall_x, y, -1]) cylinder(d = peg_d + peg_tol, h = peg_h + 1.5);
-    // repères d'alignement de l'objectif (petites rainures en croix)
-    for (r = [0, 90]) translate([0, card_cy, shelf_t - 0.6]) rotate([0, 0, r])
-      translate([-(window / 2 + 10), -0.5, 0]) cube([window + 20, 1, 1]);
+    translate([-dw / 2, 0, 0]) rounded_box([dw, dl, dh], 4);
+    translate([-dw / 2 + 2.4, 2.4, 2]) rounded_box([dw - 4.8, dl - 4.8, dh], 2);
+    // poignée : creux dans la façade
+    translate([0, -1, dh]) rotate([-90, 0, 0]) scale([1, 0.6, 1]) cylinder(r = 14, h = 5);
+    if (logo) translate([0, 0.01, dh / 2 - 6]) rotate([90, 0, 0]) translate([0, 0, -logo_depth])
+      linear_extrude(logo_depth + 0.01) logo2d(dw - 24);
   }
 }
+module rounded_box(size, r) {
+  translate([r, r, 0]) linear_extrude(size[2]) offset(r = r) square([size[0] - 2 * r, size[1] - 2 * r]);
+}
 
-if (part == "base") base();
-else if (part == "shelf") shelf();
+if (part == "dock") dock();
+else if (part == "tiroir") tiroir();
+else if (part == "logo") intersection() { body(); logo_cut(); }
 else {
-  color("#2f6fb3") base();
-  color("#f2b544") translate([0, 0, shelf_z]) shelf();
+  color("#f2efe8") dock();
+  color("#e9e5dc") translate([0, 4, base_t + 0.3]) tiroir();
 }

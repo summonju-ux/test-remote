@@ -76,12 +76,14 @@ Le bouton **Mode support** (ou `?support`) sert à scanner une pile de cartes sa
 
 Le dossier [`support/`](support/) contient un support à imprimer en 3D, le **CardScan Dock** (présentation : [`support.html`](support.html)) :
 
-- `cardscan-support.scad` : modèle paramétrable OpenSCAD (distance objectif–carte, format de carte, pochette, inclinaison, plateau) ;
-- `cardscan-support-base.stl` (socle, bac incliné de 10° pour renvoyer les reflets hors de l'objectif, parois) et `cardscan-support-shelf.stl` (plateau du téléphone, fenêtre de 46 mm, emboîté sur 4 tétons) ; deux pièces sans supports ;
-- par défaut : 93 × 117 mm au sol, ≈ 156 mm de haut, carte à 140 mm de l'objectif (à augmenter si l'image est floue) ;
-- socle de couleur vive et mate (bleu, vert) : il contraste avec les bordures noires, blanches et jaunes des cartes.
+- `cardscan-support.scad` : modèle paramétrable OpenSCAD (distance objectif–carte, format de carte, pochette, inclinaison, largeur, hauteur du tiroir, logo) ;
+- `cardscan-dock.stl` : le corps d'un seul tenant (socle, colonne, tablette inclinée de 10°, capot avec fenêtre de 50 mm et butée du téléphone), logo gravé sur les flancs ; s'imprime couché sur le côté, sans supports ;
+- `cardscan-tiroir.stl` : tiroir amovible qui reçoit les cartes poussées hors de la tablette (≈ 100 cartes en pochette), glisse sur deux rails ;
+- `cardscan-logo.stl` : remplissage des gravures, pour une impression deux couleurs (multi-matériaux) ;
+- `logo-cardscan.svg` : le logo gravé, remplaçable ;
+- par défaut : 112 × 168 mm au sol, ≈ 204 mm de haut, carte à 130 mm de l'objectif ; blanc mat conseillé.
 
-Régénérer les STL : `openscad -D 'part="base"' -o support/cardscan-support-base.stl support/cardscan-support.scad` (idem avec `part="shelf"`).
+Régénérer les STL : `openscad -D 'part="dock"' -o support/cardscan-dock.stl support/cardscan-support.scad` (idem avec `part="tiroir"` et `part="logo"`).
 
 ### Mettre à jour la base (nouvelles extensions)
 
