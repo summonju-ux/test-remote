@@ -4,6 +4,13 @@ import { detectCard, warpCard, flip180 } from './detect.js';
 import { FR_BASE, FR_MARGIN, expandFr, mergeFr, LangVote } from './fr-cards.js';
 
 const bases = {}; // jeu -> Promise<{ db, cards, built }>
+const ready = {};  // jeu -> nombre de cartes, une fois la base chargée (diagnostic, détection du jeu)
+const failed = {}; // jeu -> message de la dernière erreur de chargement
+
+/** Nombre de cartes de la base d'un jeu si elle est chargée, sinon 0. */
+export const baseSize = (game) => ready[game] || 0;
+/** Message de la dernière erreur de chargement de la base d'un jeu (ou ''). */
+export const baseError = (game) => failed[game] || '';
 
 async function fetchWithProgress(url, onProgress, label) {
   const res = await fetch(url).catch(() => { throw new Error('Pas de connexion : la base de cartes n\'a pas pu être téléchargée. Réessayez une fois en ligne.'); });
@@ -43,10 +50,14 @@ export function loadBase(game, onProgress) {
         fetchWithProgress(`data/${game}.bin`, onProgress, 'Téléchargement de la base de cartes…'),
         fetch(`data/${game}.json`).catch(() => { throw new Error('Pas de connexion : la base de cartes n\'a pas pu être téléchargée.'); }).then((r) => { if (!r.ok) throw new Error('Base de cartes introuvable.'); return r.json(); }),
       ]);
-      const db = new Uint32Array(bin.buffer, bin.byteOffset, bin.byteLength / 4);
-      if (db.length !== json.cards.length * WORDS) throw new Error('Base de cartes incohérente.');
+      if (bin.byteLength % 4) throw new Error('Base de cartes abîmée : rechargez la page.');
+      // copie alignée : certains navigateurs mobiles renvoient un tampon décalé (Uint32Array refusé)
+      const buf = bin.byteOffset % 4 ? bin.slice() : bin;
+      const db = new Uint32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+      if (db.length !== json.cards.length * WORDS) throw new Error('Base de cartes incohérente : rechargez la page.');
+      ready[game] = json.cards.length; delete failed[game];
       return { db, cards: json.cards.map((row) => expandCard(game, json.sets, row)), built: json.built };
-    })().catch((e) => { delete bases[game]; throw e; });
+    })().catch((e) => { delete bases[game]; failed[game] = e.message || String(e); throw e; });
   }
   // Pokémon : la base des cartes françaises suit en arrière-plan (ne retarde pas le premier scan)
   if (game === 'pokemon' && fr.wanted) bases[game].then(() => loadFrBase()).catch(() => {});
@@ -89,6 +100,8 @@ export function loadFrBase(onProgress) {
 
 const canvas = document.createElement('canvas');
 canvas.width = CARD_W; canvas.height = CARD_H;
+const debugCanvas = document.createElement('canvas'); // carte redressée vue par l'analyse (?debug)
+debugCanvas.width = CARD_W; debugCanvas.height = CARD_H;
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
 // Plusieurs cadrages autour de la zone visée, pour tolérer un cadrage approximatif
@@ -138,16 +151,32 @@ const grow = (c, f) => {
  * Renvoie { hashes, quad, zone } — quad : coins détectés en coordonnées de la source, ou null ;
  * zone : vrai si les empreintes viennent de la zone mémorisée.
  */
-export function analyze(source, sw, sh, fallback, zone) {
+export function analyze(source, sw, sh, fallback, zone, { debug = false } = {}) {
+  if (!(sw > 0 && sh > 0)) throw new Error("L'image n'est pas encore prête : réessayez dans un instant.");
   const k = Math.min(1, WORK_MAX / Math.max(sw, sh));
-  const W = Math.round(sw * k), H = Math.round(sh * k);
+  const W = Math.max(1, Math.round(sw * k)), H = Math.max(1, Math.round(sh * k));
   if (work.width !== W || work.height !== H) { work.width = W; work.height = H; }
   wctx.drawImage(source, 0, 0, W, H);
   const f = DETECT_MAX / Math.max(W, H);
-  const w = Math.round(W * f), h = Math.round(H * f);
+  const w = Math.max(1, Math.round(W * f)), h = Math.max(1, Math.round(H * f));
   if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
   sctx.drawImage(work, 0, 0, w, h);
-  const det = detectCard(sctx.getImageData(0, 0, w, h).data, w, h);
+  const px = sctx.getImageData(0, 0, w, h).data;
+  // image noire : vidéo pas encore prête, ou photo trop grande que le navigateur n'a pas su dessiner
+  let luma = 0, peak = 0;
+  for (let i = 0; i < px.length; i += 16) { const v = px[i] + px[i + 1] + px[i + 2]; luma += v; if (v > peak) peak = v; }
+  luma /= (px.length / 16) * 3; // 0..255
+  if (peak < 30) return { hashes: [], quad: null, black: true, luma, size: [sw, sh] };
+  const det = detectCard(px, w, h);
+  const view = (q) => { // carte redressée, pour le panneau de diagnostic
+    if (!debug) return null;
+    const out = q ? warpCard(wctx.getImageData(0, 0, W, H).data, W, H, q, CARD_W, CARD_H) : null;
+    const dctx = debugCanvas.getContext('2d');
+    if (out) dctx.putImageData(new ImageData(out, CARD_W, CARD_H), 0, 0);
+    else if (fallback) { dctx.fillStyle = '#3a3a3a'; dctx.fillRect(0, 0, CARD_W, CARD_H); dctx.drawImage(source, ...fallback, 0, 0, CARD_W, CARD_H); }
+    return debugCanvas;
+  };
+  const extraInfo = { luma, size: [sw, sh] };
   const full = det || zone ? wctx.getImageData(0, 0, W, H).data : null;
   // Zone mémorisée (mode support) : la carte est toujours au même endroit, ses empreintes sont
   // ajoutées à celles des bords détectés (le meilleur score l'emporte). Sur des scènes de support
@@ -170,10 +199,10 @@ export function analyze(source, sw, sh, fallback, zone) {
     }
     // et le cadre de visée, comme sans bords détectés
     const extra = fallback && !zone ? hashesOf(source, ...fallback) : [];
-    return { hashes: hashes.concat(zoneHashes, extra), quad: c.map(([x, y]) => [x / k, y / k]) };
+    return { hashes: hashes.concat(zoneHashes, extra), quad: c.map(([x, y]) => [x / k, y / k]), view: view(c), ...extraInfo };
   }
-  if (zone) return { hashes: zoneHashes, quad: null, zone: true };
-  return { hashes: fallback ? hashesOf(source, ...fallback) : [], quad: null };
+  if (zone) return { hashes: zoneHashes, quad: null, zone: true, view: view(null), ...extraInfo };
+  return { hashes: fallback ? hashesOf(source, ...fallback) : [], quad: null, view: view(null), ...extraInfo };
 }
 
 // Seuils de score (distance de Hamming sur 512 bits ; ~256 = aucun rapport).
@@ -188,6 +217,7 @@ export const MAYBE = 190;  // proposé comme candidat
  * de l'impression française quand c'est elle qui ressemble le plus à la photo.
  */
 export async function recognize(game, hashes, top = 6) {
+  if (!hashes.length) return [];
   const { db, cards } = await loadBase(game);
   if (game === 'pokemon' && fr.wanted && fr.ready) {
     const f = fr.ready;
@@ -196,4 +226,46 @@ export async function recognize(game, hashes, top = 6) {
     return res;
   }
   return bestMatches(db, hashes, top).map((m) => ({ meta: cards[m.index], score: m.score }));
+}
+
+/* ---------- Photo importée : décodage sûr sur mobile ---------- */
+
+const PHOTO_MAX = 2048; // côté maximal après réduction (iOS refuse les canvas de plus de ~16,7 Mpx)
+
+/**
+ * Décode une photo choisie par l'utilisateur et la réduit dans un canvas (orientation EXIF appliquée).
+ * Renvoie { el, w, h, origW, origH }. Lève une erreur au message clair si l'image est illisible.
+ */
+export async function photoSource(file) {
+  if (file.type && !file.type.startsWith('image/')) throw new Error("Ce fichier n'est pas une image.");
+  const heic = /hei[cf]/i.test(file.type || '') || /\.hei[cf]$/i.test(file.name || '');
+  const unreadable = () => new Error(heic
+    ? "Ce navigateur ne sait pas lire les photos HEIC. Prenez la photo directement avec le bouton « Importer une photo », ou réglez l'appareil photo sur « Le plus compatible » (JPEG)."
+    : "Cette photo n'a pas pu être lue. Essayez une photo JPEG ou PNG, ou prenez-la directement avec le bouton.");
+  let img = null, iw = 0, ih = 0, close = () => {};
+  if (typeof createImageBitmap === 'function') {
+    try {
+      img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      iw = img.width; ih = img.height; close = () => img.close?.();
+    } catch { img = null; }
+  }
+  if (!img) {
+    const url = URL.createObjectURL(file);
+    try {
+      const el = new Image();
+      el.decoding = 'async';
+      el.src = url;
+      await (el.decode ? el.decode() : new Promise((ok, ko) => { el.onload = ok; el.onerror = ko; }));
+      img = el; iw = el.naturalWidth; ih = el.naturalHeight;
+    } catch { throw unreadable(); } finally { setTimeout(() => URL.revokeObjectURL(url), 0); }
+  }
+  if (!(iw > 0 && ih > 0)) { close(); throw unreadable(); }
+  const k = Math.min(1, PHOTO_MAX / Math.max(iw, ih));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(iw * k)); c.height = Math.max(1, Math.round(ih * k));
+  const cx = c.getContext('2d');
+  if (!cx) { close(); throw new Error('Mémoire insuffisante pour analyser cette photo. Fermez d\'autres onglets et réessayez.'); }
+  cx.drawImage(img, 0, 0, c.width, c.height);
+  close();
+  return { el: c, w: c.width, h: c.height, origW: iw, origH: ih };
 }

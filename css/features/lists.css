@@ -10,8 +10,8 @@
 .ls-link { min-height: var(--hit); padding: 0 2px; border: 0; background: none; color: var(--gold-text); cursor: pointer;
   font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-bold); text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 .ls-empty { margin: var(--sp-3) 0 0; color: var(--text-2); font-size: var(--fs-sm); line-height: var(--lh-body); }
-.ls-error { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--surface-2); color: var(--text);
-  border-left: 4px solid var(--down); font-weight: var(--fw-semibold); line-height: var(--lh-body); }
+.ls-error { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--down) 14%, var(--surface-2)); color: var(--text);
+  font-weight: var(--fw-semibold); line-height: var(--lh-body); }
 .ls-note { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); }
 
 /* ----- Section de la fiche ----- */
@@ -20,7 +20,7 @@
 .ls-step { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--r-pill); border: 2px solid var(--line-strong); }
 .ls-step .icon-btn { border-radius: var(--r-pill); background: transparent; }
 .ls-step .icon-btn:disabled { opacity: .4; cursor: not-allowed; }
-.ls-qty { min-width: 2.2ch; text-align: center; font-family: var(--font-display); font-weight: var(--fw-black); font-stretch: 112%;
+.ls-qty { min-width: 2.2ch; text-align: center; font-family: var(--font-display); font-weight: var(--fw-black); font-stretch: var(--wide-sm);
   font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
 .ls-select { min-height: var(--hit); max-width: 100%; padding: 0 var(--sp-3); border: 2px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--surface-1); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
@@ -31,14 +31,14 @@
 /* ----- Panneau « Mes listes » ----- */
 .ls-phead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .ls-ptitle { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-family: var(--font-display); font-size: var(--fs-md);
-  font-weight: var(--fw-black); font-stretch: 112%; text-transform: uppercase; }
+  font-weight: var(--fw-black); font-stretch: var(--wide-sm); text-transform: uppercase; }
 .ls-ptitle svg, .ls-sheet svg:not(.qr) { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .ls-ptitle svg { stroke: var(--game-ink); }
 .ls-seg { margin-top: var(--sp-3); }
 .ls-seg > button { min-width: 0; white-space: nowrap; padding: 0 6px; font-size: var(--fs-sm); }
 @media (max-width: 380px) { .ls-seg > button { font-size: var(--fs-xs); padding: 0 4px; } .ls-seg .count { display: none; } }
 .ls-total { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); margin: var(--sp-3) 0 0; color: var(--text-2); font-size: var(--fs-sm); }
-.ls-total b { color: var(--text); font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-black); font-stretch: 112%; }
+.ls-total b { color: var(--text); font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-black); font-stretch: var(--wide-sm); }
 .ls-list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .ls-row { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .ls-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); min-height: 52px; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1);
@@ -52,9 +52,9 @@
 .ls-pending { color: var(--text-2); font-weight: var(--fw-semibold); }
 .ls-sub { color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-price { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
-.ls-price b { font-family: var(--font-display); font-weight: var(--fw-black); font-stretch: 112%; font-size: var(--fs-md); white-space: nowrap; }
+.ls-price b { font-family: var(--font-display); font-weight: var(--fw-black); font-stretch: var(--wide-sm); font-size: var(--fs-md); white-space: nowrap; }
 @media (max-width: 380px) { .ls-open { gap: var(--sp-2); } .ls-price b { font-stretch: 100%; font-size: var(--fs-sm); } }
-.ls-price small { color: var(--text-2); font-size: var(--fs-2xs, .6875rem); }
+.ls-price small { color: var(--text-2); font-size: var(--fs-2xs); }
 .ls-rm { flex: none; background: transparent; }
 .ls-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); }
 .ls-foot .ls-hint { margin: 0; }
@@ -98,11 +98,11 @@
 .ls-compare b { font-weight: var(--fw-black); }
 .ls-compare .ls-num { font-weight: var(--fw-bold); }
 .ls-compare .ls-balance { padding-top: var(--sp-2); border-top: 1.5px solid color-mix(in srgb, var(--on-game) 35%, transparent);
-  font-family: var(--font-display); font-weight: var(--fw-bold); font-stretch: 112%; }
+  font-family: var(--font-display); font-weight: var(--fw-bold); font-stretch: var(--wide-sm); }
 .ls-compare .ls-hint { color: inherit; }
 .ls-fsec .ls-list { margin-top: 0; }
 .ls-tag { display: inline-block; align-self: flex-start; margin-top: 3px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--text);
-  font-size: var(--fs-2xs, .6875rem); font-weight: var(--fw-black); }
+  font-size: var(--fs-2xs); font-weight: var(--fw-black); }
 .ls-tag.on { background: var(--game); color: var(--on-game); }
 .ls-row.is-match .ls-open { background: var(--surface-2); }
 .ls-row.is-match .ls-open:hover { background: var(--surface-3); }

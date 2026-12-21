@@ -9,6 +9,11 @@ export const eur = (v) => (v === null || v === undefined || !Number.isFinite(v) 
   : new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(v));
 export const pct = (v) => (Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')} %` : '—');
 export const today = () => new Date().toISOString().slice(0, 10);
+/** Rejette la promesse si elle n'a pas abouti en `ms` millisecondes (prix qui n'arrive pas : on le dit au lieu d'attendre). */
+export const withTimeout = (promise, ms = 12000) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(Object.assign(new Error('délai dépassé'), { timeout: true })), ms);
+  Promise.resolve(promise).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+});
 
 export const GAME_LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece', lorcana: 'Lorcana' };
 export const GAMES = Object.keys(GAME_LABEL);
@@ -44,20 +49,20 @@ export function store(key, value) {
 // Échelle Cardmarket. `id` est stocké dans la collection (ne pas renommer) ; `factor` : coefficient
 // appliqué au prix tendance, qui correspond en pratique à une carte NM (référence ×1).
 export const CONDITIONS = [
-  { id: 'MT', label: 'Mint', short: 'MT', factor: 1, desc: 'parfaite, comme sortie du booster' },
-  { id: 'NM', label: 'Near Mint', short: 'NM', factor: 1, desc: 'quasi neuve, aucun défaut visible' },
-  { id: 'EX', label: 'Excellent', short: 'EX', factor: 0.85, desc: 'légers défauts (coins, bords)' },
-  { id: 'GD', label: 'Good', short: 'GD', factor: 0.7, desc: 'usure visible' },
-  { id: 'LP', label: 'Light Played', short: 'LP', factor: 0.55, desc: 'bien jouée, rayures et bords usés' },
-  { id: 'PL', label: 'Played', short: 'PL', factor: 0.4, desc: 'très jouée, pliures légères possibles' },
-  { id: 'PO', label: 'Poor', short: 'PO', factor: 0.25, desc: 'très abîmée' },
-].map((c) => ({ ...c, name: `${c.label} (${c.short})` })); // « Near Mint (NM) »
+  { id: 'MT', label: 'Mint', short: 'MT', fr: 'parfaite', factor: 1, desc: 'parfaite, comme sortie du booster' },
+  { id: 'NM', label: 'Near Mint', short: 'NM', fr: 'quasi neuve', factor: 1, desc: 'quasi neuve, aucun défaut visible' },
+  { id: 'EX', label: 'Excellent', short: 'EX', fr: 'légers défauts', factor: 0.85, desc: 'légers défauts (coins, bords)' },
+  { id: 'GD', label: 'Good', short: 'GD', fr: 'usure visible', factor: 0.7, desc: 'usure visible' },
+  { id: 'LP', label: 'Light Played', short: 'LP', fr: 'bien jouée', factor: 0.55, desc: 'bien jouée, rayures et bords usés' },
+  { id: 'PL', label: 'Played', short: 'PL', fr: 'très jouée', factor: 0.4, desc: 'très jouée, pliures légères possibles' },
+  { id: 'PO', label: 'Poor', short: 'PO', fr: 'très abîmée', factor: 0.25, desc: 'très abîmée' },
+].map((c) => ({ ...c, name: `${c.label} (${c.short})` })); // « Near Mint (NM) » (nom Cardmarket, gardé tel quel)
 const NM = CONDITIONS.find((c) => c.id === 'NM');
 /** État d'un exemplaire ; non précisé ou inconnu : NM (la référence des prix). */
 export const conditionOf = (id) => CONDITIONS.find((c) => c.id === id) || NM;
-/** <option> d'un sélecteur d'état (nom complet, description en infobulle). */
+/** <option> d'un sélecteur d'état : nom Cardmarket suivi de son sens en français (« Near Mint (NM) · quasi neuve »). */
 export const conditionOptions = (selected) => CONDITIONS.map((c) =>
-  `<option value="${c.id}" title="${esc(c.desc)}"${c.id === selected ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+  `<option value="${c.id}" title="${esc(c.desc)}"${c.id === selected ? ' selected' : ''}>${esc(c.name)} · ${esc(c.fr)}</option>`).join('');
 /** Rappel affiché sous les sélecteurs d'état. */
 export const CONDITION_HINT = 'Les cotes Cardmarket correspondent à une carte Near Mint (NM) : les états inférieurs appliquent une décote.';
 export const LANGS = [['fr', 'Français'], ['en', 'Anglais'], ['ja', 'Japonais'], ['de', 'Allemand'], ['it', 'Italien'], ['es', 'Espagnol'], ['pt', 'Portugais'], ['zh', 'Chinois'], ['ko', 'Coréen']];
@@ -105,14 +110,24 @@ export const hooks = {
  * Affiche un message bref au-dessus de la barre d'onglets. Un seul à la fois : un nouveau remplace l'ancien.
  *   toast('Ajoutée à la collection', { action: 'Annuler', onAction: () => …, timeout: 4000, tone: 'success' })
  * Options : action (libellé d'un bouton), onAction(), actions: [{ label, onClick }] (plusieurs boutons),
- *           timeout en ms (4000 par défaut, 6000 s'il y a une action ; 0 = reste jusqu'à close()),
+ *           timeout en ms (4000 par défaut, 10000 s'il y a une action ; 0 = reste jusqu'à close()),
  *           tone : 'success' | 'error' | undefined (icône).
  * Renvoie { close() }. Zone aria-live unique (role="status"), créée au premier appel ; si une fiche
  * <dialog> modale est ouverte, le toast s'affiche dedans pour rester visible et cliquable.
  * Le minuteur se met en pause tant que le toast a le focus ou est survolé.
+ * Clavier : Ctrl+Z (⌘Z sur Mac) déclenche « Annuler » du toast affiché, où que soit le focus
+ * (sauf dans un champ de saisie) ; Échap ferme le toast quand il a le focus.
  */
 let toastRegion = null;
 let toastCurrent = null;
+let toastUndo = null; // action « Annuler » du toast affiché (raccourci Ctrl/⌘+Z)
+const UNDO_RE = /^annuler/i;
+document.addEventListener('keydown', (e) => {
+  if (!toastUndo || e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+  if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return; // annulation de la saisie
+  e.preventDefault();
+  toastUndo();
+});
 const TOAST_ICON = {
   success: '<svg class="toast__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
   error: '<svg class="toast__icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
@@ -133,14 +148,14 @@ export function toast(message, { action, onAction, actions, timeout, tone } = {}
   const el = document.createElement('div');
   el.className = `toast${tone ? ` toast--${tone}` : ''}`;
   el.innerHTML = `${TOAST_ICON[tone] || ''}<p class="toast__msg">${esc(message)}</p>`
-    + btns.map((b, i) => `<button type="button" class="toast__action" data-i="${i}">${esc(b.label)}</button>`).join('');
+    + btns.map((b, i) => `<button type="button" class="toast__action" data-i="${i}"${UNDO_RE.test(b.label) ? ' aria-keyshortcuts="Control+Z Meta+Z"' : ''}>${esc(b.label)}</button>`).join('');
   let timer = 0;
   let closed = false;
-  const ms = timeout ?? (btns.length ? 6000 : 4000);
+  const ms = timeout ?? (btns.length ? 10000 : 4000); // une action doit laisser le temps de l'atteindre (WCAG 2.2.1)
   const close = (instant = false) => {
     if (closed) return;
     closed = true; clearTimeout(timer);
-    if (toastCurrent === close) toastCurrent = null;
+    if (toastCurrent === close) { toastCurrent = null; toastUndo = null; }
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (instant || reduce) { el.remove(); return; }
     el.classList.add('toast--leaving');
@@ -157,7 +172,10 @@ export function toast(message, { action, onAction, actions, timeout, tone } = {}
   el.addEventListener('pointerleave', arm);
   el.addEventListener('focusin', () => clearTimeout(timer));
   el.addEventListener('focusout', arm);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
   toastCurrent = close;
+  const undo = btns.findIndex((b) => UNDO_RE.test(b.label));
+  toastUndo = undo < 0 ? null : () => { close(); try { btns[undo].onClick?.(); } catch (err) { console.error(err); } };
   toastRegion.appendChild(el);
   arm();
   return { close: () => close() };

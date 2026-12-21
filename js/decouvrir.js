@@ -166,7 +166,6 @@
   const poster = document.getElementById('demo-poster');
   const playBtn = document.getElementById('demo-play');
   const hint = document.getElementById('demo-hint');
-  const full = document.getElementById('demo-full');
   const buttons = document.querySelectorAll('#demo .seg button');
   let current = 'pokemon';
 
@@ -201,11 +200,15 @@
     }
   }
 
+  // Liens vers l'appli : ils ouvrent le jeu choisi dans la démo (?game=…), démo plein écran comprise
+  const appLinks = [...document.querySelectorAll('a[href^="index.html"]')]
+    .map((a) => ({ a, demo: /[?&]demo\b/.test(a.getAttribute('href')) }));
+
   buttons.forEach((b) => b.addEventListener('click', () => {
     const game = b.dataset.game;
     if (!GAMES.includes(game)) return;
     buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    if (full) full.href = url(game);
+    appLinks.forEach(({ a, demo }) => { a.href = demo ? url(game) : `index.html?game=${encodeURIComponent(game)}`; });
     if (game === current && started()) return;
     current = game;
     load(game);

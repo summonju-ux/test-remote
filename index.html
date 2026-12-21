@@ -39,7 +39,8 @@
 
   <main>
     <!-- Vue Scanner -->
-    <section id="view-scan" class="view active" aria-label="Scanner">
+    <section id="view-scan" class="view active" aria-labelledby="scan-title">
+      <h2 class="visually-hidden" id="scan-title">Scanner une carte</h2>
       <!-- Scène du scanner : bloc à la couleur du jeu (css/style.css .scan-stage) -->
       <div class="scan-stage">
         <div class="camera">
@@ -53,6 +54,12 @@
             <span class="batch-hud__count" id="batch-hud-count">0 carte</span>
             <span class="batch-hud__total price" id="batch-hud-total">0,00 €</span>
             <button type="button" class="batch-hud__btn" id="btn-batch-review">Revoir</button>
+            <p class="batch-hud__msg" id="batch-hud-msg" hidden>Carte non reconnue · <button type="button" class="batch-hud__link" id="btn-batch-find">Chercher</button> · <button type="button" class="batch-hud__link" id="btn-batch-game">Changer de jeu</button></p>
+          </div>
+          <!-- mode démo : rien n'est enregistré ; on peut en sortir à tout moment -->
+          <div class="demo-bar" id="demo-bar" hidden>
+            <span class="demo-bar__badge">Démo · rien n'est enregistré</span>
+            <button type="button" class="demo-bar__quit" id="btn-demo-quit">Quitter la démo</button>
           </div>
           <div class="camera-off" id="camera-off">
             <svg class="camera-off__icon" aria-hidden="true" viewBox="0 0 48 48"><rect x="13" y="6" width="22" height="31" rx="3"/><path d="M5 14V8a3 3 0 0 1 3-3h4M36 5h4a3 3 0 0 1 3 3v6M43 34v6a3 3 0 0 1-3 3h-4M12 43H8a3 3 0 0 1-3-3v-6"/></svg>
@@ -79,14 +86,14 @@
   
         <div class="scan-actions">
           <button type="button" class="scan-tool" id="btn-find" aria-controls="search-input"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Chercher</span></button>
-          <button type="button" class="shutter" id="btn-scan" aria-label="Scanner la carte" title="Activez la caméra ou la démo pour scanner" disabled><svg class="shutter__on" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/></svg><svg class="shutter__off" aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 5.5h5l1.5 2h3a1.5 1.5 0 0 1 1.5 1.5v8M17 18.5H5A1.5 1.5 0 0 1 3.5 17V9A1.5 1.5 0 0 1 5 7.5h2"/><path d="M10 10.5a3 3 0 0 0 4 4"/><path d="m3 3 18 18"/></svg></button>
+          <button type="button" class="shutter" id="btn-scan" aria-label="Scanner la carte" title="Activez la caméra ou la démo pour scanner" aria-disabled="true" aria-describedby="scan-status"><svg class="shutter__on" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/></svg><svg class="shutter__off" aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 5.5h5l1.5 2h3a1.5 1.5 0 0 1 1.5 1.5v8M17 18.5H5A1.5 1.5 0 0 1 3.5 17V9A1.5 1.5 0 0 1 5 7.5h2"/><path d="M10 10.5a3 3 0 0 0 4 4"/><path d="m3 3 18 18"/></svg></button>
           <button type="button" class="scan-tool" id="btn-torch" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3h8l-1.5 5h-5zM9.5 8h5v13h-5z"/><path d="M12 12v3"/></svg><span>Lampe</span></button>
         </div>
         <p class="status" id="scan-status" role="status" aria-live="polite"></p>
       </div>
 
       <!-- Résultat d'un scan (peek non modal, au-dessus de la barre d'onglets) -->
-      <section class="scan-sheet" id="scan-sheet" aria-label="Résultat du scan" aria-live="polite" hidden></section>
+      <section class="scan-sheet" id="scan-sheet" aria-label="Résultat du scan" hidden></section>
 
       <section class="batch" id="batch" aria-labelledby="batch-title" hidden>
         <div class="batch-head">
@@ -131,9 +138,9 @@
       <header class="coll-hero" id="coll-hero">
         <div class="coll-hero__top">
           <h2 class="visually-hidden" id="coll-title">Ma collection</h2>
-          <p class="coll-hero__meta"><span id="collection-count">0 élément</span><span id="collection-fresh"></span></p>
+          <p class="coll-hero__meta"><span id="collection-count">Ma collection</span><span id="collection-fresh"></span></p>
           <button type="button" class="icon-btn coll-hero__refresh" id="btn-refresh" aria-label="Actualiser les cotes" title="Actualiser les cotes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20 5v6.5h-6.5"/></svg><span class="coll-hero__progress" id="refresh-progress"></span></button>
-          <button type="button" class="icon-btn" id="btn-coll-menu" aria-haspopup="dialog" aria-controls="coll-sheet" aria-label="Plus : alertes, listes d'échange, sauvegarde et export, statistiques" title="Plus d'options"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
+          <button type="button" class="icon-btn" id="btn-coll-menu" aria-haspopup="dialog" aria-controls="coll-sheet" aria-label="Plus : listes « Je cherche » et « J'échange », sauvegarde, import et export, statistiques" title="Plus d'options"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
         </div>
         <div class="coll-hero__value">
           <p class="price price--hero" id="collection-total">0,00 €</p>

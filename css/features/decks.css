@@ -3,13 +3,14 @@
 
 .dk { --dk-thumb: 40px; --dk-thumb-sm: 32px; display: grid; gap: var(--stack); min-width: 0; }
 .dk svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.dk .empty__icon { width: 48px; height: 48px; stroke-width: 1.5; }
+/* état vide : pastille de css/base.css (.empty__icon) ; on annule seulement la taille des icônes du module (.dk svg) */
+.dk .empty__icon { width: 72px; height: 72px; stroke-width: 2.2; }
 .dk-q { color: var(--text-3); font-weight: var(--fw-regular); font-size: var(--fs-xs); font-family: var(--font-ui); }
 .dk-msg { margin: 0; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .dk-msg:empty { display: none; }
 .dk-sub { margin: var(--sp-3) 0 var(--sp-1); color: var(--text-2); font-size: var(--fs-sm); }
 .dk-note, .dk-hint { margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: var(--lh-body); }
-.dk textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-sm); }
+.dk textarea { font-family: var(--font-mono); font-size: var(--fs-sm); }
 .dk .eyebrow { margin: 0 0 var(--sp-2); }
 
 /* Barre de progression (possession, import, actualisation) */
@@ -30,13 +31,13 @@
 .dk-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: var(--hit); }
 .dk-head > div { min-width: 0; }
 .dk-head .btn { flex: none; white-space: nowrap; }
-@media (max-width: 374px) { .dk-head .btn { min-height: var(--hit); padding: 0 var(--sp-3); font-size: var(--fs-sm); font-stretch: 105%; } }
-.dk-empty { padding-block: var(--sp-10) var(--sp-8); }
+@media (max-width: 374px) { .dk-head .btn { min-height: var(--hit); padding: 0 var(--sp-3); font-size: var(--fs-sm); font-stretch: var(--wide-xs); } }
+.dk-empty { padding-block: var(--sp-10) var(--sp-8); border-radius: var(--r-xl); background: var(--surface-1); }
 
 .dk-new { display: grid; gap: var(--sp-3); }
 .dk-new[hidden] { display: none; }
 .dk-new .eyebrow { margin: 0; }
-.dk-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--sp-3); }
+.dk-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--sp-3); }
 .dk-row > [hidden] { display: none; }
 .dk-new-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .dk-new-actions .btn--primary { flex: 1 1 auto; }
@@ -76,7 +77,7 @@
 
 .dk-sum { display: grid; gap: var(--sp-4); padding: var(--sp-5); border: 3px solid var(--ink); border-radius: var(--r-xl); background-image: var(--speed); box-shadow: var(--pop); }
 .dk-sum .price { color: var(--on-game); }
-.dk-sum .dk-figs dd.price { font-size: clamp(1.125rem, 6vw, 2.125rem); font-stretch: 112%; letter-spacing: -.03em; overflow-wrap: normal; white-space: nowrap; }
+.dk-sum .dk-figs dd.price { font-size: clamp(1.125rem, 6vw, 2.125rem); font-stretch: var(--wide-sm); letter-spacing: -.03em; overflow-wrap: normal; white-space: nowrap; }
 .dk-sum .tag { background: var(--ink); color: var(--game-ink); }
 .dk-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin: 0; }
 .dk-figs dt { color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
@@ -159,10 +160,14 @@
 }
 
 /* ---------- Section « Ajouter à un deck » de la fiche ---------- */
-.dk-sec { padding: var(--sp-2); margin-inline: calc(-1 * var(--sp-2)); border-radius: var(--r-md); }
+/* .dk-sec est aussi .dsec__body : on garde ses marges intérieures (pas de débordement hors du panneau) */
+.dk-sec { border-radius: 0 0 var(--r-lg) var(--r-lg); }
 .dk-sec svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .dk-sec-in { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
 .dk-sec-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); }
+/* nouveau deck : champ puis bouton l'un sous l'autre, le texte d'exemple tient en entier même à 320 px */
+.dk-sec-form[data-sec-new] { grid-template-columns: minmax(0, 1fr); }
+.dk-sec-form[data-sec-new] .btn { justify-self: start; }
 .dk-sec-msg { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--text-2); }
 .dk-sec-msg:empty { display: none; }
 .dk-sec.dk-flash { animation: dk-flash .9s var(--ease); }

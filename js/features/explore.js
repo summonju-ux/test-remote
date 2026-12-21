@@ -12,7 +12,8 @@ const SEGMENTS = [
   { id: 'sealed', label: 'Scellés', pane: sealedPane },
   { id: 'market', label: 'Tendances', pane: marketPane },
 ];
-const ICON = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/><path d="M8.5 11h5M11 8.5v5"/></svg>';
+// boussole (et non une loupe : on ne confond pas Explorer avec « Chercher » du scanner)
+const ICON = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>';
 
 let root = null;
 const saved = load(SEG_KEY, {}, (v) => v && typeof v === 'object' && !Array.isArray(v)).seg;

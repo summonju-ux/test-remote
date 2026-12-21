@@ -151,6 +151,7 @@ function support(near, w, h, p, q, withMag = false) {
 }
 
 const ALTS = 3; // quadrilatères candidats conservés
+const MAX_ALTS = 6; // contours de rechange envoyés à la reconnaissance (2 empreintes chacun)
 export function detectCard(rgba, w, h) {
   const g = grayBlur(rgba, w, h);
   const { edge, near, gx, gy, weight } = edges(g, w, h);
@@ -168,13 +169,16 @@ export function detectCard(rgba, w, h) {
   }
 
   let best = null;
-  const top = []; // meilleurs quadrilatères distincts : la reconnaissance choisit celui qui ressemble à une carte connue
-  const keep = (cand) => {
-    const same = (a, b) => a.corners.every((p) => b.corners.some((q) => dist(p, q) < 0.04 * minDim));
-    const i = top.findIndex((t) => same(t, cand));
-    if (i >= 0) { if (cand.score > top[i].score) top[i] = cand; } else top.push(cand);
-    top.sort((a, b) => b.score - a.score);
-    if (top.length > ALTS) top.length = ALTS;
+  // meilleurs quadrilatères distincts : la reconnaissance choisit celui qui ressemble à une carte connue.
+  // Deux classements : « proportions de carte » (top) et l'ancien, plus permissif (loose), dont les premiers
+  // sont gardés en rechange : aucun cas reconnu avant ne doit être perdu.
+  const top = [], loose = [];
+  const same = (a, b) => a.corners.every((p) => b.corners.some((q) => dist(p, q) < 0.04 * minDim));
+  const keep = (list, n, cand) => {
+    const i = list.findIndex((t) => same(t, cand));
+    if (i >= 0) { if (cand.score > list[i].score) list[i] = cand; } else list.push(cand);
+    list.sort((a, b) => b.score - a.score);
+    if (list.length > n) list.length = n;
   };
   const margin = 0.06 * minDim; // une carte peut dépasser un peu du bord de l'image
   for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
@@ -196,9 +200,12 @@ export function detectCard(rgba, w, h) {
     // … et le plus proche du centre de l'image (c'est la carte que l'on vise)
     const mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, my = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
     const off = Math.hypot(mx - w / 2, my - h / 2) / Math.hypot(w / 2, h / 2);
-    const bound = area * (1 - Math.abs(ratio - CARD_RATIO)) * (1 - 0.7 * off);
-    // ne peut pas entrer dans le trio de tête, même avec des bords parfaits
-    if (top.length >= ALTS && bound <= top[top.length - 1].score) continue;
+    // proportions : nettement favorisées près de 88/63 (un trait intérieur donne un rectangle trop court ou trop large)
+    const rf = Math.max(0.05, 1 - ((ratio - CARD_RATIO) / 0.3) ** 2);
+    const bound = area * rf * (1 - 0.7 * off);
+    const boundLoose = area * (1 - Math.abs(ratio - CARD_RATIO)) * (1 - 0.7 * off);
+    // ne peut entrer dans aucun des deux classements, même avec des bords parfaits
+    if (top.length >= ALTS && bound <= top[top.length - 1].score && loose.length >= ALTS && boundLoose <= loose[loose.length - 1].score) continue;
     const sup = [];
     for (let k = 0; k < 4; k++) {
       sup.push(support(near, w, h, c[k], c[(k + 1) % 4]));
@@ -207,13 +214,58 @@ export function detectCard(rgba, w, h) {
     if (sup.length < 4 || sup[3] < 0.4) continue;
     const mean = (sup[0] + sup[1] + sup[2] + sup[3]) / 4;
     if (mean < 0.55) continue;
-    const score = bound * mean * mean;
-    keep({ corners: c, score, support: mean, sides: s });
+    // le côté le moins soutenu compte aussi : un côté qui déborde sur le fond ne doit pas l'emporter
+    const score = bound * mean * mean * Math.min(sup[0], sup[1], sup[2], sup[3]);
+    keep(top, ALTS, { corners: c, score, support: mean, sides: s });
+    keep(loose, ALTS, { corners: c, score: boundLoose * mean * mean, support: mean, sides: s });
   }
   best = top[0];
   if (!best) return null;
-  const alts = top.slice(1).filter((t) => t.score >= 0.25 * best.score).map((t) => orient(refine(near, w, h, t.corners)));
-  return { corners: orient(refine(near, w, h, best.corners)), score: best.score, support: best.support, alts };
+  const pool = top.slice(1).filter((t) => t.score >= 0.25 * best.score);
+  for (const l of loose.filter((t) => t.score >= 0.25 * loose[0].score).reverse()) if (!top.some((t) => same(t, l))) pool.unshift(l);
+  const alts = pool.map((t) => orient(refine(near, w, h, t.corners)));
+  const corners = orient(refine(near, w, h, best.corners));
+  // contours prolongés jusqu'au bon rapport : proposés à la reconnaissance, qui garde le plus ressemblant
+  const ext = [corners, ...alts].flatMap((q) => extendToRatio(near, w, h, q));
+  ext.sort((a, b) => b.sup - a.sup);
+  for (const e of ext) if (alts.length < MAX_ALTS) alts.push(e.c);
+  return { corners, score: best.score, support: best.support, alts };
+}
+
+/**
+ * Rapport hauteur/largeur trop loin de 88/63 : un côté s'est sans doute arrêté sur un trait intérieur
+ * (bandeau du nom, cadre de l'illustration). On propose les quadrilatères obtenus en repoussant ce côté
+ * vers l'extérieur jusqu'au bon rapport, calés sur le contour net le plus proche.
+ */
+function extendToRatio(near, w, h, c) {
+  const [tl, tr, br, bl] = c;
+  const W0 = (dist(tl, tr) + dist(bl, br)) / 2, H0 = (dist(tl, bl) + dist(tr, br)) / 2;
+  const r = H0 / W0, out = [];
+  const tol = 0.06;
+  const mv = (p, q, d) => { const L = dist(p, q); return [p[0] + ((p[0] - q[0]) / L) * d, p[1] + ((p[1] - q[1]) / L) * d]; }; // p s'éloigne de q de d
+  const tryQuad = (mk, need) => {
+    // le côté déplacé est cherché autour de la position attendue (±25 % du déplacement), contour le plus net
+    let best = null;
+    for (const k of [1, 0.9, 1.1, 0.8, 1.2, 0.75, 1.25]) {
+      const q = mk(need * k);
+      if (q.some((p) => p[0] < -0.04 * w || p[1] < -0.04 * h || p[0] > 1.04 * w || p[1] > 1.04 * h)) continue;
+      const s = q.side;
+      const sup = support(near, w, h, s[0], s[1]);
+      if (!best || sup > best.sup) best = { c: q.slice(0, 4), sup };
+    }
+    if (best && best.sup >= 0.3) out.push(best);
+  };
+  const quad = (a, b, cc, d, side) => { const q = [a, b, cc, d]; q.side = side; return q; };
+  if (r < CARD_RATIO * (1 - tol)) { // trop court : haut ou bas à repousser
+    const need = CARD_RATIO * W0 - H0;
+    tryQuad((d) => { const a = mv(tl, bl, d), b = mv(tr, br, d); return quad(a, b, br, bl, [a, b]); }, need);
+    tryQuad((d) => { const a = mv(bl, tl, d), b = mv(br, tr, d); return quad(tl, tr, b, a, [b, a]); }, need);
+  } else if (r > CARD_RATIO * (1 + tol)) { // trop étroit : gauche ou droite
+    const need = H0 / CARD_RATIO - W0;
+    tryQuad((d) => { const a = mv(tl, tr, d), b = mv(bl, br, d); return quad(a, tr, br, b, [b, a]); }, need);
+    tryQuad((d) => { const a = mv(tr, tl, d), b = mv(br, bl, d); return quad(tl, a, b, bl, [a, b]); }, need);
+  }
+  return out;
 }
 
 /**

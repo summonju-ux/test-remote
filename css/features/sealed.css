@@ -49,4 +49,7 @@
   .sealed-tile { width: 42px; height: 42px; }
   .sealed-tile svg { width: 24px; height: 24px; }
   .sealed-sort .select { max-width: 140px; }
+  /* le prix ne doit pas écraser le nom du produit */
+  .sealed-row__price .price { font-size: var(--fs-md); font-stretch: 100%; }
+  .sealed-row__name { -webkit-line-clamp: 3; font-size: var(--fs-sm); }
 }

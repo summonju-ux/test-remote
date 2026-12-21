@@ -166,7 +166,7 @@ function toCard(p, data) {
     cardmarketUrl: `https://www.cardmarket.com/fr/${CM_GAME[data.game]}/Products/Search?searchString=${encodeURIComponent(p.name)}`,
     updatedAt: frDate(data.date),
     priceDate: /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data.date : undefined,
-    priceSource: 'le price guide Cardmarket',
+    priceSource: 'le relevé quotidien Cardmarket',
   };
 }
 
@@ -296,7 +296,7 @@ function mount(el) {
       </label>
     </div>
     <div class="sealed-list"></div>
-    <p class="note sealed-note">Prix Cardmarket (price guide du <span class="sealed-date">…</span>), produits en anglais par défaut ; la langue et l'édition changent le prix.
+    <p class="note sealed-note">Cotes Cardmarket (relevé quotidien du <span class="sealed-date">…</span>), produits en anglais par défaut ; la langue et l'édition changent le prix.
       Cardmarket ne publie pas de moyenne sur 7 ou 30 jours pour les produits scellés : la courbe vient de l'historique que CardScan relève chaque jour.</p>
   </div>`;
 
@@ -353,8 +353,8 @@ export function init(a) {
     id: 'sealed-info', order: 5,
     render(card) {
       if (card.kind !== 'sealed') return '';
-      return `<p class="note sealed-detail-note">Produit scellé · prix Cardmarket (price guide${card.updatedAt ? ` du ${esc(card.updatedAt)}` : ''}), produits en anglais par défaut ; la langue et l'édition changent le prix.
-        Le prix tendance sert à la valeur de votre collection.</p>`;
+      return `<p class="note sealed-detail-note">Produit scellé · cote Cardmarket (relevé quotidien${card.updatedAt ? ` du ${esc(card.updatedAt)}` : ''}), produits en anglais par défaut ; la langue et l'édition changent le prix.
+        Cette cote sert à calculer la valeur de votre collection.</p>`;
     },
   });
 }

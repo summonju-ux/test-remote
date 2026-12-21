@@ -3,6 +3,8 @@
 .xp-head { position: sticky; top: calc(var(--topbar-h) + var(--safe-t) - 1px); z-index: 4;
   margin: calc(-1 * var(--sp-3)) calc(-1 * var(--gutter)) var(--sp-4); padding: var(--sp-1) var(--gutter) var(--sp-4);
   border-radius: 0 0 var(--r-xl) var(--r-xl); box-shadow: 0 6px 0 var(--ink); }
+/* grand écran : le bandeau ne fait pas toute la largeur, il devient un bloc arrondi détaché de la barre du haut */
+@media (min-width: 640px) { .xp-head { margin-top: 0; border-radius: var(--r-xl); } }
 .xp-seg > button { min-height: 40px; font-size: var(--fs-md); }
 .xp-pane[hidden] { display: none; }
 

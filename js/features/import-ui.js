@@ -2,9 +2,9 @@
 // Parcours : fichier CSV ou liste collée -> format détecté -> aperçu (lignes reconnues / à vérifier)
 // -> recherche des cartes (progression, annulable) -> ajout en fusion (quantités cumulées) -> récapitulatif,
 // lignes non trouvées téléchargeables, annulation possible.
-import { $, esc, keyOf, GAME_LABEL, GAMES, isGame, today, CONDITIONS } from '../core.js';
+import { $, esc, eur, keyOf, GAME_LABEL, GAMES, isGame, today, CONDITIONS } from '../core.js';
 import { MAX_FILE, MAX_TEXT, MAX_ROWS, parseImport, guessGame } from './import-parse.js';
-import { resolveRows } from './import-resolve.js';
+import { resolveRows, versionsFor } from './import-resolve.js';
 import { cleanGraded } from './grading.js';
 
 const LIST_MAX = 60;  // lignes détaillées à l'écran (le fichier téléchargeable contient tout)
@@ -13,6 +13,7 @@ let st = { stage: 'idle' }; // idle | parsed | resolving | resolved | done
 let pasteOpen = false;
 let ctl = null;
 
+const CHEV = '<svg class="dsec__chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 const panel = () => $('#collection-panels [data-panel="pf-import"]');
 const qtySum = (rows) => rows.reduce((s, r) => s + r.qty, 0);
@@ -26,7 +27,7 @@ function gameSelect(id, selected) {
 function issueList(list, title) {
   if (!list.length) return '';
   const shown = list.slice(0, LIST_MAX).map((x) => `<li><span class="imp-line">l. ${x.line ?? x.row?.line}</span> ${esc(x.raw ?? x.row?.raw ?? '')}<small>${esc(x.reason)}</small></li>`).join('');
-  return `<details class="imp-det"><summary>${esc(title)}</summary><ul class="imp-list">${shown}</ul>
+  return `<details class="imp-det"><summary><span>${esc(title)}</span>${CHEV}</summary><ul class="imp-list">${shown}</ul>
     ${list.length > LIST_MAX ? `<p class="pf-hint">… et ${list.length - LIST_MAX} autres (dans le fichier téléchargeable).</p>` : ''}</details>`;
 }
 
@@ -87,9 +88,25 @@ function resolvingHtml() {
 }
 const progressText = (done, total, label) => `${done} sur ${total}${label ? ` · ${esc(label)}` : ''}`;
 
-function matchLine(x) {
+/** Ligne « à vérifier » : version retenue, bouton « Choisir la version » et, s'il est ouvert, les versions possibles. */
+function approxLine(x) {
+  const i = st.res.results.indexOf(x);
   const c = x.card;
-  return `<li><span class="imp-line">l. ${x.row.line}</span> ${esc(x.row.raw)}<small>retenue : ${esc(c.name)}${c.set ? ` · ${esc(c.set)}` : ''}${c.number ? ` · ${esc(c.number)}` : ''}</small></li>`;
+  const v = st.versions?.[i];
+  const open = st.picking === i;
+  let pick = '';
+  if (open) {
+    if (!v || v.loading) pick = '<p class="pf-hint imp-pick__msg">Recherche des versions…</p>';
+    else if (v.error) pick = `<p class="pf-msg down imp-pick__msg">${esc(v.error)}</p>`;
+    else if (!v.list.length) pick = '<p class="pf-hint imp-pick__msg">Aucune autre version trouvée.</p>';
+    else {
+      pick = `<ul class="imp-pick" aria-label="Versions de ${esc(x.row.name)}">${v.list.map((o, j) => `<li><button type="button" class="imp-pick__btn" data-imp-choose="${i}:${j}"${o.id === c.id ? ' aria-current="true"' : ''}>
+          <span>${esc(o.set || '')}${o.number ? ` · ${esc(o.number)}` : ''}</span>
+          <small>${esc(o.nameFr || o.name)}${Number.isFinite(o.mainPrice) ? ` · ${esc(eur(o.mainPrice))}` : ''}</small></button></li>`).join('')}</ul>`;
+    }
+  }
+  return `<li><span class="imp-line">l. ${x.row.line}</span> ${esc(x.row.raw)}<small>retenue : ${esc(c.name)}${c.set ? ` · ${esc(c.set)}` : ''}${c.number ? ` · ${esc(c.number)}` : ''}</small>
+    <button type="button" class="btn btn--sm imp-pick__open" data-imp-pick="${i}" aria-expanded="${open}">Choisir la version</button>${pick}</li>`;
 }
 
 function resolvedHtml() {
@@ -103,19 +120,19 @@ function resolvedHtml() {
     <div class="pf-preview imp-box">
       ${r.stopped ? `<p class="imp-stop">${esc(r.stopped)}</p>` : ''}
       <ul class="imp-sum">
-        <li><strong>${exact.length}</strong> trouvée${exact.length > 1 ? 's' : ''}</li>
-        <li><strong>${approx.length}</strong> à vérifier <small>(version choisie au plus proche)</small></li>
+        <li><strong>${exact.length}</strong> sûre${exact.length > 1 ? 's' : ''}</li>
+        <li><strong>${approx.length}</strong> à vérifier <small>(version à choisir)</small></li>
         <li class="${r.missing.length ? 'down' : ''}"><strong>${r.missing.length}</strong> non trouvée${r.missing.length > 1 ? 's' : ''}</li>
       </ul>
-      ${approx.length ? `<details class="imp-det"><summary>À vérifier (${approx.length})</summary><ul class="imp-list">${approx.slice(0, LIST_MAX).map(matchLine).join('')}</ul>${approx.length > LIST_MAX ? `<p class="pf-hint">… et ${approx.length - LIST_MAX} autres.</p>` : ''}</details>` : ''}
+      ${approx.length ? `<details class="imp-det"${st.picking !== undefined && st.picking !== null || st.approxOpen ? ' open' : ''} data-imp-approx><summary><span>À vérifier (${approx.length})</span>${CHEV}</summary><ul class="imp-list">${approx.slice(0, LIST_MAX).map(approxLine).join('')}</ul>${approx.length > LIST_MAX ? `<p class="pf-hint">… et ${approx.length - LIST_MAX} autres.</p>` : ''}</details>` : ''}
       ${issueList(r.missing.map((x) => ({ line: x.row.line, raw: x.row.raw, reason: x.reason })), `Non trouvées (${r.missing.length})`)}
       <div class="imp-opts">
-        ${approx.length ? `<label class="imp-check"><input type="checkbox" data-imp-opt="approx"${st.withApprox ? ' checked' : ''}> Ajouter aussi les ${approx.length} à vérifier</label>` : ''}
+        ${approx.length ? `<label class="imp-check"><input type="checkbox" data-imp-opt="approx"${st.withApprox ? ' checked' : ''}> Ajouter aussi ${approx.length > 1 ? `les ${approx.length} cartes` : 'la carte'} à vérifier (version peut-être différente)</label>` : ''}
         ${prices ? `<label class="imp-check"><input type="checkbox" data-imp-opt="prices"${st.withPrices ? ' checked' : ''}> Reprendre les prix d'achat (en euros)</label>` : ''}
       </div>
       <div class="pf-actions">
         <button type="button" class="btn primary" data-imp="apply"${n ? '' : ' disabled'}>Ajouter ${plural(cards, 'carte')} à la collection</button>
-        ${notFound.length ? `<button type="button" class="btn" data-imp="download">Télécharger les ${plural(notFound.length, 'ligne')} non importée${notFound.length > 1 ? 's' : ''}</button>` : ''}
+        ${notFound.length ? `<button type="button" class="btn" data-imp="download">${notFound.length > 1 ? `Télécharger les ${notFound.length} lignes non importées` : 'Télécharger la ligne non importée'}</button>` : ''}
         <button type="button" class="btn ghost" data-imp="reset">Annuler</button>
       </div>
       ${app.demo ? '<p class="pf-hint">Mode démo : l\'import ne sera pas enregistré.</p>' : ''}
@@ -188,9 +205,11 @@ async function runResolve() {
   announce('Recherche des cartes en cours.');
   const res = await resolveRows(rows, ctl);
   ctl = null;
-  st = { ...st, stage: 'resolved', res, withApprox: true, withPrices: true };
+  // les « à vérifier » ne sont pas ajoutées d'office : la version retenue peut être la mauvaise
+  st = { ...st, stage: 'resolved', res, withApprox: false, withPrices: true, picking: null, versions: {} };
   redraw('.imp-sum');
-  announce(`${res.results.length} cartes trouvées, ${res.missing.length} non trouvées.`);
+  const nApprox = res.results.filter((x) => x.approx).length;
+  announce(`${plural(res.results.length - nApprox, 'carte sûre', 'cartes sûres')}, ${nApprox} à vérifier, ${plural(res.missing.length, 'non trouvée', 'non trouvées')}.`);
 }
 
 /** Ajoute les cartes trouvées : une fiche par carte, quantités cumulées si elle est déjà dans la collection. */
@@ -246,6 +265,37 @@ function undoImport() {
   app.toast?.('Import annulé.');
 }
 
+/* ---------------- Choix de la version d'une carte « à vérifier » ---------------- */
+
+async function pickVersion(b) {
+  const r = st.res;
+  if (!r) return;
+  if (b.dataset.impChoose) {
+    const [i, j] = b.dataset.impChoose.split(':').map(Number);
+    const x = r.results[i], o = st.versions?.[i]?.list?.[j];
+    if (!x || !o) return;
+    x.card = o; x.approx = false; x.chosen = true; // version confirmée par l'utilisateur : comptée parmi les sûres
+    st.picking = null; st.approxOpen = true;
+    redraw('.imp-sum');
+    announce(`${x.row.name} : version ${o.set || ''} ${o.number || ''} retenue.`);
+    return;
+  }
+  const i = Number(b.dataset.impPick);
+  const x = r.results[i];
+  if (!x) return;
+  if (st.picking === i) { st.picking = null; redraw(`[data-imp-pick="${i}"]`); return; }
+  st.picking = i;
+  st.versions ||= {};
+  if (!st.versions[i] || st.versions[i].error) {
+    st.versions[i] = { loading: true };
+    redraw(`[data-imp-pick="${i}"]`);
+    try { st.versions[i] = { list: await versionsFor(x.row, x.row.game || x.card.game) }; }
+    catch { st.versions[i] = { error: 'Recherche impossible pour l\'instant. Réessayez plus tard.' }; }
+    if (st.stage !== 'resolved' || st.res !== r) return;
+  }
+  redraw(st.picking === i ? `[data-imp-choose^="${i}:"], [data-imp-pick="${i}"]` : undefined);
+}
+
 /* ---------------- Lignes non importées (CSV) ---------------- */
 
 function cell(v) {
@@ -272,6 +322,8 @@ function downloadUnfound() {
 
 function bind(root) {
   root.addEventListener('click', (e) => {
+    const pk = e.target.closest('[data-imp-pick], [data-imp-choose]');
+    if (pk) { pickVersion(pk); return; }
     const b = e.target.closest('[data-imp]');
     if (!b) return;
     const act = b.dataset.imp;

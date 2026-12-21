@@ -1,12 +1,14 @@
 import { searchCards, fetchCard, safeUrl, safeImage, largeImage } from './api.js';
-import { loadBase, analyze, hashesOf, recognize, SURE, MAYBE } from './recognizer.js';
+import { loadBase, analyze, recognize, photoSource, baseSize, baseError, SURE, MAYBE } from './recognizer.js';
 import { applyFr } from './fr-cards.js';
 import { startDemo } from './demo.js';
-import { $, esc, eur, today, GAME_LABEL, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
+import { $, esc, eur, today, withTimeout, GAME_LABEL, GAMES, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
 import { initOnboarding } from './onboarding.js';
 import { initFeatures } from './features/index.js';
 import { cardHistory, peekHistory } from './history.js';
-const PRICE_SOURCE = { pokemon: 'le price guide Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le price guide Cardmarket', lorcana: 'le price guide Cardmarket' };
+const PRICE_SOURCE = { pokemon: 'le relevé quotidien Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le relevé quotidien Cardmarket', lorcana: 'le relevé quotidien Cardmarket' };
+/** Source affichée sous la fiche (les fiches enregistrées avant le lexique unique disent encore « price guide »). */
+const sourceLabel = (card) => String(card.kind === 'sealed' ? 'le relevé quotidien Cardmarket' : card.priceSource || PRICE_SOURCE[card.game] || 'Cardmarket').replace(/price guide/g, 'relevé quotidien');
 const STORE_KEY = 'cardscan.collection.v1';
 const BATCH_KEY = 'cardscan.batch.v1';
 const params = new URLSearchParams(location.search);
@@ -32,7 +34,7 @@ function readList(key) {
   } catch { return []; }
 }
 function store(key, value) {
-  if (DEMO_URL) return true;
+  if (DEMO_URL || app.demo) return true; // démo (?demo ou bouton) : rien n'est écrit
   try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); return true; } catch { return false; }
 }
 
@@ -50,7 +52,10 @@ const state = {
 /* ---------------- Collection (stockée sur le téléphone) ---------------- */
 
 function saveCollection() {
-  if (!store(STORE_KEY, state.collection)) setStatus('Stockage du téléphone plein : la collection n\'a pas pu être enregistrée.');
+  if (!store(STORE_KEY, state.collection)) {
+    const msg = 'Stockage du téléphone plein : la collection n\'a pas pu être enregistrée.';
+    setStatus(msg); toast(msg, { tone: 'error' }); // visible quel que soit l'onglet
+  }
   renderCollection();
   emit('collection:change', { items: state.collection });
 }
@@ -82,24 +87,37 @@ function addToCollection(card, extra = {}) {
 /* ---------------- Rendu ---------------- */
 
 /** Nom français d'un Pokémon (champ facultatif `nameFr`, ajouté par la recherche). */
-const frLine = (card, cls) => (card.nameFr && card.nameFr !== card.name ? `<span class="${cls}" lang="fr">${esc(card.nameFr)}</span>` : '');
+/** Nom affiché en premier : le nom français quand il existe, sinon le nom d'origine. */
+const mainName = (card) => card.nameFr || card.name;
+/** Nom d'origine (anglais), en second, quand le nom français passe devant. */
+const origLine = (card, cls) => (card.nameFr && card.nameFr !== card.name ? `<span class="${cls}" lang="en">${esc(card.name)}</span>` : '');
+/** Pictogrammes (pas de caractères ▲ ▼ ▣ : leur dessin change d'un téléphone à l'autre). */
+const GLYPH = {
+  up: '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>',
+  down: '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/></svg>',
+  sealed: '<svg class="glyph-sealed" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.8l8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="M3.5 7.4L12 12l8.5-4.6M12 12v9.2"/></svg>',
+};
+/** Variation en % : flèche + valeur, et le sens en toutes lettres pour les lecteurs d'écran. */
+const deltaHtml = (p) => `${p > 0 ? GLYPH.up : GLYPH.down}<span class="visually-hidden">${p > 0 ? 'hausse de' : 'baisse de'}</span> ${Math.abs(p).toFixed(1).replace('.', ',')} %`;
 
 function cardRow(card, { qty, delta, item } = {}) {
   const src = safeImage(card.image);
   const img = src ? `<img src="${esc(src)}" alt="" loading="lazy">`
-    : `<div class="noimg">${card.kind === 'sealed' ? '<span aria-hidden="true">▣</span>' : ''}</div>`;
+    : `<div class="noimg">${card.kind === 'sealed' ? GLYPH.sealed : ''}</div>`;
   const price = item ? unitValue(item) : card.mainPrice;
   const badges = item ? hooks.rowBadges.map((f) => { try { return f(item) || ''; } catch { return ''; } }).join('') : '';
-  const deltaHtml = delta ? `<small class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)} %</small>`
+  const dHtml = delta ? `<small class="${delta > 0 ? 'up' : 'down'}">${deltaHtml(delta)}</small>`
     : ''; // le jeu n'est pas répété sur chaque ligne : l'écran est déjà filtré par jeu
+  const priceHtml = Number.isFinite(price) ? `${card.priceFrom ? '<small class="from">dès</small> ' : ''}${eur(price)}${staleTag(card)}`
+    : '<small class="card-row__noprice">Pas de cote</small>';
   return `<button type="button" class="card-row" data-key="${esc(keyOf(card))}">
     ${img}
     <span class="meta">
-      <span class="name">${esc(card.name)}${qty > 1 ? `<span class="qty">×${qty}</span>` : ''}</span>
-      ${frLine(card, 'alt-name')}
+      <span class="name">${esc(mainName(card))}${qty > 1 ? `<span class="qty">×${qty}</span>` : ''}</span>
+      ${origLine(card, 'alt-name')}
       <span class="set">${esc(card.set || '')}${card.number ? ' · ' + esc(card.number) : ''}${card.rarity ? ' · ' + esc(card.rarity) : ''}</span>
     </span>
-    <span class="price">${card.priceFrom && price !== null ? '<small class="from">dès</small>' : ''}${eur(price)}${staleTag(card)}${deltaHtml}${badges}</span>
+    <span class="price">${priceHtml}${dHtml}${badges}</span>
   </button>`;
 }
 
@@ -108,7 +126,8 @@ function renderResults(query, heading, shown = RESULTS_PAGE) {
   const box = $('#results');
   const notice = state.resultsNotice ? `<p class="results__notice" role="note">${esc(state.resultsNotice)}</p>` : '';
   if (!state.results.length) {
-    box.innerHTML = notice + (query ? `<p class="empty">Aucune carte trouvée pour « ${esc(query)} ».<br>Corrigez le nom ci-dessus ou changez de jeu.</p>` : '');
+    box.innerHTML = notice + (query ? `<div class="empty"><p class="empty__title">Aucune carte trouvée</p>
+      <p class="empty__text">Rien pour « ${esc(query)} » dans les cartes ${esc(GAME_LABEL[state.game])}. Corrigez le nom ci-dessus ou changez de jeu en haut de l'écran.</p></div>` : '');
     return;
   }
   const n = state.results.length;
@@ -154,8 +173,10 @@ function renderCollection() {
   const count = items.reduce((s, it) => s + it.qty, 0);
   $('#view-collection').classList.toggle('is-empty', !items.length);
   $('#collection-total').textContent = eur(total);
+  const sealed = items.filter((it) => it.card.kind === 'sealed').length;
+  const noun = sealed === items.length ? 'produit' : sealed ? 'carte et produit' : 'carte';
   $('#collection-count').textContent = !items.length ? 'Ma collection'
-    : `${items.length} élément${items.length > 1 ? 's' : ''}${count > items.length ? ` (${count} ex.)` : ''}`;
+    : `${items.length} ${items.length > 1 ? noun.replace(/(carte|produit)/g, '$1s') : noun}${count > items.length ? ` (${count} ex.)` : ''}`;
   const fresh = items.length ? collPricesDate() : '';
   $('#collection-fresh').textContent = fresh ? ` · ${fresh}` : '';
   $('#badge').textContent = count ? String(count) : '';
@@ -221,7 +242,7 @@ function collThumb(card, big = false) {
 }
 function collPrice(card, price) {
   return price === null ? '<span class="price price--sm coll-noprice">—<span class="visually-hidden">sans cote</span></span>'
-    : `<span class="price price--sm">${card.priceFrom ? '<small class="from">dès</small>' : ''}${eur(price)}${staleTag(card)}</span>`;
+    : `<span class="price price--sm">${card.priceFrom ? '<small class="from">dès</small> ' : ''}${eur(price)}${staleTag(card)}</span>`;
 }
 /** Ligne de la collection : prix aligné à droite ; pastille de jeu seulement si plusieurs jeux sont affichés. */
 function collRow(it, showGame) {
@@ -232,11 +253,11 @@ function collRow(it, showGame) {
   return `<button type="button" class="coll-row" data-key="${esc(it.key)}" data-game="${esc(c.game)}">
     <span class="coll-row__thumb">${collThumb(c)}</span>
     <span class="coll-row__meta">
-      <span class="coll-row__name">${esc(c.name)}</span>
+      <span class="coll-row__name">${esc(mainName(c))}</span>
       <span class="coll-row__sub">${showGame ? `<span class="game-dot" aria-hidden="true"></span><span class="visually-hidden">${esc(GAME_LABEL[c.game])}, </span>` : ''}${it.qty > 1 ? `<span class="tag coll-qty">×${it.qty}</span>` : ''}<span class="coll-row__set">${sub}</span></span>
     </span>
     <span class="coll-row__end">${collPrice(c, unitValue(it))}
-      <span class="coll-row__badges">${d ? `<span class="tag tag--${d > 0 ? 'up' : 'down'}"><span aria-hidden="true">${d > 0 ? '▲' : '▼'}</span><span class="visually-hidden">${d > 0 ? 'hausse' : 'baisse'} de</span> ${Math.abs(d).toFixed(1).replace('.', ',')} %</span>` : ''}${badges}</span>
+      <span class="coll-row__badges">${d ? `<span class="tag tag--${d > 0 ? 'up' : 'down'}">${deltaHtml(d)}</span>` : ''}${badges}</span>
     </span>
   </button>`;
 }
@@ -244,7 +265,7 @@ function collTile(it, showGame) {
   const c = it.card;
   return `<button type="button" class="coll-tile" data-key="${esc(it.key)}" data-game="${esc(c.game)}">
     <span class="coll-tile__img">${collThumb(c, true)}${it.qty > 1 ? `<span class="tag coll-tile__qty">×${it.qty}</span>` : ''}${showGame ? '<span class="game-dot coll-tile__dot" aria-hidden="true"></span>' : ''}</span>
-    <span class="coll-tile__name">${esc(c.name)}</span>
+    <span class="coll-tile__name">${esc(mainName(c))}</span>
     ${collPrice(c, unitValue(it))}
   </button>`;
 }
@@ -263,14 +284,15 @@ function renderCollectionList() {
   if (!items.length) {
     list.innerHTML = `<div class="empty coll-empty">${COLL_ICON.empty}
       <p class="empty__title">Votre collection est vide</p>
-      <p class="empty__text">Scannez une carte ou cherchez-la par son nom, puis touchez «&nbsp;Ajouter à ma collection&nbsp;» : sa cote sera suivie ici.</p>
+      <p class="empty__text">Scannez une carte ou cherchez-la par son nom, puis touchez «&nbsp;Ajouter&nbsp;» : sa cote sera suivie ici.</p>
       <button type="button" class="btn btn--primary" data-coll-act="scan">Scanner une carte</button>
       <div class="coll-empty__alt">
         <button type="button" class="btn btn--ghost" data-coll-act="search">Chercher par nom</button>
+        <button type="button" class="btn btn--ghost" data-coll-act="import">Importer depuis une autre appli</button>
         <button type="button" class="btn btn--ghost" data-coll-act="restore">Restaurer une sauvegarde</button>
       </div></div>`;
   } else if (!shown.length) {
-    list.innerHTML = `<div class="empty coll-empty coll-empty--filter"><p class="empty__title">Aucun élément ne correspond</p>
+    list.innerHTML = `<div class="empty coll-empty coll-empty--filter"><p class="empty__title">Aucune carte ne correspond</p>
       <p class="empty__text">Modifiez la recherche ou les filtres.</p>
       <button type="button" class="btn" data-coll-act="reset">Effacer les filtres</button></div>`;
   } else {
@@ -333,7 +355,13 @@ function lineChart(points) {
   const many = points.length > 40; // longues périodes : pas de point sur chaque relevé (seulement le dernier)
   const dots = points.map((p, i) => (many && i !== points.length - 1 ? ''
     : `<circle cx="${x(i)}" cy="${y(p.v)}" r="3" ${p.est ? `class="chart__est"` : `fill="${color}"`}><title>${esc(p.label)} : ${eur(p.v)}${p.est ? ' (estimation)' : ''}</title></circle>`)).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Évolution du prix">
+  // description lue par les lecteurs d'écran : début, fin, variation, plus haut et plus bas
+  const first = points[0], last = points[points.length - 1];
+  const change = first.v ? ((last.v - first.v) / first.v) * 100 : 0;
+  const desc = `Évolution de la cote : de ${eur(first.v)} le ${first.label} à ${eur(last.v)} le ${last.label}`
+    + `${first.v ? ` (${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change).toFixed(1).replace('.', ',')} %)` : ''}`
+    + `, plus haut ${eur(Math.max(...vs))}, plus bas ${eur(Math.min(...vs))}.`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(desc)}">
     ${solid ? `<path d="${solid}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` : ''}
     ${dashed ? `<path class="chart__est-line" d="${dashed}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}
     ${dots}${labels}
@@ -383,7 +411,7 @@ function priceDateHtml(card) {
   if (isStale(card)) {
     return `<p class="dt-date dt-date--stale" role="note">${d ? `Ancienne cote du ${esc(fmtDate(d))}` : 'Cote ancienne, non datée'} : ce n'est pas le prix actuel. Vérifiez sur Cardmarket.</p>`;
   }
-  if (d) return `<p class="dt-date">Prix Cardmarket du ${esc(fmtDate(d))}</p>`;
+  if (d) return `<p class="dt-date">Cote Cardmarket du ${esc(fmtDate(d))}</p>`;
   return card.priceLive && Number.isFinite(card.mainPrice) ? '<p class="dt-date">Cote Cardmarket du jour</p>' : '';
 }
 /** Mention courte pour les listes : « cote 11/2025 » quand le prix affiché est ancien. */
@@ -399,11 +427,11 @@ const setLine = (card) => `${esc(card.set || '')}${card.setCode ? ` (${esc(card.
 /* Périodes de l'historique Cardmarket (data/history, js/history.js) ; « 7 j » / « 30 j » gardent les libellés
    des cours tirés des moyennes du price guide, utilisés quand l'archive n'a rien pour la carte. */
 const HIST_PERIODS = [
-  { id: '7j', label: '7 j', days: 7, title: 'Cours Cardmarket · 7 jours', span: 'sur 7 j' },
-  { id: '30j', label: '30 j', days: 30, title: 'Cours Cardmarket · 30 jours', span: 'sur 30 j' },
-  { id: '6m', label: '6 mois', days: 182, title: 'Cours Cardmarket · 6 mois', span: 'sur 6 mois' },
-  { id: '1a', label: '1 an', days: 365, title: 'Cours Cardmarket · 1 an', span: 'sur 1 an' },
-  { id: 'all', label: 'Tout', days: Infinity, title: 'Cours Cardmarket · tout l\'historique', span: '' },
+  { id: '7j', label: '7 j', days: 7, title: 'Évolution de la cote · 7 jours', span: 'sur 7 j' },
+  { id: '30j', label: '30 j', days: 30, title: 'Évolution de la cote · 30 jours', span: 'sur 30 j' },
+  { id: '6m', label: '6 mois', days: 182, title: 'Évolution de la cote · 6 mois', span: 'sur 6 mois' },
+  { id: '1a', label: '1 an', days: 365, title: 'Évolution de la cote · 1 an', span: 'sur 1 an' },
+  { id: 'all', label: 'Tout', days: Infinity, title: 'Évolution de la cote · tout l\'historique', span: '' },
 ];
 const dayMs = (d) => Date.parse(`${d}T12:00:00Z`);
 const shortDate = (d) => fmtDate(d).replace(/\/\d{4}$/, '');
@@ -418,8 +446,13 @@ function historySeries(card, item) {
   // dernier relevé du jour de la fiche : valeur exacte de la fiche (l'archive tolère 2 % d'écart)
   const fin = finishList(card).find((f) => f.id === chartFinish(card, item));
   const cur = fin ? fin.price : card.mainPrice;
+  // le graphique finit sur la cote affichée au-dessus (même chiffre), même si l'archive avait une estimation ce jour-là
+  if (Number.isFinite(cur) && cur > 0 && card.priceDate) {
+    const end = pts[pts.length - 1];
+    if (end.d === card.priceDate) { end.v = cur; end.est = false; }
+    else if (card.priceDate > end.d) pts.push({ d: card.priceDate, v: cur });
+  }
   const last = pts[pts.length - 1];
-  if (!last.est && card.priceDate === last.d && Number.isFinite(cur) && cur > 0) last.v = cur;
   const end = dayMs(last.d);
   const multiYear = end - dayMs(pts[0].d) > 330 * 864e5;
   return HIST_PERIODS.map((per) => {
@@ -449,8 +482,8 @@ function chartSeries(card, item) {
   if (!out.length && t.length >= 2) {
     const i7 = t.findIndex((p) => /7 j$/.test(p.label));
     const has30 = /30 j$/.test(t[0].label);
-    if (has30 && i7 > 0 && t.length - i7 >= 2) out.push({ id: '7j', label: '7 j', title: 'Cours Cardmarket · 7 jours', pts: t.slice(i7), span: 'sur 7 j' });
-    out.push({ id: '30j', label: has30 ? '30 j' : 'Cours', title: has30 ? 'Cours Cardmarket · 30 jours' : 'Cours Cardmarket', pts: t, span: has30 ? 'sur 30 j' : '' });
+    if (has30 && i7 > 0 && t.length - i7 >= 2) out.push({ id: '7j', label: '7 j', title: 'Évolution de la cote · 7 jours', pts: t.slice(i7), span: 'sur 7 j' });
+    out.push({ id: '30j', label: has30 ? '30 j' : 'Cote', title: has30 ? 'Évolution de la cote · 30 jours' : 'Évolution de la cote', pts: t, span: has30 ? 'sur 30 j' : '' });
   }
   const h = Array.isArray(item?.history) ? item.history : [];
   if (h.length >= 2) {
@@ -498,7 +531,7 @@ function varHtml(series) {
   const p = ((b - a) / a) * 100;
   if (Math.abs(p) < 0.05) return `<span class="tag">= stable</span> <span class="dt-var__span">${esc(series.span)}</span>`;
   const up = p > 0;
-  return `<span class="tag tag--${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(p).toFixed(1).replace('.', ',')} %</span> <span class="dt-var__span">${esc(series.span)}</span>`;
+  return `<span class="tag tag--${up ? 'up' : 'down'}">${deltaHtml(p)}</span> <span class="dt-var__span">${esc(series.span)}</span>`;
 }
 
 /** Sélecteur qui retrouve « la même commande » après un nouvel affichage (focus clavier). */
@@ -534,17 +567,18 @@ function detailHtml(card, item) {
   const period = pickPeriod(series);
   const src = largeImage(card) || safeImage(card.image);
   const small = safeImage(card.image);
-  const img = src ? `<img src="${esc(src)}"${small && small !== src ? ` data-fallback="${esc(small)}"` : ''} alt="${esc(card.name)}">`
-    : `<div class="noimg big">${card.kind === 'sealed' ? '<span aria-hidden="true">▣</span>' : ''}</div>`;
-  const label = card.priceFrom ? 'À partir de' : 'Prix tendance';
+  const img = src ? `<img src="${esc(src)}"${small && small !== src ? ` data-fallback="${esc(small)}"` : ''} alt="${esc(mainName(card))}">`
+    : `<div class="noimg big">${card.kind === 'sealed' ? GLYPH.sealed : ''}</div>`;
+  const label = card.priceFrom ? 'À partir de' : 'Cote Cardmarket';
   const hasPrice = !card.light && Number.isFinite(heroPrice);
 
+  // prix pas encore là : on attend un peu (nouvel essai automatique), puis on le dit et on propose de réessayer
   const priceBlock = card.light
-    ? `<p class="dt-loading">Prix en cours de chargement…</p><button type="button" class="btn btn--sm" data-retry>Réessayer</button>`
-    : `<p class="price price--lg price--gold dt-price">${eur(heroPrice)}</p>
-       ${hasPrice ? '' : `<p class="dt-noprice">${card.offline
-        ? 'Prix momentanément indisponibles : le service des prix ne répond pas. Réessayez plus tard ou ouvrez Cardmarket.'
-        : 'Pas encore de prix Cardmarket pour cette version : ouvrez Cardmarket pour voir les offres.'}</p>`}`;
+    ? `<p class="dt-loading" role="status">${card.priceFailed ? 'Cote indisponible pour l\'instant : le service des prix ne répond pas ou la connexion est coupée.' : 'Cote en cours de chargement…'}</p><button type="button" class="btn btn--sm" data-retry>Réessayer</button>`
+    : hasPrice ? `<p class="price price--lg price--gold dt-price">${eur(heroPrice)}</p>`
+    : `<p class="dt-noprice">${card.offline
+        ? 'Cote indisponible pour l\'instant : le service des prix ne répond pas. Réessayez plus tard ou ouvrez Cardmarket.'
+        : 'Pas encore de cote Cardmarket pour cette version : ouvrez Cardmarket pour voir les offres.'}</p>`;
 
   const versions = fins.length >= 2 ? `<div class="dt-versions">
       <p class="dt-vlabel" id="dt-vlabel">${item ? 'Version de mon exemplaire' : 'Version'}</p>
@@ -557,23 +591,23 @@ function detailHtml(card, item) {
   const others = (card.prices || []).filter((p) => !p.main && Number.isFinite(p.value));
   const pricesRow = others.length ? dsecHtml('prices', 'Détails des prix', `${others[0].label} ${eur(others[0].value)}${others.length > 1 ? ` · +${others.length - 1}` : ''}`,
     `<div class="dsec__body"><table class="prices"><tbody>${(card.prices || []).map((p) => `<tr class="${p.main ? 'main' : ''}"><td>${esc(p.label)}</td><td>${eur(p.value)}</td></tr>`).join('')}</tbody></table>
-     <p class="note">Le prix tendance est la référence de Cardmarket ; les moyennes portent sur les ventes conclues.</p></div>`) : '';
+     <p class="note">La cote est le prix tendance de Cardmarket, la référence pour une carte Near Mint. Les moyennes portent sur les ventes conclues et peuvent inclure d'autres états ou versions : elles peuvent donc s'en écarter.</p></div>`) : '';
   const editionsRow = card.editions?.length ? dsecHtml('editions', 'Éditions', String(card.editions.length),
     `<div class="dsec__body"><ul class="editions">${card.editions.slice(0, 40).map((e) => `<li><span>${esc(e.name)}</span><span>${esc(e.code)} · ${esc(e.rarity)}</span></li>`).join('')}</ul></div>`) : '';
 
   const bar = item
     ? `<div class="dt-owned" role="group" aria-label="Dans ma collection">
-        <button type="button" class="stepper__btn" data-qty="-1" aria-label="Retirer un exemplaire">−</button>
-        <span class="dt-owned__val"><span class="dt-owned__n">${ICON.check}×${item.qty}</span><span class="dt-owned__label">Dans ma collection</span></span>
-        <button type="button" class="stepper__btn" data-qty="1" aria-label="Ajouter un exemplaire">+</button>
+        <button type="button" class="stepper__btn" data-qty="-1" aria-label="Retirer un exemplaire" aria-describedby="dt-qty">−</button>
+        <span class="dt-owned__val" id="dt-qty"><span class="dt-owned__n">${ICON.check}×${item.qty}</span><span class="dt-owned__label">Dans ma collection</span></span>
+        <button type="button" class="stepper__btn" data-qty="1" aria-label="Ajouter un exemplaire" aria-describedby="dt-qty">+</button>
       </div>`
     : `<button type="button" class="btn primary dt-add" data-add>${ICON.plus}<span>Ajouter<span class="dt-add__long"> à ma collection</span></span></button>`;
 
   return `<div class="sheet-inner">
     <div class="sheet-top">
       <div>
-        <h2 id="detail-title">${esc(card.name)}</h2>
-        ${frLine(card, 'alt-name dt-alt-name')}
+        <h2 id="detail-title">${esc(mainName(card))}</h2>
+        ${origLine(card, 'alt-name dt-alt-name')}
         <p>${setLine(card)}${card.rarity ? ' · ' + esc(card.rarity) : ''}</p>
       </div>
       <button type="button" class="icon-btn icon-btn--round close" data-close aria-label="Fermer la fiche">${ICON.close}</button>
@@ -597,7 +631,7 @@ function detailHtml(card, item) {
       ${card.editions ? '' : `<button type="button" class="dt-rowbtn" data-editions><span>Autres éditions de cette carte</span>${ICON.chev}</button>`}
     </div>
     ${card.priceFrom ? '<p class="note">Yu-Gi-Oh! : prix de la réédition la moins chère sur Cardmarket. Une édition rare peut valoir bien plus : vérifiez le code d\'édition imprimé sur votre carte.</p>' : ''}
-    <p class="note">Prix Cardmarket en euros${priceWhen(card)}, via ${card.kind === 'sealed' ? 'le price guide Cardmarket' : esc(card.priceSource || PRICE_SOURCE[card.game])}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
+    <p class="note">Cote Cardmarket en euros${priceWhen(card)}, via ${esc(sourceLabel(card))}. Vérifiez l'édition, la langue et l'état sur Cardmarket avant d'acheter ou de vendre.</p>
     <div class="dt-bar">
       <a class="btn dt-cm" href="${esc(safeUrl(card.cardmarketUrl, card))}" target="_blank" rel="noopener noreferrer"><span class="dt-cm__txt">Cardmarket</span>${ICON.ext}<span class="visually-hidden"> (nouvel onglet)</span></a>
       ${bar}
@@ -675,7 +709,7 @@ function detailClick(e, card) {
       ...(card.kind === 'sealed' || innerWidth < 380 ? [] : [{ label: 'Préciser', onClick: () => { // petits écrans : pas la place pour 2 actions
         if (!dlg.open || detailUI.key !== k) return;
         const d = $('#detail details[data-dsec="my-copy"]');
-        if (d) { d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' }); d.querySelector('select, input')?.focus({ preventScroll: true }); }
+        if (d) { d.open = true; revealTop(d); d.querySelector('select, input')?.focus({ preventScroll: true }); }
       } }]),
     ] });
     return;
@@ -707,7 +741,7 @@ function detailClick(e, card) {
   const retry = e.target.closest('[data-retry]');
   if (retry) {
     retry.disabled = true; retry.textContent = 'Chargement…';
-    refreshCard(card).then((full) => {
+    withTimeout(refreshCard(card), 15000).then((full) => {
       if (!full) throw new Error('introuvable');
       if (card.printLang) for (const k of ['printLang', 'image', 'imageLarge', 'imageEn', 'imageEnLarge', 'nameFr', 'setFr', 'numberFr', 'imageFr', 'imageFrLarge', 'tcgdexId', 'priceNote']) if (card[k] !== undefined) full[k] = card[k];
       replaceCard(card, full);
@@ -716,7 +750,12 @@ function detailClick(e, card) {
       const b = state.batch.find((x) => x.key === keyOf(full));
       if (b) { b.card = full; saveBatch(); }
       if (dlg.open && detailUI.key === keyOf(full)) openDetail(full);
-    }).catch(() => { if (retry.isConnected) { retry.disabled = false; retry.textContent = 'Réessayer'; } });
+    }).catch(() => {
+      // échec ou délai dépassé : « Cote en cours de chargement… » ne reste pas affiché indéfiniment
+      card.priceFailed = true;
+      if (dlg.open && detailUI.key === keyOf(card)) openDetail(card, { focus: '[data-retry]' });
+      else if (retry.isConnected) { retry.disabled = false; retry.textContent = 'Réessayer'; }
+    });
     return;
   }
   if (e.target.closest('[data-editions]')) { dlg.close(); showView('scan'); if (card.game !== state.game) setGame(card.game); runSearch(card.name.replace(/ \(.*\)$/, '')); return; }
@@ -726,6 +765,10 @@ function detailClick(e, card) {
     if (!it) return;
     const d = Number(q.dataset.qty);
     if (it.qty + d <= 0) {
+      // dernier exemplaire : ce qu'on a saisi (notes, prix d'achat, gradation, alerte) disparaît avec lui → on demande
+      const saisi = [it.notes && 'vos notes', Number.isFinite(it.buyPrice) && 'le prix d\'achat', it.graded && 'la gradation',
+        (it.alert?.above || it.alert?.below) && 'l\'alerte de prix'].filter(Boolean);
+      if (saisi.length && !confirm(`Retirer ${mainName(card)} de votre collection ? ${saisi.join(', ').replace(/, ([^,]*)$/, ' et $1')} seront effacés.`)) return;
       state.collection = state.collection.filter((x) => x !== it);
       saveCollection();
       openDetail(card, { focus: '[data-add]' });
@@ -790,7 +833,7 @@ async function runSearch(text) {
   $('#search-input').value = text;
   closePeek();
   const seq = ++state.searchSeq;
-  setStatus(`Recherche des prix pour « ${text} »…`);
+  setStatus(`Recherche de « ${text} »…`);
   $('#results').setAttribute('aria-busy', 'true');
   try {
     const results = await searchCards(state.game, text);
@@ -806,10 +849,11 @@ async function runSearch(text) {
     console.error(e);
     state.results = []; state.resultsNotice = '';
     const busy = e.status === 429;
-    $('#results').innerHTML = `<div class="empty"><p class="empty__title">${busy ? 'Trop de recherches d\'un coup' : `Les prix ${esc(GAME_LABEL[state.game])} ne répondent pas`}</p>
-      <p class="empty__text">${esc(e.status !== undefined && e.message ? e.message : 'Le service de prix est momentanément indisponible ou la connexion est coupée.')}</p>
+    const offline = navigator.onLine === false;
+    $('#results').innerHTML = `<div class="empty"><p class="empty__title">${busy ? 'Trop de recherches d\'un coup' : offline ? 'Pas de connexion' : `Les cotes ${esc(GAME_LABEL[state.game])} ne répondent pas`}</p>
+      <p class="empty__text">${esc(offline ? 'Vérifiez le Wi-Fi ou les données mobiles, puis réessayez.' : e.status !== undefined && e.message ? e.message : 'Le service des prix est momentanément indisponible ou la connexion est coupée.')}</p>
       <button type="button" class="btn" data-retry-search="${esc(text)}">Réessayer</button></div>`;
-    setStatus('Recherche impossible pour le moment.');
+    setStatus(offline ? 'Pas de connexion : recherche impossible.' : 'Recherche impossible pour le moment.');
     revealTop($('#search-form'));
   } finally {
     if (seq === state.searchSeq) $('#results').removeAttribute('aria-busy');
@@ -830,6 +874,7 @@ function focusSearch(prefill) {
 // Reconnaissance incertaine : carrousel de 2 à 4 candidates (extension + n°) et « Chercher par nom ».
 // Le scan continue derrière ; dès que l'utilisateur touche la feuille, elle est « épinglée » (scan et démo en pause).
 const peek = { cards: [], card: null, sure: false, finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+// fail : false | { why: 'nocard' | 'unknown' | 'error', msg?, other?: { game, name } } (carte d'un autre jeu reconnue)
 const PEEK_HOLD_MS = 3000; // pause du scan après un geste sur la feuille de résultat
 // durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
 const SLAM_MS = 900, PUNCH_MS = 700;
@@ -856,17 +901,38 @@ function renderPeek() {
   const now = performance.now();
   const slam = now - peek.slamAt < SLAM_MS;
   if (peek.fail) {
-    el.innerHTML = `<div class="peek peek--fail">${close}
-      <p class="peek__q">Carte non reconnue</p>
-      <p class="peek__text">Cadrez toute la carte, à plat et sans reflet, puis réessayez. Ou cherchez-la par son nom.</p>
-      <div class="peek__actions"><button type="button" class="btn" data-peek-search>Chercher par nom</button></div>
-    </div>`;
+    const f = typeof peek.fail === 'object' ? peek.fail : { why: 'unknown' };
+    const cur = GAME_LABEL[state.game];
+    if (f.other) {
+      const o = GAME_LABEL[f.other.game];
+      el.innerHTML = `<div class="peek peek--fail peek--other">${close}
+        <p class="peek__q">Carte ${esc(o)}, pas ${esc(cur)} ?</p>
+        <p class="peek__text">Cette carte ressemble à <b>${esc(f.other.name)}</b>, une carte ${esc(o)}. Le scanner cherche en ce moment dans les cartes ${esc(cur)}.</p>
+        <div class="peek__actions">
+          <button type="button" class="btn" data-peek-stay>Rester sur ${esc(cur)}</button>
+          <button type="button" class="btn primary" data-peek-game="${esc(f.other.game)}">Passer à ${esc(o)}</button>
+        </div>
+      </div>`;
+    } else {
+      const text = f.why === 'error' ? esc(f.msg || 'Une erreur est survenue, réessayez.')
+        : f.why === 'nocard' ? `Aucune carte repérée dans ${f.photo ? 'la photo' : 'l\'image'} (le scanner cherche des cartes <b>${esc(cur)}</b>). ${f.photo ? 'Photographiez la carte seule, en entier, à plat et bien éclairée.' : 'Remplissez le cadre avec la carte, posée à plat et bien éclairée.'}`
+          : `Vous scannez des cartes <b>${esc(cur)}</b>. Si c'est une carte d'un autre jeu, changez de jeu. Sinon, posez-la à plat, bien éclairée, sans reflet, et remplissez le cadre.${f.photo ? ' Astuce : recadrez la photo sur la carte seule.' : ''}`;
+      el.innerHTML = `<div class="peek peek--fail">${close}
+        <p class="peek__q">${f.why === 'error' ? 'Analyse impossible' : 'Carte non reconnue'}</p>
+        <p class="peek__text">${text}</p>
+        <div class="peek__actions">
+          <button type="button" class="btn" data-peek-pickgame>Changer de jeu</button>
+          <button type="button" class="btn primary" data-peek-search>Chercher par nom</button>
+        </div>
+      </div>`;
+    }
   } else if (peek.card) {
     const c = peek.card;
     const item = findItem(c);
     const fins = finishList(c);
     const f = fins.find((x) => x.id === peek.finish);
     const price = f ? f.price : c.mainPrice;
+    const confirm = !peek.sure && peek.cards.length === 1; // une seule candidate, pas assez ressemblante pour être sûre
     const found = peek.sure && Number.isFinite(peek.ms)
       ? `<p class="peek__found${slam ? ' is-new' : ''}">Carte <b>trouvée</b></p>` : '';
     if (peek.punch && !c.light && Number.isFinite(price)) { peek.punch = false; peek.punchAt = now; } // le prix frappe dès qu'il est connu
@@ -875,11 +941,11 @@ function renderPeek() {
       <div class="peek__main">
         <button type="button" class="peek__thumbbtn" data-peek-detail tabindex="-1" aria-hidden="true">${peekThumb(c, 'peek__thumb')}</button>
         <div class="peek__meta">
-          <p class="peek__eyebrow">${peek.sure ? 'Carte reconnue' : 'Votre choix'}${item ? ` <span class="tag tag--up">×${item.qty} en collection</span>` : ''}</p>
-          <h2 class="peek__name" id="peek-name">${esc(c.name)}</h2>
-          ${frLine(c, 'alt-name')}
+          <p class="peek__eyebrow">${peek.sure ? 'Carte reconnue' : confirm ? 'À confirmer' : 'Votre choix'}${item ? ` <span class="tag tag--up">×${item.qty} en collection</span>` : ''}</p>
+          <h2 class="peek__name" id="peek-name">${esc(mainName(c)).replace(/([.\-/])(?=\S)/g, '$1<wbr>')}</h2>
+          ${origLine(c, 'alt-name')}
           <p class="peek__set">${setLine(c)}</p>
-          <p class="peek__price price price--lg price--gold${punch ? ' is-punch' : ''}">${c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small>' : ''}${punch ? `<span class="peek__amount" data-v="${price}" aria-hidden="true">${eur(price)}</span><span class="visually-hidden">${eur(price)}</span>` : eur(price)}${staleTag(c)}`}</p>
+          <p class="peek__price price price--lg price--gold${punch ? ' is-punch' : ''}">${c.priceFail ? '<span class="peek__loading">Prix indisponible</span> <button type="button" class="peek__retry" data-peek-retry>Réessayer</button>' : c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small> ' : ''}${punch ? `<span class="peek__amount" data-v="${price}" aria-hidden="true">${eur(price)}</span><span class="visually-hidden">${eur(price)}</span>` : eur(price)}${staleTag(c)}`}</p>
         </div>
       </div>
       ${fins.length >= 2 ? `<div class="peek__chips" role="group" aria-label="Version">${fins.map((x) => `<button type="button" class="chip" data-peek-finish="${esc(x.id)}" aria-pressed="${x.id === peek.finish}">${esc(x.label)} <span class="dt-chip-price">${eur(x.price)}</span></button>`).join('')}</div>` : ''}
@@ -888,6 +954,7 @@ function renderPeek() {
         <button type="button" class="btn primary" data-peek-add aria-describedby="peek-name">${ICON.plus}Ajouter</button>
       </div>
       ${!peek.sure && peek.cards.length > 1 ? '<button type="button" class="peek__link" data-peek-back>‹ Autres possibilités</button>' : ''}
+      ${confirm ? '<button type="button" class="peek__link" data-peek-search>Ce n\'est pas elle ? Chercher par nom</button>' : ''}
     </div>`;
   } else {
     el.innerHTML = `<div class="peek peek--pick${slam ? ' is-new' : ''}">${close}
@@ -895,8 +962,8 @@ function renderPeek() {
       <ul class="peek__carousel" aria-labelledby="peek-q">${peek.cards.map((c, i) => `<li><button type="button" class="cand" data-cand="${i}">
           ${peekThumb(c, 'cand__img')}
           <span class="cand__code">${esc(c.setCode || c.set || '')}${c.number ? ` · ${esc(c.number)}` : ''}</span>
-          <span class="cand__name">${esc(c.name)}</span>
-          <span class="cand__price price price--sm">${c.light ? '…' : eur(c.mainPrice)}</span>
+          <span class="cand__name">${esc(mainName(c))}</span>
+          <span class="cand__price price price--sm">${c.priceFail ? '—' : c.light ? '…' : eur(c.mainPrice)}</span>
         </button></li>`).join('')}</ul>
       <button type="button" class="peek__link" data-peek-search>Aucune de ces cartes ? Chercher par nom</button>
     </div>`;
@@ -939,7 +1006,7 @@ function flashCamera() {
   flashCamera.t = setTimeout(() => cam.classList.remove('hit'), 900);
 }
 function focusKeyPeek(el) {
-  for (const a of ['data-peek-add', 'data-peek-detail', 'data-peek-finish', 'data-cand', 'data-peek-close', 'data-peek-search', 'data-peek-back']) {
+  for (const a of ['data-peek-add', 'data-peek-detail', 'data-peek-finish', 'data-cand', 'data-peek-close', 'data-peek-search', 'data-peek-back', 'data-peek-retry', 'data-peek-pickgame', 'data-peek-game', 'data-peek-stay']) {
     if (el.hasAttribute(a)) return `[${a}="${CSS.escape(el.getAttribute(a))}"]`;
   }
   return null;
@@ -949,12 +1016,17 @@ function showPeek(cards, { sure, ms = null }) {
   const prev = peek.card || peek.cards[0];
   peek.fresh = !(prev && cards[0] && keyOf(prev) === keyOf(cards[0]) && peek.sure === sure);
   peek.cards = cards; peek.sure = sure; peek.fail = false; peek.finish = null; peek.ms = ms;
-  peek.card = sure ? cards[0] : null;
+  peek.card = sure || cards.length === 1 ? cards[0] : null; // une seule candidate : affichée, marquée « À confirmer »
   if (peek.fresh) peek.slamAt = performance.now();
   if (peek.fresh && sure) { peek.punch = true; flashCamera(); }
   renderPeek();
 }
-function showPeekFail() { peek.cards = []; peek.card = null; peek.fail = true; renderPeek(); }
+function showPeekFail(fail = { why: 'unknown' }) {
+  const same = JSON.stringify(peek.fail) === JSON.stringify(fail);
+  peek.cards = []; peek.card = null; peek.fail = fail;
+  if (!same) peek.slamAt = performance.now();
+  renderPeek();
+}
 
 /** Ferme la feuille ; `resume` : le scan et la démo reprennent. */
 function closePeek({ restoreFocus = false } = {}) {
@@ -963,7 +1035,7 @@ function closePeek({ restoreFocus = false } = {}) {
   peek.cards = []; peek.card = null; peek.fail = false; peek.finish = null;
   if (peek.pinned) { peek.pinned = false; if (!$('#detail').open) state.demoCtl?.resume(); }
   renderPeek();
-  if (had && (inside || restoreFocus)) ($('#btn-scan').disabled ? $('#btn-find') : $('#btn-scan')).focus({ preventScroll: true });
+  if (had && (inside || restoreFocus)) (shutterOff() ? $('#btn-find') : $('#btn-scan')).focus({ preventScroll: true });
 }
 function pinPeek(e) {
   if ($('#scan-sheet').hidden) return;
@@ -984,14 +1056,27 @@ function replaceCard(old, full) {
   if (was) renderPeek();
 }
 
+/** Prix d'une carte reconnue (15 s au plus) ; en cas d'échec la carte est marquée « Prix indisponible » (bouton Réessayer). */
+async function loadPrice(c, fr, game = c.game, seq = state.searchSeq) {
+  try {
+    const full = await withTimeout(fetchCard(game, c.id, c.imageId), 15000);
+    if (seq !== state.searchSeq) return;
+    if (full) replaceCard(c, applyFr(full, fr));
+    else replaceCard(c, { ...c, priceFail: true, _fr: fr });
+  } catch (e) {
+    console.warn(e);
+    if (seq === state.searchSeq) replaceCard(c, { ...c, priceFail: true, _fr: fr });
+  }
+}
+
 function peekAdd() {
   const c = peek.card;
   if (!c) return;
   const wasNew = !findItem(c);
   addToCollection(c, { ...(peek.finish ? { finish: peek.finish } : {}), ...(c.printLang ? { lang: c.printLang } : {}) }); // impression reconnue (ex. française)
   if (!state.demo) navigator.vibrate?.(40);
-  toast(`Ajoutée : ${c.name}`, { tone: 'success', action: 'Annuler', onAction: () => undoAdd(c, wasNew) });
-  setStatus(`Ajoutée à la collection : ${c.name}. Montrez la carte suivante.`);
+  toast(`Ajoutée : ${mainName(c)}`, { tone: 'success', action: 'Annuler', onAction: () => undoAdd(c, wasNew) });
+  setStatus(`Ajoutée${state.demo ? ' (démo, rien n\'est enregistré)' : ' à la collection'} : ${mainName(c)}. Montrez la carte suivante.`);
   closePeek({ restoreFocus: true });
 }
 
@@ -1005,6 +1090,14 @@ $('#scan-sheet').addEventListener('click', (e) => {
   if (t.hasAttribute('data-peek-add')) return peekAdd();
   if (t.hasAttribute('data-peek-detail')) { if (peek.card) openDetail(peek.card); return; }
   if (t.hasAttribute('data-peek-search')) return focusSearch(peek.cards[0]?.name.replace(/ \(.*\)$/, '') || $('#search-input').value);
+  if (t.hasAttribute('data-peek-pickgame')) { closePeek(); $('#game-picker-btn').click(); return; }
+  if (t.dataset.peekGame) { const g = t.dataset.peekGame; closePeek(); switchGame(g); return; }
+  if (t.hasAttribute('data-peek-stay')) { scan.dismissed = peek.fail?.other?.game || null; closePeek({ restoreFocus: true }); return; }
+  if (t.hasAttribute('data-peek-retry')) {
+    const c = peek.card;
+    if (c) { const { _fr, ...rest } = c; const light = { ...rest, priceFail: false }; replaceCard(c, light); loadPrice(light, _fr); }
+    return;
+  }
   if (t.hasAttribute('data-peek-back')) { peek.card = null; peek.finish = null; renderPeek(); $('#scan-sheet [data-cand]')?.focus(); return; }
   if (t.dataset.peekFinish) { peek.finish = peek.finish === t.dataset.peekFinish ? null : t.dataset.peekFinish; renderPeek(); return; }
   if (t.dataset.cand) {
@@ -1024,30 +1117,83 @@ function stopCamera() {
   $('#btn-torch').hidden = true;
 }
 
+/** Déclencheur : actif seulement avec une image à analyser. Inactif, il reste focalisable et dit pourquoi. */
+const shutterOff = () => $('#btn-scan').getAttribute('aria-disabled') === 'true';
+function setShutter(on) {
+  const b = $('#btn-scan');
+  b.disabled = false;
+  b.setAttribute('aria-disabled', String(!on));
+  if (on) b.removeAttribute('title'); else b.title = 'Activez la caméra ou la démo pour scanner';
+}
+
+/** Quitte la démo lancée par le bouton : la collection et la rafale réelles reviennent (rien n'a été écrit). */
+function leaveDemo() {
+  const was = state.demo;
+  state.demoCtl?.stop(); state.demoCtl = null;
+  state.demo = false; app.demo = DEMO_URL;
+  $('.camera').classList.remove('demo');
+  $('#demo-bar').hidden = true;
+  if (was && !DEMO_URL) {
+    state.collection = readList(STORE_KEY);
+    state.batch = readList(BATCH_KEY);
+    renderCollection(); renderBatch();
+    emit('collection:change', { items: state.collection });
+  }
+  return was;
+}
+
 function startDemoMode() {
   stopCamera();
   state.demoCtl?.stop();
   state.demo = true;
+  app.demo = true; // la démo n'écrit rien sur le téléphone, même lancée par le bouton
   state.demoCtl = startDemo($('#demo-canvas'), state.game);
   $('.camera').classList.add('live', 'demo');
-  $('#btn-scan').disabled = false; $('#btn-scan').removeAttribute('title');
-  scan.shownId = null;
+  $('#demo-bar').hidden = false;
+  $('#btn-demo-quit').hidden = window.self !== window.top; // démo intégrée à la page « Découvrir » : pas de caméra à rejoindre
+  setShutter(true);
+  scan.shownId = null; resetUnsure();
   prepareBase().then(startAutoScan);
 }
 
+/** « Quitter la démo » : retour à l'écran de la caméra (rien n'a été enregistré). */
+function stopDemoMode() {
+  pauseAutoScan();
+  closePeek();
+  leaveDemo();
+  drawQuad(null);
+  $('.camera').classList.remove('live', 'found', 'unsure');
+  setShutter(false);
+  setStatus('Démo terminée : rien n\'a été enregistré. Activez la caméra pour scanner vos cartes.');
+  $('#btn-start-cam').focus({ preventScroll: true });
+}
+
+const CAMERA_ERRORS = {
+  NotAllowedError: "Accès à la caméra refusé. Autorisez la caméra pour ce site dans les réglages du navigateur, puis touchez « Activer la caméra ». Vous pouvez aussi importer une photo.",
+  SecurityError: "Accès à la caméra refusé. Autorisez la caméra pour ce site dans les réglages du navigateur, ou importez une photo.",
+  NotFoundError: "Aucune caméra trouvée sur cet appareil. Importez une photo à la place.",
+  NotReadableError: "La caméra est déjà utilisée par une autre appli. Fermez-la, puis touchez « Activer la caméra ».",
+  AbortError: "La caméra n'a pas pu démarrer. Touchez « Activer la caméra » pour réessayer.",
+};
+
 async function startCamera() {
-  state.demoCtl?.stop(); state.demo = false; $('.camera').classList.remove('demo');
+  leaveDemo();
   stopCamera();
   if (!navigator.mediaDevices?.getUserMedia) {
     setStatus("La caméra n'est pas disponible ici (il faut une page en HTTPS). Importez une photo à la place.");
     return;
   }
+  setStatus('Ouverture de la caméra…');
   try {
-    state.stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-      audio: false,
-    });
+    const ask = (video) => navigator.mediaDevices.getUserMedia({ video, audio: false });
+    try {
+      state.stream = await ask({ facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } });
+    } catch (e) { // contraintes refusées par certains téléphones : on redemande sans exigence de taille
+      if (e?.name !== 'OverconstrainedError' && e?.name !== 'TypeError') throw e;
+      state.stream = await ask({ facingMode: 'environment' });
+    }
     const video = $('#video');
+    video.muted = true; video.playsInline = true; // iOS : lecture en ligne, sans son, sinon pas d'image
     video.srcObject = state.stream;
     state.track = state.stream.getVideoTracks()[0];
     // mise au point continue (utile de près, dans le support) et lampe si le téléphone les propose
@@ -1056,20 +1202,31 @@ async function startCamera() {
     $('#btn-torch').hidden = !caps.torch;
     $('#btn-torch').setAttribute('aria-pressed', 'false');
     await video.play();
+    // première image réellement disponible (getImageData sur une vidéo pas prête donne une image noire)
+    if (video.readyState < 2 || !video.videoWidth) {
+      await withTimeout(new Promise((ok) => video.addEventListener('loadeddata', ok, { once: true })), 6000)
+        .catch(() => { throw Object.assign(new Error('no-frame'), { name: 'NoFrame' }); });
+    }
     $('.camera').classList.add('live');
-    $('#btn-scan').disabled = false; $('#btn-scan').removeAttribute('title');
+    setShutter(true);
+    resetUnsure();
     await prepareBase();
     startAutoScan();
   } catch (e) {
     console.error(e);
-    setStatus("Accès à la caméra refusé. Autorisez-le dans le navigateur, ou importez une photo.");
+    stopCamera();
+    setStatus(e?.name === 'NoFrame' ? "La caméra ne renvoie aucune image. Fermez les autres applis qui l'utilisent, puis réessayez, ou importez une photo."
+      : CAMERA_ERRORS[e?.name] || `La caméra n'a pas pu démarrer (${e?.name || 'erreur inconnue'}). Réessayez, ou importez une photo.`);
+    dbg({ error: `caméra : ${e?.name || ''} ${e?.message || ''}` });
   }
 }
 
 /** Source d'image active : la caméra, ou la table virtuelle du mode démo. */
 function source() {
   if (state.demo) { const c = $('#demo-canvas'); return { el: c, w: c.width, h: c.height }; }
-  const v = $('#video'); return { el: v, w: v.videoWidth, h: v.videoHeight };
+  const v = $('#video');
+  if (v.readyState < 2) return { el: v, w: 0, h: 0 }; // pas encore d'image décodée
+  return { el: v, w: v.videoWidth, h: v.videoHeight };
 }
 
 /** Zone du cadre de visée en coordonnées de la source (gestion de object-fit: cover). */
@@ -1081,16 +1238,20 @@ function frameInVideo({ el, w: vw, h: vh }) {
   return [(fr.left - vr.left - ox) / scale, (fr.top - vr.top - oy) / scale, fr.width / scale, fr.height / scale];
 }
 
-/** Dessine le contour de la carte détectée par-dessus la vidéo. */
-function drawQuad(quad, { zone = false } = {}) {
+/**
+ * Dessine le contour de la carte détectée par-dessus la vidéo.
+ * Plein vert : carte reconnue. Pointillés clairs : bords vus, carte pas (encore) reconnue. Pointillés dorés : zone mémorisée (rafale).
+ */
+function drawQuad(quad, { zone = false, ok = false } = {}) {
   const src = source(), cv = $('#overlay');
   const r = src.el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
   const ctx = cv.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, r.width, r.height);
-  $('.camera').classList.toggle('found', !!quad && !zone);
-  if (!quad) return;
+  $('.camera').classList.toggle('found', !!quad && !zone && ok);
+  $('.camera').classList.toggle('unsure', !!quad && !zone && !ok);
+  if (!quad || !src.w) return;
   const scale = Math.max(r.width / src.w, r.height / src.h);
   const ox = (r.width - src.w * scale) / 2, oy = (r.height - src.h * scale) / 2;
   ctx.beginPath();
@@ -1099,6 +1260,11 @@ function drawQuad(quad, { zone = false } = {}) {
   ctx.lineJoin = 'round';
   if (zone) { // zone mémorisée du mode support : contour discret en pointillés
     ctx.setLineDash([8, 6]); ctx.strokeStyle = 'rgba(242, 181, 68, 0.8)'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+    return;
+  }
+  if (!ok) { // bords vus, carte pas reconnue : pointillés blancs sur trait sombre (lisible sur tout fond)
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; ctx.stroke();
+    ctx.setLineDash([10, 8]); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'; ctx.stroke(); ctx.setLineDash([]);
     return;
   }
   ctx.fillStyle = 'rgba(92, 200, 160, 0.18)';
@@ -1124,57 +1290,225 @@ function nameGap(matches) {
   const other = matches.find((m) => m.meta[1] !== b.meta[1]);
   return other ? other.score - b.score : 512 - b.score;
 }
-const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: null, misses: 0 };
+/** Reconnue avec assurance : score franc, ou score moyen mais nettement devant toute autre carte (photo réelle : reflets, flou, angle). */
+const isConfident = (matches) => !!matches[0] && (matches[0].score <= SURE || (matches[0].score <= MAYBE && nameGap(matches) >= GAP_OK));
+
+const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: null, misses: 0,
+  // carte vue mais pas reconnue : aide après 3 s, feuille d'échec après 6 s (ux C1)
+  unsureSince: 0, noQuad: 0, hinted: false, failShown: false,
+  // autre jeu : une base étrangère testée par image, à tour de rôle ; proposition après 2 images concordantes
+  probeIdx: 0, otherLast: null, otherShown: null, dismissed: null, probeMs: null,
+  lastPhoto: null, // empreintes de la dernière analyse manuelle (déclencheur, photo) : réutilisées après un changement de jeu
+};
+const UNSURE_HINT_MS = 3000, UNSURE_FAIL_MS = 6000, PROBE_AFTER_MS = 1200;
+
+function resetUnsure() {
+  scan.unsureSince = 0; scan.noQuad = 0; scan.hinted = false; scan.failShown = false; scan.otherLast = null; scan.otherGame = null;
+  $('#batch-hud-msg') && ($('#batch-hud-msg').hidden = true);
+}
+
+/* ---------- Diagnostic à l'écran (?debug) : à envoyer en capture quand le scan ne marche pas ---------- */
+const dbgState = {};
+function dbg(info) {
+  if (!DEBUG) return;
+  Object.assign(dbgState, info);
+  let el = $('#scan-debug');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'scan-debug'; el.className = 'scan-debug';
+    el.innerHTML = '<canvas width="126" height="176" aria-label="Carte redressée vue par l\'analyse"></canvas><pre></pre>';
+    $('.scan-stage').prepend(el);
+  }
+  const d = dbgState, g = state.game;
+  const base = baseSize(g) ? `${baseSize(g)} cartes` : baseError(g) ? `ERREUR : ${baseError(g)}` : 'en chargement…';
+  el.querySelector('pre').textContent = [
+    `Jeu : ${GAME_LABEL[g]} · base : ${base}`,
+    `Source : ${d.src || '—'}`,
+    `Luminosité : ${Number.isFinite(d.luma) ? Math.round(d.luma) : '—'}${d.black ? ' (IMAGE NOIRE)' : ''} · bords : ${d.quad == null ? '—' : d.quad ? 'oui' : 'non'}`,
+    `Meilleure : ${d.best || '—'}`,
+    `Analyse : ${Number.isFinite(d.ms) ? `${Math.round(d.ms)} ms` : '—'}${d.other ? ` · autre jeu : ${d.other}` : ''}`,
+    d.error ? `Erreur : ${d.error}` : '',
+    `${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`,
+  ].filter(Boolean).join('\n');
+  if (info.view) {
+    const cx = el.querySelector('canvas').getContext('2d');
+    cx.drawImage(info.view, 0, 0, 126, 176);
+  }
+}
+if (DEBUG) {
+  window.addEventListener('error', (e) => dbg({ error: e.message }));
+  window.addEventListener('unhandledrejection', (e) => dbg({ error: String(e.reason?.message || e.reason) }));
+  queueMicrotask(() => dbg({}));
+}
+const dbgBest = (m) => (m[0] ? `${m[0].meta[1]} · score ${m[0].score} · écart ${nameGap(m)}${isConfident(m) ? ' · SÛRE' : ''}` : 'aucune');
+
+/**
+ * Cherche la carte dans les autres jeux (bases chargées à la demande, une seule fois).
+ * all=false : une seule base étrangère par image, et seulement si elle est déjà chargée (sinon on lance le
+ * chargement en tâche de fond) : le scan continu reste fluide. Renvoie { game, meta, score } ou null.
+ */
+async function probeOtherGames(hashes, cur, { all = false } = {}) {
+  const others = GAMES.filter((g) => g !== state.game && g !== scan.dismissed);
+  if (!others.length || !hashes.length || (!all && scan.probing)) return null;
+  scan.probing = true;
+  try { return await probeList(others, hashes, cur, all); } finally { scan.probing = false; }
+}
+async function probeList(others, hashes, cur, all) {
+  let list = others;
+  if (!all) {
+    // bases pas encore chargées : téléchargées en tâche de fond ; on n'en teste qu'une par image, déjà prête,
+    // de préférence celle qui a reconnu la carte à l'image précédente (confirmation)
+    for (const g of others) if (!baseSize(g) && !baseError(g)) loadBase(g).catch(() => null);
+    const loaded = others.filter((g) => baseSize(g));
+    if (!loaded.length) return null;
+    const focus = scan.otherGame && loaded.includes(scan.otherGame) ? scan.otherGame : loaded[scan.probeIdx++ % loaded.length];
+    list = [focus];
+  }
+  const from = state.game;
+  for (const g of list) {
+    if (!baseSize(g)) {
+      await loadBase(g).catch(() => null);
+      if (!baseSize(g)) continue;
+    }
+    const t0 = performance.now();
+    const ms = await recognize(g, hashes);
+    scan.probeMs = performance.now() - t0;
+    dbg({ other: `${GAME_LABEL[g]} ${ms[0] ? `${ms[0].meta[1]} ${ms[0].score}` : '—'} (${Math.round(scan.probeMs)} ms)` });
+    if (from !== state.game) return null;
+    // l'autre jeu doit reconnaître la carte avec assurance, et bien mieux que le jeu choisi
+    if (isConfident(ms) && ms[0].score <= MAYBE - 10 && (!cur || ms[0].score <= cur.score - 25)) return { game: g, meta: ms[0].meta, score: ms[0].score };
+  }
+  return null;
+}
+
+/** Propose de passer au jeu reconnu (feuille en mode « Une carte », message à action en rafale). */
+function proposeGame(other) {
+  scan.otherShown = other.meta[0];
+  const o = GAME_LABEL[other.game];
+  setStatus(`Cette carte ressemble à une carte ${o} (${other.meta[1]}). Le scanner cherche dans les cartes ${GAME_LABEL[state.game]}.`);
+  if (state.support) toast(`Carte ${o} repérée : ${other.meta[1]}`, { action: `Passer à ${o}`, onAction: () => switchGame(other.game) });
+  else if (!peek.pinned || peek.fail) showPeekFail({ why: 'unknown', other: { game: other.game, name: other.meta[1] } });
+}
+
+/** Change de jeu depuis le scanner ; « Annuler » revient au jeu précédent (sans réanalyse). */
+function switchGame(game) {
+  const prev = state.game;
+  setGame(game);
+  toast(`Jeu choisi : ${GAME_LABEL[game]}`, { action: 'Annuler', onAction: () => { scan.lastPhoto = null; setGame(prev); scan.dismissed = game; } });
+}
+// nouveau jeu (sélecteur, feuille d'échec, accueil) : la dernière photo ou le dernier déclenchement est réanalysé
+on('game:change', ({ game }) => {
+  const photo = scan.lastPhoto;
+  scan.lastPhoto = null; scan.otherShown = null; scan.dismissed = null; scan.shownId = null;
+  resetUnsure();
+  if (!photo || Date.now() - photo.t > 120000) return; // photo de plus de 2 min : sans rapport
+  recognize(game, photo.hashes).then((matches) => {
+    if (state.game === game) return showMatches(matches, { ms: photo.ms, quad: photo.quad, hashes: photo.hashes, photo: photo.photo });
+  }).catch((e) => { setStatus(e.message || 'Une erreur est survenue, réessayez.'); showPeekFail({ why: 'error', msg: e.message }); });
+});
+
+/** Carte vue (bords détectés) mais pas reconnue, en continu : aide progressive et recherche dans les autres jeux. */
+function noteUnsure(quad, hashes, best) {
+  if (!quad) { // plus de carte dans l'image : on repart de zéro (un fond vide ne déclenche rien)
+    if (++scan.noQuad >= 3) resetUnsure();
+    return;
+  }
+  scan.noQuad = 0;
+  const now = performance.now();
+  scan.unsureSince ||= now;
+  const t = now - scan.unsureSince, cur = GAME_LABEL[state.game];
+  if (t >= PROBE_AFTER_MS && GAMES.length > 1) {
+    probeOtherGames(hashes, best).then((o) => {
+      if (!o) { scan.otherGame = null; return; }
+      if (o.meta[0] !== scan.otherLast) { scan.otherLast = o.meta[0]; scan.otherGame = o.game; return; } // attendre une 2e image concordante
+      if (o.meta[0] !== scan.otherShown) proposeGame(o);
+    }).catch((e) => console.warn(e));
+  }
+  if (t >= UNSURE_HINT_MS && !scan.hinted && (!scan.otherLast || scan.otherLast !== scan.otherShown)) {
+    scan.hinted = true;
+    setStatus(`Carte repérée, mais pas reconnue parmi les cartes ${cur}. Rapprochez-vous, évitez les reflets, ou changez de jeu si ce n'est pas une carte ${cur}.`);
+  }
+  if (t >= UNSURE_FAIL_MS && !scan.failShown && !scan.otherShown) {
+    scan.failShown = true;
+    if (state.support) { const m = $('#batch-hud-msg'); if (m) m.hidden = false; }
+    else if (!peek.cards.length && !peek.pinned) showPeekFail({ why: 'unknown' });
+  }
+}
 
 /** Affiche le résultat d'un scan (feuille « peek ») et va chercher les prix des candidates. */
-async function showMatches(matches, { auto, ms, confident = false } = {}) {
+async function showMatches(matches, { auto, ms, confident = isConfident(matches), quad, hashes, photo = false } = {}) {
   const game = state.game;
   // on ne garde que les candidats crédibles et proches du meilleur
   const good = matches.length ? matches.filter((m) => m.score <= MAYBE && m.score <= matches[0].score + 35) : [];
-  if (!good.length) {
-    setStatus('Carte non reconnue. Cadrez toute la carte, à plat, sans reflet, ou cherchez-la par son nom.');
-    if (!auto) showPeekFail();
-    return;
+  // une seule candidate ne suffit pas à être « sûre » (ux E1 : un Yu-Gi-Oh! annoncé comme Porygon-Z)
+  const sure = !!good.length && (good[0].score <= SURE || (confident && good[0].score <= MAYBE));
+  if (!good.length || (!auto && !sure && hashes)) {
+    // pas reconnue dans ce jeu : la carte vient peut-être d'un autre jeu (toutes les bases sont essayées)
+    if (!auto && hashes) {
+      if (!good.length) setStatus(`Recherche dans les autres jeux…`);
+      const t0 = performance.now();
+      const other = await probeOtherGames(hashes, good[0] || null, { all: true });
+      dbg({ other: `${other ? `${GAME_LABEL[other.game]} : ${other.meta[1]} ${other.score}` : 'aucun'} (${Math.round(performance.now() - t0)} ms, toutes bases)` });
+      if (game !== state.game) return;
+      if (other) { proposeGame(other); return; }
+    }
+    if (!good.length) {
+      const cur = GAME_LABEL[game];
+      setStatus(!quad ? `Aucune carte repérée dans ${photo ? 'la photo' : 'l\'image'}. ${photo ? 'Photographiez la carte seule, en entier' : 'Remplissez le cadre avec la carte'}, ou cherchez-la par son nom.`
+        : `Carte non reconnue parmi les cartes ${cur}. Changez de jeu si besoin, ou cherchez-la par son nom.`);
+      if (!auto) showPeekFail({ why: quad ? 'unknown' : 'nocard', photo });
+      return;
+    }
   }
   // une même illustration peut exister dans plusieurs extensions : on garde l'ordre des scores
   const seq = ++state.searchSeq;
   const cands = good.slice(0, 4).map((m) => applyFr(cardFromMeta(game, m.meta), m.fr)); // m.fr : impression française reconnue
-  const sure = good[0].score <= SURE || cands.length === 1 || (confident && good[0].score <= MAYBE);
   state.results = cands; state.resultsNotice = '';
-  setStatus(sure ? `Reconnue : ${cands[0].name}` : 'Plusieurs cartes possibles : choisissez la bonne.');
+  // une seule annonce (lecteur d'écran) : la feuille n'est pas une région live, le message d'état dit tout
+  setStatus(sure ? `Reconnue : ${mainName(cands[0])}. Ajouter ou Détails dans la fiche en bas.`
+    : cands.length === 1 ? `À confirmer : ${mainName(cands[0])}. Vérifiez la carte dans la fiche en bas.`
+      : `${cands.length} cartes possibles : touchez la bonne dans la fiche en bas.`);
   $('#search-input').value = cands[0].name;
   $('#results').innerHTML = '';
   showPeek(cands, { sure, ms });
   if (sure && !state.demo) navigator.vibrate?.(60);
-  // prix (en parallèle)
-  await Promise.all(cands.map(async (c, i) => {
-    try {
-      const full = await fetchCard(game, c.id, c.imageId);
-      if (full && seq === state.searchSeq) replaceCard(c, applyFr(full, good[i].fr));
-    } catch (e) { console.warn(e); }
-  }));
+  // prix (en parallèle, 15 s au plus)
+  await Promise.all(cands.map((c, i) => loadPrice(c, good[i].fr, game, seq)));
 }
 
 async function scanOnce({ auto = false } = {}) {
   const src = source();
-  if (scan.busy || !src.w) return;
+  if (scan.busy) return;
+  if (!src.w) {
+    if (!auto) setStatus("L'image de la caméra n'est pas encore prête : réessayez dans un instant.");
+    return;
+  }
   scan.busy = true;
   try {
-    await loadBase(state.game);
+    const game = state.game;
+    await loadBase(game, auto ? undefined : setStatus);
     const zone = auto && state.support ? state.zone : null;
     const t0 = performance.now();
-    const { hashes, quad } = analyze(src.el, src.w, src.h, frameInVideo(src), zone);
-    drawQuad(quad || zone, { zone: !quad });
-    const game = state.game;
-    const matches = await recognize(game, hashes);
+    const a = analyze(src.el, src.w, src.h, frameInVideo(src), zone, { debug: DEBUG });
+    const srcTxt = `${state.demo ? 'démo' : 'caméra'} ${src.w}×${src.h}`;
+    if (a.black) {
+      drawQuad(null);
+      dbg({ src: srcTxt, luma: a.luma, black: true, quad: null, best: '', ms: performance.now() - t0 });
+      if (!auto || ++scan.blackFrames === 5) setStatus("L'image de la caméra est noire. Vérifiez que rien ne cache l'objectif, ou touchez « Activer la caméra » pour la relancer.");
+      return;
+    }
+    scan.blackFrames = 0;
+    const matches = await recognize(game, a.hashes);
     const ms = performance.now() - t0; // temps réel de reconnaissance de cette image
     if (game !== state.game) return; // jeu changé pendant l'analyse
     const best = matches[0];
     const gap = nameGap(matches);
-    // reconnue : score franc, ou score moyen mais nettement devant toute autre carte (photo réelle : reflets, flou, angle)
-    const confident = !!best && (best.score <= SURE || (best.score <= MAYBE && gap >= GAP_OK));
-    if (DEBUG) console.log('[scan]', quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'écart:', gap, confident ? 'OK' : '', 'affichée:', scan.shownId, 'ratés:', scan.misses);
+    const confident = isConfident(matches);
+    drawQuad(a.quad || zone, { zone: !a.quad, ok: confident });
+    dbg({ src: srcTxt, luma: a.luma, black: false, quad: !!a.quad, best: dbgBest(matches), ms, view: a.view, error: '' });
+    if (DEBUG) console.log('[scan]', a.quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'écart:', gap, confident ? 'OK' : '', 'affichée:', scan.shownId, 'ratés:', scan.misses);
     if (auto) {
+      if (confident) resetUnsure(); else noteUnsure(a.quad, a.hashes, best);
       // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
       if (!confident) { if (++scan.misses >= 3) scan.shownId = null; }
       else scan.misses = 0;
@@ -1186,16 +1520,18 @@ async function scanOnce({ auto = false } = {}) {
       scan.lastId = null;
       scan.shownId = best.meta[0];
       if (state.support) { // rafale : pas de fiche, la carte rejoint la pile et le scan continue
-        if (quad) state.zone = quad;
+        if (a.quad) state.zone = a.quad;
         addToBatch(best.meta, best.fr);
         return;
       }
       // une carte : la feuille de résultat s'affiche (ou se met à jour) et le scan continue derrière
-    }
-    await showMatches(matches, { auto, ms, confident });
+    } else scan.lastPhoto = { hashes: a.hashes, quad: a.quad, ms, t: Date.now() };
+    await showMatches(matches, { auto, ms, confident, quad: a.quad, hashes: auto ? undefined : a.hashes });
   } catch (e) {
     console.error(e);
+    dbg({ error: e.message || String(e) });
     setStatus(e.message || 'Une erreur est survenue, réessayez.');
+    if (!auto) showPeekFail({ why: 'error', msg: e.message });
   } finally {
     scan.busy = false;
   }
@@ -1218,12 +1554,12 @@ function saveBatch() { if (!state.demo && !DEMO_URL) store(BATCH_KEY, state.batc
 function batchRow(it) {
   const c = it.card;
   const unit = c.light ? null : c.mainPrice;
-  const n = esc(c.name);
+  const n = esc(mainName(c));
   return `<li class="brow${batchBump === it.key ? ' is-bumped' : ''}" data-key="${esc(it.key)}">
     <button type="button" class="brow__open" data-batch-open aria-label="Fiche : ${n}">${peekThumb(c, 'brow__img')}</button>
-    <span class="brow__meta"><span class="brow__name">${n}</span><span class="brow__set">${setLine(c)}</span>
+    <span class="brow__meta"><span class="brow__name">${n}</span>${origLine(c, 'brow__orig')}<span class="brow__set">${setLine(c)}</span>
       ${batchBump === it.key ? `<span class="brow__dup tag tag--gold">Scannée à nouveau · ×${it.qty}</span>` : ''}</span>
-    <span class="brow__price"><span class="price price--sm">${c.light ? '…' : eur(unit)}</span>${it.qty > 1 && Number.isFinite(unit) ? `<small>×${it.qty} = ${eur(unit * it.qty)}</small>` : ''}</span>
+    <span class="brow__price">${c.priceFail ? '<button type="button" class="brow__retry" data-batch-retry>Prix indisponible · Réessayer</button>' : `<span class="price price--sm">${c.light ? '…' : eur(unit)}</span>`}${it.qty > 1 && Number.isFinite(unit) ? `<small>×${it.qty} = ${eur(unit * it.qty)}</small>` : ''}</span>
     <span class="brow__ctrl">
       <span class="stepper" role="group" aria-label="Quantité : ${n}">
         <button type="button" class="stepper__btn" data-batch-qty="-1" aria-label="Un exemplaire de moins : ${n}"${it.qty <= 1 ? ' disabled' : ''}>−</button>
@@ -1301,20 +1637,30 @@ async function addToBatch(meta, fr) {
   cam.classList.remove('added', 'added--dup'); void cam.offsetWidth; cam.classList.add('added');
   if (dup) {
     cam.classList.add('added--dup');
-    setStatus(`Déjà dans la rafale : ${card.name}, maintenant ×${it.qty}.`);
+    setStatus(`Déjà dans la rafale : ${mainName(card)}, maintenant ×${it.qty}.`);
     const ref = it;
-    toast(`${card.name} scannée à nouveau : ×${it.qty}`, { action: 'Annuler', onAction: () => {
+    toast(`${mainName(card)} scannée à nouveau : ×${it.qty}`, { action: 'Annuler', onAction: () => {
       if (!state.batch.includes(ref)) return;
       ref.qty -= 1;
       if (ref.qty <= 0) state.batch = state.batch.filter((x) => x !== ref);
       batchBump = null; saveBatch();
     } });
-  } else setStatus(`Ajoutée à la rafale : ${card.name}`);
-  if (!it.card.light) return;
+  } else setStatus(`Ajoutée à la rafale : ${mainName(card)}`);
+  if (it.card.light) batchPrice(it, fr, !dup);
+}
+
+/** Prix d'une carte de la rafale (15 s au plus), sinon « Prix indisponible · Réessayer ». */
+async function batchPrice(it, fr, announce = false) {
+  const c = it.card;
   try {
-    const full = await fetchCard(game, card.id, card.imageId);
-    if (full) { it.card = full; saveBatch(); if (!dup) setStatus(`Ajoutée à la rafale : ${full.name} · ${eur(full.mainPrice)}`); }
-  } catch (e) { console.warn(e); }
+    const full = await withTimeout(fetchCard(c.game, c.id, c.imageId), 15000);
+    if (!full) throw new Error('introuvable');
+    it.card = applyFr(full, fr); saveBatch();
+    if (announce) setStatus(`Ajoutée à la rafale : ${mainName(it.card)} · ${eur(it.card.mainPrice)}`);
+  } catch (e) {
+    console.warn(e);
+    it.card = { ...c, priceFail: true, _fr: fr }; saveBatch();
+  }
 }
 
 const MODE_HELP = {
@@ -1350,38 +1696,46 @@ function startAutoScan() {
 function pauseAutoScan() { clearInterval(scan.timer); scan.paused = true; }
 
 function scanVideo() {
+  if (shutterOff()) { setStatus('Activez la caméra ou la démo pour scanner : le déclencheur analyse l\'image de la caméra.'); return; }
   $('#btn-scan').classList.add('busy');
   scanOnce().finally(() => $('#btn-scan').classList.remove('busy'));
 }
 
-function scanFile(file) {
+async function scanFile(file) {
   if (!file) return;
-  if (file.type && !file.type.startsWith('image/')) { setStatus("Ce fichier n'est pas une image."); return; }
-  const img = new Image();
-  img.onload = async () => {
-    // Photo importée : on suppose la carte à peu près plein cadre
-    try {
-      setStatus('Analyse de la photo…');
-      await loadBase(state.game, setStatus);
-      const w = img.naturalWidth, h = img.naturalHeight;
-      // bords détectés automatiquement ; sinon on suppose la carte plein cadre
-      const t0 = performance.now();
-      const { hashes, quad } = analyze(img, w, h, [0, 0, w, h]);
-      // la carte peut remplir toute la photo (scan, image du web) : un faux contour ne doit pas l'emporter
-      if (quad) hashes.push(...hashesOf(img, 0, 0, w, h));
-      const matches = await recognize(state.game, hashes);
-      await showMatches(matches, { ms: performance.now() - t0 });
-    } catch (e) { setStatus(e.message || 'Une erreur est survenue, réessayez.'); }
-    URL.revokeObjectURL(img.src);
-  };
-  img.onerror = () => { setStatus("Ce fichier n'est pas une image lisible."); URL.revokeObjectURL(img.src); };
-  img.src = URL.createObjectURL(file);
+  setStatus('Analyse de la photo…');
+  closePeek();
+  try {
+    // décodage sûr sur mobile : orientation EXIF, HEIC illisible signalé, photo réduite (limite des canvas iOS)
+    const src = await photoSource(file);
+    await loadBase(state.game, setStatus);
+    const t0 = performance.now();
+    // bords détectés automatiquement, plus toute la photo (scan, image du web : la carte remplit l'image)
+    const a = analyze(src.el, src.w, src.h, [0, 0, src.w, src.h], null, { debug: DEBUG });
+    const size = `photo ${src.origW}×${src.origH}${src.origW !== src.w ? ` → ${src.w}×${src.h}` : ''}`;
+    if (a.black) {
+      dbg({ src: size, luma: a.luma, black: true, quad: null, best: '', ms: performance.now() - t0 });
+      throw new Error('La photo semble entièrement noire : le téléphone ne l\'a pas transmise correctement. Réessayez, ou choisissez-la depuis la galerie.');
+    }
+    const matches = await recognize(state.game, a.hashes);
+    const ms = performance.now() - t0;
+    dbg({ src: size, luma: a.luma, black: false, quad: !!a.quad, best: dbgBest(matches), ms, view: a.view, error: '' });
+    scan.lastPhoto = { hashes: a.hashes, quad: a.quad, ms, photo: true, t: Date.now() };
+    await showMatches(matches, { ms, quad: a.quad, hashes: a.hashes, photo: true });
+  } catch (e) {
+    console.warn(e);
+    dbg({ error: `photo : ${e.message || e}` });
+    setStatus(e.message || 'La photo n\'a pas pu être analysée, réessayez.');
+    showPeekFail({ why: 'error', msg: e.message || 'La photo n\'a pas pu être analysée, réessayez.' });
+  }
 }
 
 async function prepareBase() {
   try {
     await loadBase(state.game, setStatus);
-    if (state.stream || state.demo) setStatus(state.demo ? 'Démo : les cartes sont détectées et reconnues en direct.' : 'Montrez une carte : ses bords sont détectés et elle est reconnue automatiquement.');
+    if (state.stream || state.demo) setStatus(state.demo ? 'Démo : les cartes sont détectées et reconnues en direct. Rien n\'est enregistré.'
+      : state.support ? `Rafale : glissez les cartes ${GAME_LABEL[state.game]} une à une, chacune rejoint la liste ci-dessous.`
+        : `Montrez une carte ${GAME_LABEL[state.game]} : elle est reconnue automatiquement.`);
     else setStatus('');
   } catch (e) { setStatus(e.message || 'Une erreur est survenue, réessayez.'); }
 }
@@ -1392,11 +1746,13 @@ async function refreshPrices() {
   const btn = $('#btn-refresh');
   const prog = $('#refresh-progress');
   if (!state.collection.length || refreshing) return;
+  if (navigator.onLine === false) { toast('Pas de connexion : les cotes n\'ont pas été actualisées.', { tone: 'error' }); return; }
   refreshing = true;
   btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.classList.add('is-busy');
   let done = 0, failed = 0, updated = 0;
   const n = state.collection.length;
   for (const item of [...state.collection]) {
+    if (navigator.onLine === false) { failed += n - done; break; } // connexion perdue en route : inutile d'insister
     prog.textContent = `${++done}/${n}`;
     btn.setAttribute('aria-label', `Actualisation des cotes : ${done} sur ${n}`);
     try {
@@ -1412,8 +1768,11 @@ async function refreshPrices() {
   btn.setAttribute('aria-label', 'Actualiser les cotes');
   saveCollection();
   emit('prices:refreshed', { updated, failed });
-  toast(failed ? `Cotes actualisées : ${updated} à jour, ${failed} introuvable${failed > 1 ? 's' : ''} ou injoignable${failed > 1 ? 's' : ''}.`
-    : `Cotes à jour (${updated} élément${updated > 1 ? 's' : ''}).`, { tone: failed && !updated ? 'error' : 'success' });
+  const pl = (k, w) => `${k} ${w}${k > 1 ? 's' : ''}`;
+  toast(!updated ? (navigator.onLine === false ? 'Pas de connexion : les cotes n\'ont pas été actualisées.'
+      : 'Cotes non actualisées : service des prix injoignable. Réessayez plus tard.')
+    : failed ? `Cotes actualisées : ${pl(updated, 'carte')} à jour, ${failed} introuvable${failed > 1 ? 's' : ''} ou injoignable${failed > 1 ? 's' : ''}.`
+    : `Cotes à jour (${pl(updated, 'carte')}).`, { tone: updated ? 'success' : 'error' });
 }
 
 /* ---------------- Navigation & évènements ---------------- */
@@ -1433,6 +1792,7 @@ function setGame(game) {
   renderResults('');
   closePeek();
   $('#search-input').value = '';
+  setStatus(''); // « 60 résultats : touchez la bonne version » concernait l'ancien jeu
   if (state.stream || state.demo) prepareBase();
   if (state.demo) startDemoMode(); // relance la table virtuelle avec les cartes du jeu choisi
 }
@@ -1477,6 +1837,9 @@ function mountViews() {
 $('.tabbar').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) showView(b.dataset.view); });
 $('#btn-start-cam').addEventListener('click', startCamera);
 $('#btn-demo').addEventListener('click', startDemoMode);
+$('#btn-demo-quit').addEventListener('click', stopDemoMode);
+$('#btn-batch-find').addEventListener('click', () => focusSearch());
+$('#btn-batch-game').addEventListener('click', () => $('#game-picker-btn').click());
 $('#btn-scan').addEventListener('click', scanVideo);
 $('#file-input').addEventListener('change', (e) => { scanFile(e.target.files[0]); e.target.value = ''; }); // même fichier réimportable
 $('#search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch($('#search-input').value); });
@@ -1544,6 +1907,7 @@ $('#batch-list').addEventListener('click', (e) => {
   const it = row && state.batch.find((x) => x.key === row.dataset.key);
   if (!it) return;
   if (e.target.closest('[data-batch-open]')) { openDetail(it.card); return; }
+  if (e.target.closest('[data-batch-retry]')) { const { _fr, ...rest } = it.card; it.card = { ...rest, priceFail: false }; saveBatch(); batchPrice(it, _fr); return; }
   const q = e.target.closest('[data-batch-qty]');
   if (q) { it.qty = Math.max(1, it.qty + Number(q.dataset.batchQty)); batchBump = null; saveBatch(); return; }
   if (e.target.closest('[data-batch-rm]')) {
@@ -1567,6 +1931,7 @@ $('#collection-list').addEventListener('click', (e) => {
   const act = e.target.closest('[data-coll-act]')?.dataset.collAct;
   if (act === 'scan') { showView('scan'); return; }
   if (act === 'search') { focusSearch(); return; }
+  if (act === 'import') { openCollectionSheet('pf-import'); return; }
   if (act === 'restore') { openCollectionSheet('pf-backup'); $('#collection-panels [data-panel="pf-backup"] input[type="file"]')?.click(); return; }
   if (act === 'reset') { hooks.collectionView?.resetFilters?.(); return; }
   const row = e.target.closest('.coll-row, .coll-tile');

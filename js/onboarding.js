@@ -37,7 +37,8 @@ function stepsHtml(game) {
 }
 
 export function initOnboarding(app) {
-  if (app.demo || seen() || app.state.collection.length) return;
+  // lien de liste reçu (#liste=…) : la liste passe d'abord, l'accueil attendra la prochaine visite
+  if (app.demo || seen() || app.state.collection.length || /^#liste=/.test(location.hash)) return;
   const dlg = document.createElement('dialog');
   dlg.className = 'onb';
   dlg.id = 'onboarding';
@@ -64,6 +65,13 @@ export function initOnboarding(app) {
     dlg.close();
     dlg.remove();
     then?.();
+    // le focus ne doit pas retomber sur la page entière : action principale du scanner, sinon recherche
+    requestAnimationFrame(() => {
+      const a = document.activeElement;
+      if (a && a !== document.body) return;
+      const cam = document.querySelector('#btn-start-cam');
+      (cam && cam.offsetParent ? cam : document.querySelector('#btn-scan'))?.focus({ preventScroll: true });
+    });
   };
 
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(); }); // Échap = passer

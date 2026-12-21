@@ -31,17 +31,31 @@ async function polite(fn, ctl) {
 
 /* ---------------- Choix d'une version parmi des résultats ---------------- */
 
+// mots qui ne distinguent pas une extension (« Base » = « Base Set », mais pas « Base Set 2 »)
+const SET_FILLER = new Set(['set', 'edition', 'expansion', 'extension', 'serie', 'series', 'the', 'tcg', 'pokemon', 'collection', 'jcc', 'de', 'la', 'le', 'l']);
+/**
+ * Deux noms d'extension (déjà « fold ») désignent-ils la même ? Égaux, ou l'un contient l'autre et le reste
+ * ne compte que des mots de remplissage (« set », « edition »…) ou des nombres du numéro de la ligne.
+ */
+function sameSet(a, b, numberWords = new Set()) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  const at = ` ${long} `.indexOf(` ${short} `); // mots entiers seulement
+  if (at < 0) return false;
+  const rest = `${long.slice(0, at)} ${long.slice(at + short.length)}`.split(' ').filter(Boolean);
+  return rest.every((w) => SET_FILLER.has(w) || numberWords.has(w));
+}
+
 /** Extension de la carte reconnue dans le texte de la ligne (nom d'extension, code ou texte libre). */
 function setMatches(card, row) {
   const code = fold(card.setCode || ''), name = fold(card.set || '');
   if (row.setCode && code && fold(row.setCode) === code) return true;
-  if (row.setName) {
-    const s = fold(row.setName);
-    if (s && name && (s === name || name.includes(s) || s.includes(name))) return true;
-  }
+  if (row.setName && sameSet(fold(row.setName), name)) return true;
   if (row.setHint && row.setText) {
-    const s = fold(row.setText);
-    if (s && name && (s === name || s.includes(name) || name.includes(s))) return true;
+    // texte libre après le nom (« Base Set 4/102 ») : les nombres du numéro ne désignent pas l'extension
+    const nums = new Set(fold(row.number || '').split(' ').filter((w) => /^\d+$/.test(w)).flatMap((w) => [w, w.replace(/^0+/, '')]));
+    if (sameSet(fold(row.setText), name, nums)) return true;
   }
   return false;
 }
@@ -99,33 +113,84 @@ function makeSearcher(ctl) {
   };
 }
 
+/* Noms français des Pokémon (data/pokemon-fr.json, { « Dracaufeu » : « Charizard » }) : les services ne connaissent
+   que l'anglais. api.js traduit déjà la recherche, mais pas toujours (nom suivi d'autres mots, liste pas encore
+   chargée…) : on ajoute donc nous-mêmes le nom anglais aux textes essayés. */
+let frTable = null;
+function loadFrTable() {
+  if (!frTable) {
+    frTable = fetch('data/pokemon-fr.json').then((r) => (r.ok ? r.json() : null)).then((m) => {
+      const map = new Map();
+      if (m && typeof m === 'object') for (const [f, e] of Object.entries(m)) if (typeof e === 'string') map.set(fold(f), e);
+      return map;
+    }).catch(() => { frTable = null; return new Map(); });
+  }
+  return frTable;
+}
+/** « Dracaufeu ex » -> « Charizard ex » ; '' si le début du nom n'est pas un nom français connu. */
+function frToEnName(name, table) {
+  const words = fold(name).split(' ').filter(Boolean);
+  for (let n = words.length; n >= 1; n--) {
+    const en = table.get(words.slice(0, n).join(' '));
+    if (en) return [en, ...words.slice(n)].join(' ');
+  }
+  return '';
+}
+
 /** Textes à essayer pour une ligne : code One Piece, nom, puis nom raccourci (« Charizard Base Set » -> « Charizard »). */
-function queriesFor(row, game) {
+function queriesFor(row, game, fr) {
   const out = [];
   if (game === 'onepiece' && row.number && /^(OP|ST|EB|PRB)\d{2}-\d{3}|^P-\d{3}/i.test(row.number)) out.push(row.number.toUpperCase());
   if (game === 'magic' && row.setCode) out.push(`${row.name} (${row.setCode})`); // api.js privilégie cette extension
   out.push(row.name);
+  const en = game === 'pokemon' && fr ? frToEnName(row.name, fr) : '';
+  if (en) out.push(en);
   if (row.setHint) {
     const words = row.name.split(' ');
-    for (let k = words.length - 1; k >= 1 && out.length < 5; k--) out.push(words.slice(0, k).join(' '));
+    for (let k = words.length - 1; k >= 1 && out.length < 6; k--) out.push(words.slice(0, k).join(' '));
   }
   return [...new Set(out.filter((q) => q && q.trim().length >= 2))];
 }
 
+/** Carte de l'extension nommée sur la ligne, au même numéro (« Charizard, Base, 4/102 » parmi 60 Charizard). */
+async function bySetAndNumber(row, game, search) {
+  const setName = row.setName || '';
+  if (!setName || !row.number || game === 'magic' || game === 'yugioh') return null;
+  const want = normNumber(row.number);
+  if (!want) return null;
+  let cards = [];
+  try { cards = await search(game, setName); } catch (e) { if (e instanceof Cancelled || e?.status === 429) throw e; return null; }
+  const name = row.searchName || row.name;
+  const hit = cards.find((c) => c && c.kind !== 'sealed' && normNumber(c.number) === want && setMatches(c, row)
+    && Math.min(nameRank(c.name, name), c.nameFr ? nameRank(c.nameFr, name) : 4) <= 3);
+  return hit ? { card: hit, approx: false } : null;
+}
+
 async function resolveBySearch(row, game, search) {
-  for (const q of queriesFor(row, game)) {
+  const fr = game === 'pokemon' ? await loadFrTable() : null;
+  const qs = queriesFor(row, game, fr);
+  const en = fr ? frToEnName(row.name, fr) : '';
+  let approx = null; // meilleure version « à vérifier » trouvée en chemin
+  const done = async (p) => {
+    if (!p.approx) return p;
+    // version non confirmée : on cherche la carte dans l'extension nommée, au même numéro
+    return (await bySetAndNumber(row, game, search)) || p;
+  };
+  for (const q of qs) {
     const cards = await search(game, q);
     if (!cards.length) continue;
     const byCode = q === row.number?.toUpperCase();
     if (row.setHint && !byCode) {
       // « Charizard Base Set 4/102 » : le nom est le début du texte, la suite désigne l'extension
-      for (const name of queriesFor(row, game)) {
+      for (const name of qs) {
+        if (!row.name.startsWith(name)) continue;
         const p = pickCard(cards, { ...row, searchName: name, setText: row.name.slice(name.length).trim() }, game);
-        if (p) return p;
+        if (p && !p.approx) return p;
+        if (p && !approx) approx = p;
       }
       continue;
     }
-    const r = { ...row, searchName: byCode ? '' : row.name };
+    const r = { ...row, searchName: byCode ? '' : q === en ? en : row.name };
     if (!r.searchName) { // recherche par code (One Piece) : le numéro suffit
       const want = normNumber(row.number);
       const hit = cards.find((c) => normNumber(c.number) === want && nameRank(c.name, row.name) <= 3)
@@ -134,9 +199,11 @@ async function resolveBySearch(row, game, search) {
       continue;
     }
     const p = pickCard(cards, r, game);
-    if (p) return p;
+    if (p && !p.approx) return p;
+    if (p && !approx) approx = p;
   }
-  return null;
+  if (approx) return done(approx);
+  return bySetAndNumber(row, game, search);
 }
 
 /* ---------------- Magic par lots (Scryfall /cards/collection) ---------------- */
@@ -251,4 +318,31 @@ export async function resolveRows(rows, ctl) {
     for (const r of rows) if (!handled.has(r)) missing.push({ row: r, reason: 'non recherchée' });
   }
   return { results, missing, stopped };
+}
+
+/**
+ * Versions possibles d'une ligne « à vérifier », pour que l'utilisateur choisisse la bonne : cartes du même nom
+ * (nom français compris), celles de l'extension et du numéro de la ligne d'abord. Lève l'erreur du service s'il échoue.
+ */
+export async function versionsFor(row, game, max = 24) {
+  const ctl = { cancelled: false };
+  const search = makeSearcher(ctl);
+  const fr = game === 'pokemon' ? await loadFrTable() : null;
+  const name = row.searchName || row.name;
+  const seen = new Map();
+  const qs = queriesFor({ ...row, setHint: false }, game, fr);
+  if (row.setName && row.number && game !== 'magic' && game !== 'yugioh') qs.push(row.setName);
+  for (const q of qs) {
+    let cards = [];
+    try { cards = await search(game, q); } catch (e) { if (!seen.size) throw e; break; }
+    for (const c of cards) {
+      if (!c || c.kind === 'sealed' || seen.has(c.id)) continue;
+      const rank = Math.min(nameRank(c.name, name), c.nameFr ? nameRank(c.nameFr, name) : 4, fr ? nameRank(c.name, frToEnName(name, fr) || name) : 4);
+      if (rank > 2) continue;
+      seen.set(c.id, c);
+    }
+  }
+  const want = row.number ? normNumber(row.number) : '';
+  const score = (c) => (want && normNumber(c.number) === want ? 0 : 2) + (setMatches(c, row) ? 0 : 1);
+  return [...seen.values()].sort((a, b) => score(a) - score(b)).slice(0, max);
 }

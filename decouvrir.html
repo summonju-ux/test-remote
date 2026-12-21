@@ -10,6 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<script src="js/frame-guard.js"></script>
 <meta property="og:title" content="CardScan — la cote de vos cartes en un scan">
 <meta property="og:description" content="Pointez le téléphone sur une carte : elle est reconnue et son prix Cardmarket s'affiche. Pokémon, Magic, Yu-Gi-Oh!, One Piece, Lorcana.">
 <meta property="og:type" content="website">
@@ -116,7 +117,7 @@
     <dl class="figures__list">
       <div><dt>cartes et illustrations reconnues, dans 5 jeux</dt><dd>94&nbsp;889</dd></div>
       <div><dt>pour reconnaître une carte et afficher son prix</dt><dd>≈&nbsp;2&nbsp;s</dd></div>
-      <div><dt>cartes reconnues du premier coup, même de travers</dt><dd>9 / 10</dd></div>
+      <div><dt>des cartes reconnues du premier coup selon le jeu, même de travers</dt><dd>86 à 98&nbsp;%</dd></div>
       <div><dt>pour scanner, voir les cotes et gérer sa collection</dt><dd>0&nbsp;€</dd></div>
     </dl>
   </div>
@@ -197,7 +198,7 @@
         <span class="ledger__name">Pokémon</span>
         <span class="ledger__count"><b>20&nbsp;724</b> cartes</span>
         <span class="ledger__rate"><b>86&nbsp;%</b> au 1<sup>er</sup> essai</span>
-        <span class="ledger__src">Price guide Cardmarket, reverse holo compris ; recherche en français</span>
+        <span class="ledger__src">Relevé quotidien Cardmarket, reverse holo compris ; recherche en français</span>
       </li>
       <li data-game="magic">
         <span class="ledger__name">Magic</span>
@@ -215,13 +216,13 @@
         <span class="ledger__name">One Piece</span>
         <span class="ledger__count"><b>4&nbsp;443</b> cartes</span>
         <span class="ledger__rate"><b>90&nbsp;%</b> au 1<sup>er</sup> essai</span>
-        <span class="ledger__src">Price guide Cardmarket, versions parallèles comprises ; recherche par code</span>
+        <span class="ledger__src">Relevé quotidien Cardmarket, versions parallèles comprises ; recherche par code</span>
       </li>
       <li data-game="lorcana">
         <span class="ledger__name">Lorcana</span>
         <span class="ledger__count"><b>3&nbsp;515</b> cartes</span>
         <span class="ledger__rate"><b>98&nbsp;%</b> au 1<sup>er</sup> essai</span>
-        <span class="ledger__src">Price guide Cardmarket, foil et Enchanted compris</span>
+        <span class="ledger__src">Relevé quotidien Cardmarket, foil et Enchanted compris</span>
       </li>
     </ul>
   </div>
@@ -297,7 +298,7 @@
     <div class="trust">
       <div>
         <h3>Des prix Cardmarket, sourcés</h3>
-        <p>Les cotes en euros publiées par Cardmarket, relayées par Scryfall et YGOPRODeck, ou lues dans le price guide quotidien de Cardmarket, datées dans chaque fiche. Chaque fiche renvoie vers l'offre pour vérifier édition, langue et état.</p>
+        <p>Les cotes en euros publiées par Cardmarket, relayées par Scryfall et YGOPRODeck, ou lues dans le relevé quotidien Cardmarket, datées dans chaque fiche. Chaque fiche renvoie vers l'offre pour vérifier édition, langue et état.</p>
       </div>
       <div>
         <h3>Vos photos ne partent nulle part</h3>
@@ -391,13 +392,13 @@
       <h2 id="t-faq">Avant de sortir le classeur.</h2>
     </div>
     <div class="faq">
-      <details><summary>D'où viennent les prix&nbsp;?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère), récupérés au moment du scan. Pour Pokémon, One Piece et Lorcana, c'est le « price guide » que Cardmarket publie chaque jour, mis à jour avec l'appli et daté dans la fiche.</p></details>
+      <details><summary>D'où viennent les prix&nbsp;?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère), récupérés au moment du scan. Pour Pokémon, One Piece et Lorcana, c'est le relevé quotidien Cardmarket, mis à jour avec l'appli et daté dans la fiche.</p></details>
       <details><summary>Mes photos sont-elles envoyées quelque part&nbsp;?</summary><p>Non. La détection et la reconnaissance se font sur le téléphone, à partir d'une base d'empreintes téléchargée une fois (1,5&nbsp;Mo pour Pokémon, 5&nbsp;Mo pour Magic, 1,2&nbsp;Mo pour Yu-Gi-Oh!, moins de 0,5&nbsp;Mo pour One Piece et Lorcana). Seul l'identifiant de la carte reconnue sert à demander son prix.</p></details>
       <details><summary>Faut-il installer une application&nbsp;?</summary><p>Non : CardScan fonctionne dans le navigateur du téléphone. Vous pouvez l'ajouter à l'écran d'accueil pour l'ouvrir comme une application, même hors ligne pour l'interface.</p></details>
-      <details><summary>Et si ma carte n'est pas reconnue&nbsp;?</summary><p>Posez-la sur un fond uni, sans reflet, avec toute la carte visible. Les cartes sombres « full art » sur un fond sombre restent le cas le plus difficile. Vous pouvez toujours chercher la carte par son nom, ou par son code pour One Piece.</p></details>
+      <details><summary>Ma carte n'est pas reconnue&nbsp;?</summary><p>D'abord, vérifiez le jeu choisi en haut de l'écran : une carte Magic n'est pas cherchée parmi les cartes Pokémon. Si la carte appartient à un autre jeu, l'appli vous propose de changer de jeu. Ensuite, posez la carte à plat, sous une bonne lumière, sur un fond uni et sans reflet, avec toute la carte visible. Les cartes sombres « full art » sur un fond sombre restent le cas le plus difficile. Sinon, cherchez la carte par son nom (ou par son code pour One Piece).</p></details>
       <details><summary>Les cartes en français sont-elles reconnues&nbsp;?</summary><p>Oui : la reconnaissance se fait par l'illustration, qui est la même quelle que soit la langue. Les prix affichés sont ceux de l'édition de référence ; la langue et l'état se vérifient sur Cardmarket. Dans votre collection, vous pouvez noter la langue et l'état de chaque carte : sa valeur estimée en tient compte.</p></details>
       <details><summary>Où est enregistrée ma collection&nbsp;?</summary><p>Sur votre téléphone, dans le navigateur : pas de compte, pas de serveur. Faites de temps en temps une sauvegarde (un fichier que vous gardez où vous voulez) pour tout retrouver sur un autre appareil ou après avoir vidé les données du navigateur.</p></details>
-      <details><summary>D'où vient le prix des produits scellés&nbsp;?</summary><p>Du « price guide » public de Cardmarket, mis à jour avec l'appli : tendance, prix le plus bas et vente moyenne. Cardmarket ne publie pas de moyennes sur 7 et 30 jours pour ces produits.</p></details>
+      <details><summary>D'où vient le prix des produits scellés&nbsp;?</summary><p>Du relevé quotidien Cardmarket, public et mis à jour avec l'appli : tendance, prix le plus bas et vente moyenne. Cardmarket ne publie pas de moyennes sur 7 et 30 jours pour ces produits.</p></details>
       <details><summary>Faut-il le Dock pour scanner&nbsp;?</summary><p>Non. Le téléphone tenu en main suffit. Le <a href="support.html">CardScan Dock</a> sert à scanner une pile de cartes à la suite sans toucher au téléphone ; ses fichiers sont libres à imprimer.</p></details>
     </div>
   </div>

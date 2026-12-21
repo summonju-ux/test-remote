@@ -80,18 +80,19 @@ export function renderBuyPanel(host, o) {
       <p class="cmx-sum"><strong>${o.count} carte${o.count > 1 ? 's' : ''}</strong> à trouver${o.cost ? ` · coût estimé <span class="price price--sm">${o.cost}</span>` : ''}</p>
     </div>
     <ol class="cmx-steps">
-      <li>Copiez la liste ci-dessous : Cardmarket s'ouvre dans un nouvel onglet, sur vos listes de Wants ${esc(GAME_LABEL[o.game] || '')}.</li>
-      <li>Connectez-vous, créez une liste de Wants et collez-y la liste (ajout de cartes par liste).</li>
+      <li>Copiez la liste ci-dessous : Cardmarket s'ouvre dans un nouvel onglet, sur vos listes d'achat (Wants) ${esc(GAME_LABEL[o.game] || '')}.</li>
+      <li>Connectez-vous, créez une liste d'achat et collez-y la liste (ajout de cartes par liste).</li>
       <li>Réglez si besoin l'extension, la langue ou l'état, puis lancez l'Assistant d'achat pour trouver les vendeurs.</li>
     </ol>
     <label class="field cmx-field"><span class="field__label">Liste au format Cardmarket (${rows} ligne${rows > 1 ? 's' : ''})</span>
-      <textarea class="cmx-text" rows="${Math.min(8, Math.max(3, rows))}" readonly spellcheck="false" data-cmx-text>${esc(text)}</textarea></label>
+      <textarea class="cmx-text" rows="${Math.min(8, Math.max(3, rows))}" readonly spellcheck="false"${o.count !== rows && rows ? ` aria-describedby="${id}-m"` : ''} data-cmx-text>${esc(text)}</textarea></label>
+      ${o.count !== rows && rows ? `<p class="cmx-merge" id="${id}-m">${o.count} carte${o.count > 1 ? 's' : ''} → ${rows} ligne${rows > 1 ? 's' : ''} : une ligne par nom de carte, quantités additionnées (les versions d'un même nom sont regroupées). Cardmarket ne reçoit que les noms : choisissez ensuite l'extension dans votre liste d'achat.</p>` : ''}
     <div class="cmx-actions">
       <button type="button" class="btn btn--primary cmx-go" data-cmx="open">${ICON_CART}<span>Copier et ouvrir Cardmarket</span></button>
       <button type="button" class="btn" data-cmx="txt">${ICON_DL}<span>Télécharger (.txt)</span></button>
       <button type="button" class="btn" data-cmx="plain">${ICON_COPY}<span>Copier la liste</span></button>
     </div>
-    <p class="cmx-note">Le coût estimé additionne les prix tendance connus ; les prix réels dépendent des vendeurs, de l'état et des frais de port.</p>
+    <p class="cmx-note">Le coût estimé additionne les cotes connues ; les prix réels dépendent des vendeurs, de l'état et des frais de port.</p>
   </section>`;
   const fail = () => {
     const ta = host.querySelector('[data-cmx-text]');
@@ -106,7 +107,7 @@ export function renderBuyPanel(host, o) {
       // copie lancée avant l'ouverture de l'onglet (la page doit encore avoir le focus), onglet ouvert dans le geste
       const copied = copyText(text);
       window.open(wantsUrl(o.game), '_blank', 'noopener');
-      if (await copied) toast(`Liste copiée (${rows} ligne${rows > 1 ? 's' : ''}) : collez-la dans une liste de Wants Cardmarket.`, { tone: 'success' });
+      if (await copied) toast(`Liste copiée (${rows} ligne${rows > 1 ? 's' : ''}) : collez-la dans une liste d'achat Cardmarket.`, { tone: 'success' });
       else fail();
     } else if (what === 'txt') {
       download(`cardmarket-${slug(o.title)}.txt`, text);

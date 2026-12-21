@@ -7,6 +7,7 @@
 //     référence de la BCE (data/fx.json, relevé chaque nuit par tools/build-movers.mjs) de moins de 10 jours.
 //     La ligne s'affiche sous le prix vedette grâce au point d'accroche hooks.priceLines (lu par app.js).
 import { $, $$, esc, eur, load, store, hooks, on, isGame, GAME_LABEL, CM_GAME, keyOf } from '../core.js';
+import { safeImage, largeImage } from '../api.js';
 
 let app = null;
 
@@ -127,12 +128,12 @@ const ARROW = {
 };
 const SEALED_ICON = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5h16V20H4z"/><path d="M2.5 5.5h19v4h-19zM10 13.5h4"/></svg>';
 const pctTxt = (v) => `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')}\u00a0%`;
-const safeImg = (u) => (typeof u === 'string' && (/^https:\/\/(images\.pokemontcg\.io|images\.scrydex\.com|cards\.scryfall\.io)\//.test(u) || /^data\/[a-z]+\/[\w.-]+\.webp$/.test(u)) ? u : '');
 const FINISH_LABEL = { reverse: 'Reverse holo', foil: 'Foil' };
 
 function imageOf(game, e) {
-  if (e.im) return safeImg(e.im);
-  if (game === 'onepiece' || game === 'lorcana') return safeImg(`data/${game}/${e.id}.webp`);
+  // même liste d'hôtes que le reste de l'appli (api.js : Pokémon, Scryfall, TCGdex, Lorcast, OPTCG…)
+  if (e.im) return safeImage(e.im) || '';
+  if (game === 'onepiece' || game === 'lorcana') return safeImage(`data/${game}/${e.id}.webp`) || '';
   return '';
 }
 
@@ -176,11 +177,11 @@ function noteHtml() {
   const date = frDay(d.date);
   const since = frDay(d.since);
   if (S.kind === 'sealed') {
-    return `Calculé à partir du price guide Cardmarket du ${esc(date)}. Cardmarket ne publie pas de moyennes de ventes pour les produits scellés :
+    return `Calculé à partir du relevé quotidien Cardmarket du ${esc(date)}. Cardmarket ne publie pas de moyennes de ventes pour les produits scellés :
       la variation compare la cote du jour à l'historique que CardScan relève chaque nuit${since ? `, commencé le ${esc(since)}` : ''}.
       Tant qu'il est plus court que la période choisie, la variation part du premier relevé (« depuis le … »). Produits à 2 € ou plus.`;
   }
-  return `Calculé à partir du price guide Cardmarket du ${esc(date)} : la cote tendance du jour comparée à la moyenne des ventes sur ${S.period} jours publiée par Cardmarket.
+  return `Calculé à partir du relevé quotidien Cardmarket du ${esc(date)} : la cote du jour comparée à la moyenne des ventes sur ${S.period} jours publiée par Cardmarket.
     L'historique CardScan est encore jeune${since ? ` (relevés depuis le ${esc(since)})` : ''} : il prendra le relais au fil des jours.
     Seules figurent les cartes à 2 € ou plus dont la variation se retrouve dans les ventes récentes. Les cotes peu échangées bougent vite : vérifiez sur Cardmarket avant d'acheter ou de vendre.`;
 }
@@ -237,7 +238,8 @@ function lightCard(e) {
       cardmarketUrl: `https://www.cardmarket.com/fr/${CM_GAME[game]}/Products/Search?searchString=${encodeURIComponent(e.n)}`, light: true };
   }
   const img = imageOf(game, e) || null;
-  const large = img && img.includes('images.pokemontcg.io') ? img.replace(/\.png$/, '_hires.png') : img && img.includes('cards.scryfall.io/small/') ? img.replace('/small/', '/normal/') : img;
+  const big = img && img.includes('images.pokemontcg.io') ? img.replace(/\.png$/, '_hires.png') : img && img.includes('cards.scryfall.io/small/') ? img.replace('/small/', '/normal/') : img;
+  const large = img ? largeImage({ image: img, imageLarge: big }) || img : null; // One Piece / Lorcana : grande image distante
   const q = game === 'onepiece' ? String(e.no || '').split(' ')[0] || e.n : e.n;
   return { id: String(e.id), game, name: e.n, set: e.s || '', setCode: '', number: e.no || '', rarity: '', image: img, imageLarge: large,
     prices: [{ label: 'Prix tendance', value: e.p, main: true }], mainPrice: e.p, trend: [],

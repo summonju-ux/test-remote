@@ -5,18 +5,11 @@
    Contrastes : encre sur crème 17,6:1 · #4a4238 sur crème 9,2:1 · encre sur #ffcb2e 12,4:1 ·
    crème sur encre 17,6:1 · #d8ccb2 sur encre 12,0:1.
    ========================================================================== */
-:root {
-  --ink: #15110c; --ink-2: #211b14; --line: #3b3227;
-  --paper: #fff7e3; --paper-2: #f3e9cf; --rule: #d6c8a8; --rule-soft: #eee2c4;
-  --text: #15110c; --muted: #4a4238;
-  --gold: #ffcb2e; --gold-ink: #15110c;
-  --on-ink: #fff7e3; --on-ink-muted: #d8ccb2;
-  --speed: repeating-linear-gradient(-62deg, transparent 0 26px, rgb(21 17 12 / .09) 26px 30px);
-}
+/* Jetons : voir css/support.css (recopiés de css/base.css). */
 
 /* Boutons : pilules, ombre décalée */
 .btn { border-radius: 999px; border-width: 3px; font-weight: 800; font-stretch: 112%; padding-inline: 24px;
-  transition: transform .14s ease, box-shadow .14s ease, background-color .14s ease; }
+  transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
 .btn.gold { background: var(--gold); border-color: var(--ink); color: var(--ink); box-shadow: 4px 4px 0 var(--ink);
   font-weight: 900; font-stretch: 125%; text-transform: uppercase; letter-spacing: .01em; }
 .btn.gold:hover { background: var(--gold); border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--ink); }
@@ -49,3 +42,12 @@ footer nav a:hover { color: var(--gold); text-decoration: underline; text-underl
 footer .legal-links { flex-basis: 100%; padding-top: 12px; border-top: 2px solid var(--line); }
 footer .legal-links a { color: var(--on-ink-muted); font-size: 13.5px; }
 footer :focus-visible { outline-color: var(--gold); }
+
+/* En-tête étroit (jusqu'à 420 px) : le logotype et le bouton gardent leur taille, rien n'est rogné */
+nav.top .brand, nav.top .links { flex: none; }
+@media (max-width: 420px) {
+  nav.top .brand small { display: none; }
+  nav.top .brand { font-size: 16px; font-stretch: 112%; gap: 8px; }
+  nav.top .btn.gold { padding-inline: 12px; font-size: 13px; font-stretch: 100%; letter-spacing: 0; }
+}
+@media (max-width: 360px) { nav.top .links a.back { display: none; } }

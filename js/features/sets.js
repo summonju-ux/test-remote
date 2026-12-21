@@ -17,11 +17,11 @@ const SPACING = 120;     // ms minimum entre deux appels au même service
 const MAGIC_TYPES = new Set(['expansion', 'core', 'masters', 'draft_innovation', 'commander', 'funny', 'starter',
   'duel_deck', 'from_the_vault', 'premium_deck', 'spellbook', 'arsenal', 'box', 'masterpiece', 'planechase', 'archenemy', 'eternal']);
 const SOURCE = {
-  pokemon: 'Prix tendance du price guide Cardmarket',
-  magic: 'Prix Cardmarket via Scryfall (version normale, sinon foil).',
-  yugioh: 'Yu-Gi-Oh! : prix Cardmarket de la réédition la moins chère, via YGOPRODeck. Une carte possédée compte dans chaque série où elle a été imprimée (l\'édition exacte n\'est pas enregistrée).',
-  onepiece: 'Prix tendance du price guide Cardmarket',
-  lorcana: 'Prix tendance du price guide Cardmarket',
+  pokemon: 'Cotes : relevé quotidien Cardmarket',
+  magic: 'Cotes Cardmarket via Scryfall (version normale, sinon foil).',
+  yugioh: 'Yu-Gi-Oh! : cote Cardmarket de la réédition la moins chère, via YGOPRODeck. Une carte possédée compte dans chaque série où elle a été imprimée (l\'édition exacte n\'est pas enregistrée).',
+  onepiece: 'Cotes : relevé quotidien Cardmarket',
+  lorcana: 'Cotes : relevé quotidien Cardmarket',
 };
 
 const CHEVRON = '<svg class="sets-chev" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
@@ -459,7 +459,7 @@ function renderSet() {
   const meta = [s.code && s.code !== s.name ? s.code : '', s.date ? (future ? `sortie prévue ${frMonth(s.date)}` : `sortie ${frMonth(s.date)}`) : '', s.series || '']
     .filter(Boolean).join(' · ');
   ui.root.innerHTML = `<div class="sets-wrap">
-    <div class="sets-nav"><button type="button" class="btn btn--ghost sets-back" data-back>${BACK}<span>Séries</span></button><span class="sets-game" data-game="${esc(game)}"><span class="game-dot" aria-hidden="true"></span>${esc(GAME_LABEL[game])}</span></div>
+    <div class="sets-nav"><button type="button" class="btn btn--ghost sets-back" data-back aria-label="Retour à la liste des séries">${BACK}<span>Séries</span></button><span class="sets-game" data-game="${esc(game)}"><span class="game-dot" aria-hidden="true"></span>${esc(GAME_LABEL[game])}</span></div>
     <header class="sets-title"><h2 tabindex="-1" data-title>${esc(s.name)}</h2>${meta ? `<p>${esc(meta)}</p>` : ''}</header>
     <div data-summary></div>
     <div class="sets-buy" data-buy hidden></div>
@@ -579,7 +579,7 @@ function updateSet(entry) {
     ${rest > 0 ? `<button type="button" class="btn ghost sets-more" data-more>Afficher ${Math.min(PAGE, rest)} cartes de plus <span>(${rest} restantes)</span></button>` : ''}
     ${entry.status === 'error' && cards.length ? errorBox(`Chargement interrompu (${cards.length} cartes reçues). ${entry.error}`, 'cards') : ''}
     ${entry.noPrices ? `<div class="sets-error" role="alert"><p>Prix indisponibles : ${esc(entry.noPrices)} Liste des cartes tirée de la base de l'appli.</p><button type="button" class="btn" data-retry="cards">Réessayer</button></div>` : ''}
-    <p class="note">${esc(srcNote)} « Valeur de mes cartes » tient compte de vos quantités, versions et états ; « Pour compléter » additionne le prix d'un exemplaire de chaque carte manquante dont le prix est connu. Touchez une carte pour sa fiche.${binder ? ' Classeur : changez de page avec les flèches, en glissant ou avec les touches ← et →.' : ''}</p>`;
+    <p class="note">${esc(srcNote)} « Valeur de mes cartes » tient compte de vos quantités, versions et états ; « Pour compléter » additionne la cote d'un exemplaire de chaque carte manquante dont le prix est connu. Touchez une carte pour sa fiche.${binder ? ' Classeur : changez de page avec les flèches, en glissant ou avec les touches ← et →.' : ''}</p>`;
 }
 
 function errorBox(msg, what) {
@@ -720,8 +720,8 @@ function drawBinder(force = false) {
   for (let i = 0; i < total; i++) {
     const list = bnd.cards.slice(i * n, i * n + n);
     const have = list.filter((c) => bnd.owned.has(keyOf(c))).length;
-    // libellé court (tient à 320 px) ; les possédées de la page : compteur sous le classeur et nom accessible
-    opts.push(`<option value="${i}"${i === p ? ' selected' : ''} aria-label="Page ${i + 1} sur ${total}, ${have} possédée${have > 1 ? 's' : ''} sur ${list.length}">Page ${i + 1} / ${total}${bnd.loading && i === total - 1 ? "…" : ""}</option>`);
+    // libellé court (tient à 320 px) ; le nom accessible commence par ce texte visible (commande vocale), puis les possédées
+    opts.push(`<option value="${i}"${i === p ? ' selected' : ''} aria-label="Page ${i + 1} / ${total}, ${have} possédée${have > 1 ? 's' : ''} sur ${list.length}">Page ${i + 1} / ${total}${bnd.loading && i === total - 1 ? "…" : ""}</option>`);
   }
   sel.innerHTML = opts.join('');
   sel.value = String(p);

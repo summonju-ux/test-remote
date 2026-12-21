@@ -20,7 +20,7 @@ const QR_MAX_VERSION = 27;    // au-delà, le QR devient trop dense pour être l
 const NICK_MAX = 30;
 const REFRESH_GAP = 250;
 const RESOLVE_MAX = 200;      // fiches demandées aux services pour nommer les cartes d'une liste reçue
-const ID_RE = /^[A-Za-z0-9._!?-]{1,64}$/;
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._!?-]{0,63}$/; // pas de « . » en tête ni de « .. » (chemin d'API détourné)
 const FINISH_RE = /^[A-Za-z0-9_-]{1,24}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const GCODE = { pokemon: 'p', magic: 'm', yugioh: 'y', onepiece: 'o', lorcana: 'l' };
@@ -45,7 +45,7 @@ const resolved = new Map(); // clé -> { name, set, number, image, price, card }
 const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, max) : '');
 const num = (v) => (Number.isFinite(v) && v >= 0 && v <= 1e7 ? v : undefined);
 const qtyOk = (q) => Number.isInteger(q) && q >= 1 && q <= MAX_QTY;
-const validId = (game, id) => isGame(game) && typeof id === 'string' && ID_RE.test(id);
+const validId = (game, id) => isGame(game) && typeof id === 'string' && ID_RE.test(id) && !id.includes('..');
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 const cards = (n) => plural(n, 'carte');
 const sumQty = (list) => list.reduce((s, e) => s + e.qty, 0);
@@ -241,7 +241,7 @@ function unpackList(groups) {
       if (finish) e.finish = finish;
       if (cond) e.cond = cond;
       out.push(e);
-      if (out.length > MAX_ENTRIES) throw new LinkError('too-big');
+      if (out.length > MAX_ENTRIES) throw new LinkError('too-many');
     }
   }
   return out;
@@ -269,7 +269,8 @@ async function decode(raw) {
 }
 const LINK_ERR = {
   format: 'Ce lien de liste est incomplet ou abîmé. Demandez à la personne qui l\'a envoyé de le partager à nouveau.',
-  'too-big': 'Ce lien de liste est trop volumineux pour être ouvert (500 cartes au plus par liste).',
+  'too-big': 'Ce lien de liste est abîmé ou trop volumineux pour être ouvert. Demandez à la personne qui l\'a envoyé de le partager à nouveau.',
+  'too-many': `Cette liste partagée contient trop de cartes pour être ouverte (${MAX_ENTRIES} cartes au plus par liste).`,
   newer: 'Ce lien vient d\'une version plus récente de CardScan : rechargez l\'appli pour la mettre à jour, puis rouvrez le lien.',
   unsupported: 'Ce navigateur ne sait pas ouvrir ce lien de liste. Essayez avec une version récente de Chrome, Safari ou Firefox.',
   empty: 'Cette liste partagée est vide.',
@@ -312,7 +313,7 @@ function compareHtml(friend) {
     : `${who ? esc(who) : 'Cette liste'} ne cherche aucune carte que vous avez`;
   const getLine = c.getN
     ? `Vous cherchez <b>${cards(c.getN)}</b> ${who ? `que ${esc(who)} échange` : 'proposées à l\'échange'} <span class="ls-num">(${eur(c.getV)})</span>`
-    : `Aucune carte proposée ne figure dans votre liste de souhaits`;
+    : `Aucune carte proposée ne figure dans votre liste « Je cherche »`;
   let balance = '';
   if (c.giveN && c.getN) {
     const d = c.getV - c.giveV;
@@ -338,7 +339,7 @@ function myRow(e, kind) {
   const card = cardOf(e);
   const unit = kind === 'want' ? wantUnit(e) : tradeUnit(e);
   const bits = [card.set, card.number, finishLabel(e, card), e.cond ? conditionOf(e.cond).short : ''].filter(Boolean);
-  const label = kind === 'want' ? 'de ma liste de souhaits' : 'de ma liste d\'échange';
+  const label = kind === 'want' ? 'de ma liste « Je cherche »' : 'de ma liste « J\'échange »';
   return `<li class="ls-row" data-game="${esc(e.game)}">
       <button type="button" class="ls-open" data-ls-open="${esc(e.key)}">
         ${thumb(card.image)}
@@ -383,7 +384,7 @@ function panelHtml() {
   const tabs = [['want', 'Je cherche', sumQty(data.want)], ['trade', 'J\'échange', sumQty(data.trade)], ['friends', 'Reçues', data.friends.length]];
   const body = ui.tab === 'friends' ? friendsBlock() : listBlock(ui.tab);
   const canShare = data.want.length || data.trade.length;
-  return `<div class="ls-phead"><h2 class="ls-ptitle">${ICO.swap}Mes listes d'échange</h2></div>
+  return `<div class="ls-phead"><h3 class="ls-ptitle">${ICO.swap}Mes listes d'échange</h3></div>
     <div class="seg seg--block ls-seg" role="group" aria-label="Liste affichée">
       ${tabs.map(([id, label, n]) => `<button type="button" data-ls-tab="${id}" aria-pressed="${ui.tab === id}">${label} <span class="count">${n}</span></button>`).join('')}
     </div>
@@ -612,7 +613,7 @@ function friendHtml(f, { saved }) {
         <button type="submit" class="btn primary">${existing ? 'Mettre à jour cette liste' : 'Enregistrer cette liste'}</button>
       </form>`;
   return `${compareHtml(f)}
-    <p class="ls-hint">Lecture seule. Les prix sont ceux de vos cotes ; « Je l'ai » : la carte est dans votre collection ou votre liste d'échange.</p>
+    <p class="ls-hint">Lecture seule. Les prix sont ceux de vos cotes ; « Je l'ai » : la carte est dans votre collection ou votre liste « J'échange ».</p>
     ${section(f.want, 'want', who ? `${esc(who)} cherche` : 'Cartes cherchées')}
     ${section(f.trade, 'trade', who ? `${esc(who)} échange` : 'Cartes à l\'échange')}
     ${saveBox}
@@ -732,8 +733,8 @@ const listsSection = {
   title: 'Listes d\'échange',
   summary(card) {
     const w = wantOf(card), t = tradeOf(card);
-    if (w && t) return 'Souhait · à l\'échange';
-    if (w) return 'Dans ma liste de souhaits';
+    if (w && t) return 'Je cherche · J\'échange';
+    if (w) return 'Dans ma liste « Je cherche »';
     if (t) return `À l'échange${t.qty > 1 ? ` (×${t.qty})` : ''}`;
     const fr = friendsMention(card);
     return fr.length ? fr[0] : 'Dans aucune liste';
@@ -747,7 +748,7 @@ const listsSection = {
           ${finishes.length > 1 ? `<label class="visually-hidden" for="ls-finish">Version cherchée</label>
             <select id="ls-finish" class="ls-select" data-ls-finish><option value="">Toute version</option>${finishes.map((f) => `<option value="${esc(f.id)}"${f.id === w.finish ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}</select>` : ''}
           <button type="button" class="btn btn--sm danger" data-ls-del="want">Retirer</button></div>`
-      : '<button type="button" class="btn" data-ls-add="want">Ajouter à ma liste de souhaits</button>';
+      : '<button type="button" class="btn" data-ls-add="want">Ajouter à « Je cherche »</button>';
     const tradeBlock = !item ? '<p class="ls-hint">Ajoutez la carte à votre collection pour la proposer à l\'échange.</p>'
       : t ? `<div class="ls-line">${stepper('trade', t.qty, item.qty)}<span class="ls-hint">sur ${item.qty} possédé${item.qty > 1 ? 's' : ''}</span>
           <button type="button" class="btn btn--sm danger" data-ls-del="trade">Retirer</button></div>`
@@ -787,7 +788,7 @@ const listsSection = {
       if (b.dataset.lsAdd === 'want') {
         if (data.want.length >= MAX_ENTRIES) { say($('#ls-msg', root), `Liste pleine (${MAX_ENTRIES} cartes au plus).`, true); return; }
         data.want.unshift({ key: keyOf(card), game: card.game, id: card.id, qty: 1, addedAt: Date.now(), card: snapshot(card) });
-        save(); redo('[data-ls-del="want"]', savedMsg('Ajoutée à votre liste de souhaits'));
+        save(); redo('[data-ls-del="want"]', savedMsg('Ajoutée à votre liste « Je cherche »'));
       } else if (b.dataset.lsAdd === 'trade') {
         const it = app.findItem(card);
         if (!it) return;
@@ -797,7 +798,7 @@ const listsSection = {
       } else if (b.dataset.lsDel) {
         const kind = b.dataset.lsDel === 'trade' ? 'trade' : 'want';
         data[kind] = data[kind].filter((e) => e.key !== keyOf(card));
-        save(); redo(`[data-ls-add="${kind}"]`, savedMsg(kind === 'want' ? 'Retirée de votre liste de souhaits' : 'Retirée de la liste d\'échange'));
+        save(); redo(`[data-ls-add="${kind}"]`, savedMsg(kind === 'want' ? 'Retirée de votre liste « Je cherche »' : 'Retirée de votre liste « J\'échange »'));
       } else if (b.dataset.lsQty) {
         const kind = b.dataset.lsQty === 'trade' ? 'trade' : 'want';
         const e = kind === 'want' ? wantOf(card) : tradeOf(card);

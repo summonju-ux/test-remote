@@ -66,6 +66,9 @@ export function startDemo(canvas, game) {
   const images = urls.map((u) => loadImage(u).catch(() => null));
   let stopped = false, raf = 0, pausedAt = null;
   let t0 = performance.now();
+  // « réduire les animations » : chaque carte reste immobile, puis la suivante la remplace d'un coup
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let drawn = '';
   // pose aléatoire mais stable pour chaque passage
   const poses = urls.map((_, i) => ({ rot: (i % 2 ? 1 : -1) * (8 + ((i * 37) % 20)), dx: ((i * 53) % 70) - 35, dy: ((i * 29) % 60) - 30 }));
 
@@ -73,14 +76,18 @@ export function startDemo(canvas, game) {
     if (stopped) return;
     const t = (pausedAt ?? now) - t0, i = Math.floor(t / DWELL) % urls.length, p = (t % DWELL) / DWELL;
     const img = await images[i];
+    if (stopped) return;
+    const calm = still.matches;
+    if (calm && drawn === `${i}:${!!img}`) { raf = requestAnimationFrame(frame); return; } // image figée : rien à redessiner
+    drawn = calm ? `${i}:${!!img}` : '';
     table(ctx);
     if (img) {
       // entrée par la droite, pause, sortie par la gauche
       const ease = (x) => 1 - (1 - x) ** 3;
-      const slide = p < 0.12 ? 1 - ease(p / 0.12) : p > 0.88 ? -ease((p - 0.88) / 0.12) : 0;
+      const slide = calm ? 0 : p < 0.12 ? 1 - ease(p / 0.12) : p > 0.88 ? -ease((p - 0.88) / 0.12) : 0;
       const pose = poses[i];
       const ch = H * 0.58, cw = ch * 63 / 88;
-      const wobble = Math.sin(t / 700) * 0.6;
+      const wobble = calm ? 0 : Math.sin(t / 700) * 0.6;
       ctx.save();
       ctx.translate(W / 2 + pose.dx + slide * W * 1.1, H / 2 + pose.dy);
       ctx.rotate(((pose.rot + wobble) * Math.PI) / 180);

@@ -76,7 +76,7 @@ function usdFields(usd, usdFoil, usdDate) {
 
 // Messages d'erreur en langage courant (jamais de code HTTP ni de nom d'API à l'écran)
 export const MSG_DOWN = 'Service des prix indisponible, réessayez dans un instant.';
-export const MSG_OFFLINE = 'Pas de connexion au service des prix. Vérifiez la connexion et réessayez.';
+export const MSG_OFFLINE = 'Pas de connexion : vérifiez le Wi-Fi ou les données mobiles, puis réessayez.';
 export const MSG_BUSY = 'Trop de recherches d\'un coup : réessayez dans quelques secondes.';
 
 /** Erreur « service » (5xx, réseau) : les recherches peuvent se replier sur la base locale. */
@@ -199,8 +199,8 @@ export function normalizeMagic(c) {
   const eur = num(c.prices?.eur);
   const foil = num(c.prices?.eur_foil);
   const prices = [];
-  if (eur !== null) prices.push({ label: 'Prix tendance', value: eur, main: true });
-  if (foil !== null) prices.push({ label: 'Prix tendance foil', value: foil, main: eur === null });
+  if (eur !== null) prices.push({ label: 'Cote (prix tendance)', value: eur, main: true });
+  if (foil !== null) prices.push({ label: 'Cote foil (prix tendance)', value: foil, main: eur === null });
   const cmUrl = safeUrl(c.purchase_uris?.cardmarket, { game: 'magic', name: c.name });
   const card = {
     id: c.id,
@@ -359,14 +359,14 @@ function guidePrices(row, alt) {
   const [avg, low, trendP, avg1, avg7, avg30, altTrend] = (row || []).map(num);
   const prices = [];
   const add = (label, v, main) => { if (v !== null && v !== undefined && (v > 0 || main)) prices.push({ label, value: v, main: !!main }); };
-  add('Prix tendance', trendP, true);
+  add('Cote (prix tendance)', trendP, true);
   add('Prix de vente moyen', avg);
   add('Prix le plus bas', low);
   add('Moyenne 1 jour', avg1);
   add('Moyenne 7 jours', avg7);
   add('Moyenne 30 jours', avg30);
   add(alt.priceLabel, altTrend);
-  const trend = [['−30 j', avg30], ['−7 j', avg7], ['−1 j', avg1], ['Tendance', trendP]]
+  const trend = [['−30 j', avg30], ['−7 j', avg7], ['−1 j', avg1], ['Cote', trendP]]
     .filter(([, v]) => v > 0).map(([label, v]) => ({ label, v }));
   return {
     prices, trend,
@@ -405,12 +405,12 @@ export function pokemonGuideRow(guide, id) {
   return Object.hasOwn(guide.prices, idProduct) ? guide.prices[idProduct] : null;
 }
 
-const PKM_ALT = { id: 'reverse', label: 'Reverse holo', priceLabel: 'Tendance reverse holo' };
+const PKM_ALT = { id: 'reverse', label: 'Reverse holo', priceLabel: 'Cote reverse holo' };
 /** Champs de prix d'une carte Pokémon reliée au price guide (null si elle ne l'est pas). */
 function pokemonGuideFields(guide, id) {
   const row = pokemonGuideRow(guide, id);
   if (row === undefined) return null;
-  return { ...guidePrices(row, PKM_ALT), priceDate: guide.date, priceSource: 'le price guide Cardmarket' };
+  return { ...guidePrices(row, PKM_ALT), priceDate: guide.date, priceSource: 'le relevé quotidien Cardmarket' };
 }
 
 const PKM_LABELS = [
@@ -489,8 +489,8 @@ async function pokemonQuery(q, orderBy = '-set.releaseDate', pageSize = 60) {
 // pokemontcg.io tombe parfois (500 pendant des heures) : après un échec, on passe directement
 // par la base locale pendant une minute au lieu de refaire attendre chaque recherche.
 let pkmDownUntil = 0;
-export const POKEMON_OFFLINE_NOTICE = 'Prix Pokémon momentanément indisponibles : cartes tirées de la base de l\'appli, sans prix. Réessayez plus tard pour voir les cotes.';
-const pokemonFallbackNotice = (date) => `Recherche Pokémon momentanément réduite : cartes tirées de la base de l'appli, avec les prix Cardmarket du ${date.split('-').reverse().join('/')}.`;
+export const POKEMON_OFFLINE_NOTICE = 'Cotes Pokémon indisponibles pour l\'instant : résultats tirés de la liste intégrée à l\'appli, sans cote. Réessayez plus tard.';
+const pokemonFallbackNotice = (date) => `Service Pokémon lent : résultats tirés de la liste intégrée à l'appli, cotes Cardmarket du ${date.split('-').reverse().join('/')}.`;
 
 let pkmSets = null;
 function pokemonSetFor(text) {
@@ -609,7 +609,7 @@ async function searchPokemon(text) {
   // Repli : base de reconnaissance de l'appli (noms, extensions, numéros, images) + prix du price guide
   let local;
   const guide = await loadPokemonGuide();
-  try { local = await withFrNames(await searchPokemonLocal(clean, guide)); } catch { throw new ServiceError(MSG_DOWN, 0); }
+  try { local = await withFrNames(await searchPokemonLocal(clean, guide)); } catch { throw new ServiceError(navigator.onLine === false ? MSG_OFFLINE : MSG_DOWN, 0); }
   if (guide) local.notice = pokemonFallbackNotice(guide.date);
   else { local.notice = POKEMON_OFFLINE_NOTICE; local.offline = true; }
   return local;
@@ -758,7 +758,7 @@ function loadLocal(game) {
   return localData[game];
 }
 
-const FOIL_ALT = { id: 'foil', label: 'Foil', priceLabel: 'Tendance foil' };
+const FOIL_ALT = { id: 'foil', label: 'Foil', priceLabel: 'Cote foil' };
 
 function normalizeLocal(game, r, data) {
   const row = (r.idProduct && data.prices[r.idProduct]) || [];
@@ -773,7 +773,7 @@ function normalizeLocal(game, r, data) {
     cardmarketUrl: `https://www.cardmarket.com/fr/${LOCAL[game]}/Products/Search?searchString=${encodeURIComponent(q)}`,
     ...guidePrices(row, FOIL_ALT),
     priceDate: isoDay(data.date) || undefined,
-    priceSource: 'le price guide Cardmarket',
+    priceSource: 'le relevé quotidien Cardmarket',
   };
 }
 

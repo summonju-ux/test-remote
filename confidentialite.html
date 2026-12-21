@@ -67,9 +67,12 @@
           <tr><td><code>cardscan.portfolio.view.v1</code></td><td>Affichage choisi pour la collection (tri, filtre, liste ou grille, période).</td></tr>
           <tr><td><code>cardscan.alerts.v1</code></td><td>Vos alertes de prix : carte, seuil haut ou bas.</td></tr>
           <tr><td><code>cardscan.alerts-check.v1</code></td><td>Date de la dernière vérification des alertes.</td></tr>
+          <tr><td><code>cardscan.lists.v1</code></td><td>Vos listes « Je cherche » et « J'échange », le pseudo que vous avez choisi pour les partager (facultatif) et les listes reçues d'autres collectionneurs, avec leur pseudo.</td></tr>
           <tr><td><code>cardscan.decks.v1</code></td><td>Vos decks : nom, jeu, liste de cartes et quantités.</td></tr>
           <tr><td><code>cardscan.sets.v1</code></td><td>Préférences de la vue « Séries ».</td></tr>
           <tr><td><code>cardscan.explore.v1</code></td><td>Préférence de la vue « Explorer ».</td></tr>
+          <tr><td><code>cardscan.market.v1</code></td><td>Préférences de la vue « Tendances » (hausses ou baisses, période, cartes ou produits scellés).</td></tr>
+          <tr><td><code>cardscan.usd.v1</code></td><td>Affichage ou non du prix américain (TCGplayer, en dollars) dans la fiche.</td></tr>
           <tr><td><code>cardscan.batch.v1</code></td><td>Cartes de la rafale en cours (mode support).</td></tr>
           <tr><td><code>cardscan.batch-opts.v1</code></td><td>Options appliquées à la rafale (état, langue, prix d'achat).</td></tr>
           <tr><td><code>cardscan.backup.v1</code></td><td>Date de votre dernière sauvegarde et rappel de sauvegarde masqué.</td></tr>
@@ -99,16 +102,24 @@
           <tr><td><code>api.pokemontcg.io</code></td><td>pokemontcg.io</td><td>Fiche et recherche des cartes Pokémon</td></tr>
           <tr><td><code>images.pokemontcg.io</code></td><td>pokemontcg.io</td><td>Images des cartes Pokémon</td></tr>
           <tr><td><code>images.scrydex.com</code></td><td>Scrydex</td><td>Images des cartes Pokémon</td></tr>
+          <tr><td><code>assets.tcgdex.net</code></td><td>TCGdex</td><td>Images des cartes Pokémon en français</td></tr>
+          <tr><td><code>cards.lorcast.io</code></td><td>Lorcast</td><td>Images des cartes Lorcana</td></tr>
+          <tr><td><code>optcgapi.com</code></td><td>OPTCG API</td><td>Images des cartes One Piece</td></tr>
           <tr><td><code>db.ygoprodeck.com</code></td><td>YGOPRODeck</td><td>Fiche, recherche et prix des cartes Yu-Gi-Oh!</td></tr>
         </tbody>
       </table>
-      <p><strong>Ce que ces services voient</strong> : comme pour toute page web, votre adresse IP, le type de navigateur, et la requête elle-même, c'est-à-dire l'identifiant de la carte reconnue ou le nom que vous avez tapé dans la recherche. L'adresse de l'appli est réduite à son domaine (politique <code>strict-origin-when-cross-origin</code>). Aucune photo, aucun contenu de votre collection et aucun identifiant personnel ne leur est envoyé.</p>
+      <p><strong>Ce que ces services voient</strong> : comme pour toute page web, votre adresse IP, le type de navigateur, et la requête elle-même, c'est-à-dire l'identifiant de la carte reconnue ou le nom que vous avez tapé dans la recherche. L'adresse de l'appli est réduite à son domaine (politique <code>strict-origin-when-cross-origin</code>). Aucune photo, aucune quantité, aucun prix d'achat, aucune note et aucun identifiant personnel ne leur est envoyé. Seule exception : quand vous ouvrez une liste partagée, l'appli leur demande la fiche de chaque carte de cette liste (voir « Partage de listes »).</p>
       <p>Ces services agissent sous leur propre responsabilité et selon leur propre politique de confidentialité. Plusieurs sont établis hors de l'Union européenne, notamment aux États-Unis : votre adresse IP peut donc y être traitée.</p>
       <p><strong>Hébergement.</strong> Le site est servi par GitHub Pages (GitHub, Inc.). Comme tout hébergeur, GitHub reçoit l'adresse IP des visiteurs pour délivrer les pages et assurer la sécurité du service ; voir la <a href="https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement">déclaration de confidentialité de GitHub</a>.</p>
+      <p><strong>Données relevées côté serveur.</strong> Les cotes Cardmarket de Pokémon, One Piece et Lorcana (relevé quotidien Cardmarket), certains prix américains (TCGplayer) et le taux de change de référence de la Banque centrale européenne (BCE) sont des données publiques. Elles sont relevées automatiquement chaque jour par GitHub Actions, puis publiées avec les fichiers de l'appli. Votre téléphone les télécharge depuis le site de l'appli, sans contacter Cardmarket, TCGplayer ni la BCE. Ces relevés ne contiennent aucune donnée vous concernant.</p>
       <p><strong>Liens vers Cardmarket.</strong> Les liens « voir l'offre » ouvrent le site de Cardmarket uniquement quand vous les touchez ; Cardmarket applique alors sa propre politique (cookies compris).</p>
 
       <h2>Sauvegarde et export</h2>
       <p>Les boutons de sauvegarde et d'export créent un fichier sur votre appareil (<code>cardscan-sauvegarde-AAAA-MM-JJ.json</code> ou <code>cardscan-collection-AAAA-MM-JJ.csv</code>) : la sauvegarde contient votre collection, l'historique de sa valeur, vos alertes et vos decks ; l'export CSV, la liste de la collection. Ce fichier n'est envoyé nulle part : vous choisissez où le ranger et avec qui le partager. Il peut contenir vos prix d'achat et vos notes ; gardez-le en lieu sûr. La restauration lit le fichier dans le navigateur, sans l'envoyer.</p>
+
+      <h2>Partage de listes</h2>
+      <p>Vous pouvez partager vos listes « Je cherche » et « J'échange » par un lien ou un QR code. Ce lien contient les cartes de la liste (jeu, numéro, quantité, version, état) et, si vous en avez choisi un, votre pseudo. Il ne contient ni prix ni autre donnée. L'appli ne l'envoie à personne : il ne va que là où vous le partagez, et la liste n'est stockée sur aucun serveur.</p>
+      <p>Quand vous ouvrez un lien reçu, l'appli demande aux services de cartes listés plus haut la fiche et l'image de chaque carte de la liste, pour les nommer et les afficher. Ces services voient donc les identifiants de ces cartes, comme pour une recherche. Si vous gardez la liste, elle est enregistrée sur votre appareil avec le pseudo de son auteur (clé <code>cardscan.lists.v1</code>).</p>
 
       <h2>Durée de conservation</h2>
       <p>Les données restent sur votre appareil tant que vous ne les effacez pas (ou que le navigateur ne vide pas le stockage du site). L'éditeur n'en conserve aucune copie.</p>

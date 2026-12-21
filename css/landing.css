@@ -175,7 +175,11 @@ b, strong { font-weight: 800; }
   .top__nav { display: flex; }
   .top .btn { margin-left: 8px; }
 }
-@media (max-width: 359px) { .brand { font-size: 1rem; } }
+@media (max-width: 359px) {
+  .brand { font-size: 1rem; }
+  .top__in { gap: 8px; }
+  .top .btn { padding: 8px 12px; font-size: .75rem; font-stretch: 100%; }
+}
 
 /* ========================================================================
    Hero : la couleur du jeu de la carte scannée remplit le bloc
@@ -436,6 +440,8 @@ b, strong { font-weight: 800; }
 .demo__device { display: grid; justify-items: center; gap: 22px; }
 .phone--live { width: min(340px, 84vw); transform: rotate(-1.5deg); box-shadow: 0 0 0 3px var(--ink), var(--pop-lg); }
 .phone--live iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 39px; background: var(--ink); }
+/* Petits écrans : la démo prend toute la largeur utile (l'appli y reste lisible, noms non coupés) */
+@media (max-width: 359px) { .phone--live { width: 100%; padding: 6px; transform: none; } .phone--live iframe { border-radius: 42px; } }
 .demo__hint { font-size: .875rem; font-weight: 600; color: var(--fg-2); text-align: center; }
 
 .poster {
@@ -531,12 +537,12 @@ b, strong { font-weight: 800; }
 .trust p { margin-top: 10px; color: #4a4238; font-size: 1rem; }
 
 /* ---------- Offres (sur crème) ---------- */
-.plans { margin-top: clamp(32px, 5vw, 48px); display: grid; gap: 24px; }
+.plans { margin-top: clamp(32px, 5vw, 48px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 @media (min-width: 760px) { .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; max-width: 940px; } }
 .plan { display: flex; flex-direction: column; border-radius: var(--r-xl); padding: clamp(24px, 4vw, 34px); border: 3px solid var(--ink); box-shadow: var(--pop-lg); }
 .plan--free { --game: var(--game-pokemon); background-color: var(--game); background-image: var(--speed); color: var(--ink); --fg-2: #3d3110; --rule: rgb(21 17 12 / .22); }
 .plan--pro { box-shadow: 8px 10px 0 #ffcb2e; background: var(--ink); color: var(--cream); --fg-2: #d8ccb2; --rule: rgb(255 247 227 / .16); --focus: var(--cream); }
-.plan__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plan__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .plan h3 { font-size: 1.625rem; font-weight: 900; font-stretch: var(--wide); text-transform: uppercase; letter-spacing: -.02em; }
 .plan__price { margin-top: 16px; color: var(--fg-2); font-size: .9375rem; font-weight: 700; }
 .plan__price .price { font-size: clamp(2.75rem, 9vw, 3.5rem); line-height: 1; color: inherit; }
@@ -606,6 +612,7 @@ b, strong { font-weight: 800; }
    ======================================================================== */
 .legal-hero { padding: clamp(40px, 7vw, 88px) 0 calc(clamp(40px, 6vw, 72px) + var(--lap)); }
 .legal-hero h1 { font-size: clamp(2.25rem, 8vw, 4.5rem); line-height: .95; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.045em; max-width: 12em; }
+@media (max-width: 359px) { .legal-hero h1 { font-size: 2rem; font-stretch: 112%; } } /* « Confidentialité » tient sur 320 px */
 .legal-hero p:not(.eyebrow) { margin-top: 18px; max-width: 36em; font-size: 1.125rem; font-weight: 600; color: var(--fg-2); }
 .legal-tabs { list-style: none; margin: 26px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .legal-tabs a {

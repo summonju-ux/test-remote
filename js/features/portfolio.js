@@ -7,6 +7,8 @@ import {
 import { safeUrl, safeImage, fold, pokemonFrNamer } from '../api.js';
 import { cleanGraded, graderOf, fmtGrade } from './grading.js';
 import { importPanel, initImport } from './import-ui.js';
+import { cleanDecks } from './decks.js';
+import { cleanAlerts } from './my-copy.js';
 
 const SNAP_KEY = 'cardscan.portfolio.v1';
 const VIEW_KEY = 'cardscan.portfolio.view.v1';
@@ -37,6 +39,8 @@ const ICO = {
 
 let app;
 const isSealed = (it) => it.card?.kind === 'sealed';
+/** « 3 cartes », ou « 3 cartes et produits » si la liste compte des produits scellés (lexique de l'appli). */
+const nWord = (n, list = app?.state?.collection || []) => `${n} ${list.some(isSealed) ? (n > 1 ? 'cartes et produits' : 'carte ou produit') : (n > 1 ? 'cartes' : 'carte')}`;
 const fin = Number.isFinite;
 
 /* ---------------- Instantanés quotidiens ---------------- */
@@ -250,7 +254,7 @@ function renderValue(items) {
         aria-label="Graphique de la valeur ; flèches gauche et droite pour parcourir les relevés">
         ${chartSvg(pts)}
       </div>
-      <p class="pf-readout" id="pf-readout" aria-live="polite">${esc(fmtDay(b.d, { weekday: 'short', day: 'numeric', month: 'long' }))} : <strong>${esc(eur(b.value))}</strong> · ${b.count} élément${b.count > 1 ? 's' : ''}</p>`;
+      <p class="pf-readout" id="pf-readout" aria-live="polite">${esc(fmtDay(b.d, { weekday: 'short', day: 'numeric', month: 'long' }))} : <strong>${esc(eur(b.value))}</strong> · ${nWord(b.count)}</p>`;
   }
   const range = `<div class="seg pf-range" role="radiogroup" aria-label="Période du graphique">${RANGES.map(([k, l]) =>
     `<button type="button" role="radio" data-range="${k}" aria-checked="${view.range === k}">${l}</button>`).join('')}</div>`;
@@ -267,7 +271,7 @@ function renderValue(items) {
       <div><span class="pf-k">Plus-value latente</span>
         <strong class="price price--md ${tone(value - cost)}">${esc(signed(value - cost))}</strong>
         <span class="${tone(value - cost)}">${cost > 0 ? esc(pct(((value - cost) / cost) * 100)) : ''}</span></div>
-      <p>Sur ${n} élément${n > 1 ? 's' : ''} avec prix d'achat : payé ${esc(eur(cost))}, estimé ${esc(eur(value))}.${unknown ? ` ${unknown} autre${unknown > 1 ? 's' : ''} sans cote connue.` : ''}</p>
+      <p>Sur ${nWord(n)} avec prix d'achat : payé ${esc(eur(cost))}, estimé ${esc(eur(value))}.${unknown ? ` ${unknown} autre${unknown > 1 ? 's' : ''} sans cote connue.` : ''}</p>
     </div>`
     : '<p class="pf-hint pf-gain-empty">Indiquez un prix d\'achat dans la fiche d\'une carte pour suivre vos plus-values.</p>';
 
@@ -296,7 +300,7 @@ function bindValue(root) {
     const [cx, cy] = coords[idx];
     cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); dot.setAttribute('cx', cx); dot.setAttribute('cy', cy);
     const p = pts[idx];
-    out.innerHTML = `${esc(fmtDay(p.d, { weekday: 'short', day: 'numeric', month: 'long' }))} : <strong>${esc(eur(p.value))}</strong> · ${p.count} élément${p.count > 1 ? 's' : ''}`;
+    out.innerHTML = `${esc(fmtDay(p.d, { weekday: 'short', day: 'numeric', month: 'long' }))} : <strong>${esc(eur(p.value))}</strong> · ${nWord(p.count)}`;
   };
   const fromPointer = (e) => {
     const r = svg.getBoundingClientRect();
@@ -337,7 +341,7 @@ function renderStats(items) {
   }).filter((x) => x.n).sort((a, b) => b.v - a.v);
   const games = `<h3>Répartition par jeu</h3><ul class="pf-bars">${byGame.map((x) => {
     const p = total > 0 ? (x.v / total) * 100 : 0;
-    return `<li><div class="pf-bar-row"><span>${esc(GAME_LABEL[x.g])} <span class="pf-muted">· ${x.n}</span></span>
+    return `<li data-game="${esc(x.g)}"><div class="pf-bar-row"><span>${esc(GAME_LABEL[x.g])} <span class="pf-muted">· ${x.n}</span></span>
       <span><strong>${esc(eur(x.v))}</strong> <span class="pf-muted">${p.toFixed(0)} %</span></span></div>${bar(p)}</li>`;
   }).join('')}</ul>`;
 
@@ -347,7 +351,7 @@ function renderStats(items) {
   const kinds = `<div class="pf-tiles">
     <div class="pf-tile"><span class="pf-k">Cartes</span><strong>${esc(eur(sum(cards)))}</strong><small>${cnt(cards)} exemplaire${cnt(cards) > 1 ? 's' : ''}</small></div>
     <div class="pf-tile"><span class="pf-k">Scellés</span><strong>${esc(eur(sum(sealed)))}</strong><small>${cnt(sealed)} produit${cnt(sealed) > 1 ? 's' : ''}</small></div>
-    <div class="pf-tile"><span class="pf-k">Sans cote</span><strong>${items.filter((it) => unitValue(it) === null).length}</strong><small>élément${items.filter((it) => unitValue(it) === null).length > 1 ? 's' : ''} sans prix connu</small></div>
+    <div class="pf-tile"><span class="pf-k">Sans cote</span><strong>${items.filter((it) => unitValue(it) === null).length}</strong><small>sans prix connu</small></div>
   </div>`;
 
   const top = items.filter((it) => unitValue(it) !== null).sort((a, b) => unitValue(b) - unitValue(a)).slice(0, 5);
@@ -364,7 +368,7 @@ function renderStats(items) {
     : '<h3>Plus fortes variations</h3><p class="pf-hint">Pas encore assez d\'historique : actualisez les cotes au fil des jours pour voir les hausses et les baisses.</p>';
 
   return `<details class="pf-details" data-details="statsOpen"${view.statsOpen ? ' open' : ''}>
-    <summary><span>Statistiques</span><span class="pf-muted">${byGame.length} jeu${byGame.length > 1 ? 'x' : ''} · ${cnt(items)} élément${cnt(items) > 1 ? 's' : ''}</span></summary>
+    <summary><span class="pf-details__title">Statistiques</span><span class="pf-muted">${byGame.length} jeu${byGame.length > 1 ? 'x' : ''} · ${nWord(cnt(items), items)}</span><svg class="dsec__chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary>
     <div class="pf-body">${games}${kinds}${topHtml}${movers}</div></details>`;
 }
 function bindDetails(root) {
@@ -486,7 +490,7 @@ function renderTools(items) {
   </form>`;
 }
 function countText(total) {
-  const base = lastShown === total ? `${total} élément${total > 1 ? 's' : ''}` : `${lastShown} sur ${total} élément${total > 1 ? 's' : ''}`;
+  const base = lastShown === total ? nWord(total) : `${lastShown} sur ${nWord(total)}`;
   return `${base} · tri : ${SORT_SHORT[view.sort] || ''}`;
 }
 function resetFilters() {
@@ -611,7 +615,7 @@ const ITEM_KEYS = new Set(['key', 'card', 'qty', 'addedAt', 'history', 'conditio
 function cleanItem(it) {
   if (!it || typeof it !== 'object' || Array.isArray(it)) return null;
   const c = it.card;
-  if (!c || typeof c !== 'object' || !isGame(c.game) || typeof c.id !== 'string' || !c.id || c.id.length > 200) return null;
+  if (!c || typeof c !== 'object' || !isGame(c.game) || typeof c.id !== 'string' || !c.id || c.id.length > 200 || /^\.+$/.test(c.id)) return null;
   if (!Number.isInteger(it.qty) || it.qty <= 0 || it.qty > 9999) return null;
   const card = {
     ...copyPrimitives(c, CARD_KEYS),
@@ -677,10 +681,24 @@ function parseBackup(text) {
   return {
     items, rejected,
     snapshots: cleanSnaps(extra.snapshots),
-    // listes gérées (et revalidées à la lecture) par leurs modules ; autre chose ne doit pas écraser les données actuelles
-    alerts: Array.isArray(extra.alerts) ? extra.alerts : undefined,
-    decks: Array.isArray(extra.decks) ? extra.decks : undefined,
+    // alertes et decks : revalidés par leurs modules, bornés en taille ; une liste sans entrée valide est ignorée
+    // (elle ne doit ni écraser les données actuelles ni remplir le stockage du téléphone)
+    alerts: Array.isArray(extra.alerts) ? capList(cleanAlerts(extra.alerts)) : undefined,
+    decks: Array.isArray(extra.decks) ? capList(cleanDecks(extra.decks)) : undefined,
   };
+}
+
+const MAX_EXTRA = 1_000_000; // caractères au plus pour les alertes, et autant pour les decks
+/** Garde les premières entrées tant que la liste reste sous MAX_EXTRA ; undefined si rien ne reste. */
+function capList(list) {
+  let size = 2;
+  const out = [];
+  for (const v of list) {
+    size += JSON.stringify(v).length + 1;
+    if (size > MAX_EXTRA) break;
+    out.push(v);
+  }
+  return out.length ? out : undefined;
 }
 
 let pending = null; // sauvegarde lue, en attente de confirmation
@@ -698,9 +716,9 @@ function renderBackup(items) {
   const has = items.length > 0;
   return `<section class="pf-backup" aria-labelledby="pf-backup-h">
     <h3 class="pf-title" id="pf-backup-h">Sauvegarde et export</h3>
-    <p class="pf-hint">Votre collection n'est enregistrée que sur ce téléphone. ${esc(lastBackupText())}</p>
+    <p class="pf-hint" data-backup-when>Votre collection n'est enregistrée que sur ce téléphone. ${esc(lastBackupText())}</p>
     <div class="pf-actions">
-      <button type="button" class="btn" data-act="json"${has ? '' : ' disabled'}>${ICO.save}Sauvegarder (JSON)</button>
+      <button type="button" class="btn" data-act="json"${has ? '' : ' disabled'}>${ICO.save}Sauvegarder ma collection (fichier)</button>
       <button type="button" class="btn" data-act="csv"${has ? '' : ' disabled'}>Exporter en CSV (tableur)</button>
       <label class="btn btn--ghost pf-file">Restaurer une sauvegarde…
         <input type="file" accept=".json,application/json" data-act="file" class="visually-hidden"></label>
@@ -718,7 +736,7 @@ function renderRemind(items) {
   if (fin(info.at) && now - info.at < REMIND_DAYS * DAY) return '';
   if (fin(info.snooze) && now < info.snooze) return '';
   return `<div class="coll-banner coll-banner--info" role="note">
-    ${ICO.save}<p class="coll-banner__text"><strong>Sauvegardez vos ${items.length} éléments</strong>
+    ${ICO.save}<p class="coll-banner__text"><strong>Sauvegardez vos ${nWord(items.length, items)}</strong>
       <span>Ils ne sont que sur ce téléphone.</span></p>
     <div class="coll-banner__actions">
       <button type="button" class="btn btn--sm" data-remind="save">Sauvegarder</button>
@@ -759,11 +777,11 @@ function previewHtml(p) {
   const extras = [p.snapshots.length ? `${p.snapshots.length} relevé${p.snapshots.length > 1 ? 's' : ''} de valeur` : '',
     p.alerts !== undefined ? 'les alertes' : '', p.decks !== undefined ? 'les decks' : ''].filter(Boolean);
   return `<div class="pf-preview">
-    <p><strong>${p.items.length} élément${p.items.length > 1 ? 's' : ''} seront importés.</strong>
+    <p><strong>${p.items.length > 1 ? `${nWord(p.items.length, p.items)} seront importés` : `${nWord(1, p.items)} sera importé`}.</strong>
       ${p.rejected ? `<span class="down">${p.rejected} entrée${p.rejected > 1 ? 's' : ''} invalide${p.rejected > 1 ? 's' : ''} ignorée${p.rejected > 1 ? 's' : ''}.</span>` : ''}</p>
     ${extras.length ? `<p class="pf-hint">La sauvegarde contient aussi ${esc(extras.join(', '))}.</p>` : ''}
-    <fieldset class="pf-mode"><legend>Que faire de votre collection actuelle (${cur.length} élément${cur.length > 1 ? 's' : ''}) ?</legend>
-      <label><input type="radio" name="pf-mode" value="merge" checked> Fusionner : ${fresh ? `ajouter ${fresh} ${fresh > 1 ? "nouveaux éléments" : "nouvel élément"}` : "rien de nouveau à ajouter"}${p.items.length - fresh ? `, garder tels quels les ${p.items.length - fresh} déjà présent${p.items.length - fresh > 1 ? 's' : ''}` : ''}</label>
+    <fieldset class="pf-mode"><legend>Que faire de votre collection actuelle (${nWord(cur.length)}) ?</legend>
+      <label><input type="radio" name="pf-mode" value="merge" checked> Fusionner : ${fresh ? `ajouter ${fresh} ${fresh > 1 ? 'nouvelles fiches' : 'nouvelle fiche'}` : 'rien de nouveau à ajouter'}${p.items.length - fresh ? `, garder tels quels les ${p.items.length - fresh} déjà présent${p.items.length - fresh > 1 ? 's' : ''}` : ''}</label>
       <label><input type="radio" name="pf-mode" value="replace"> Remplacer entièrement la collection actuelle</label>
     </fieldset>
     <div class="pf-actions">
@@ -778,7 +796,7 @@ function applyImport(box, mode) {
   if (app.demo) { showImport(box, '<p class="pf-msg">Mode démo : rien n\'est enregistré. Ouvrez CardScan normalement pour restaurer une sauvegarde.</p>'); pending = null; return; }
   const cur = app.state.collection;
   if (mode === 'replace' && cur.length
-    && !confirm(`Remplacer vos ${cur.length} éléments par les ${p.items.length} de la sauvegarde ? Cette action est définitive.`)) return;
+    && !confirm(`Remplacer vos ${nWord(cur.length)} par les ${p.items.length} de la sauvegarde ? Cette action est définitive.`)) return;
   let added = p.items.length;
   if (mode === 'replace') app.state.collection = p.items;
   else {
@@ -795,18 +813,28 @@ function applyImport(box, mode) {
     snaps = snaps.filter((s) => s.d !== today()); // le point du jour sera recalculé sur la collection importée
     store(SNAP_KEY, { snapshots: snaps });
   }
-  // alertes / decks : formats gérés par d'autres modules, restaurés seulement s'ils n'existent pas ou en mode « remplacer »
-  let other = false;
-  for (const [key, v] of [[ALERTS_KEY, p.alerts], [DECKS_KEY, p.decks]]) {
+  // alertes / decks (déjà revalidés par parseBackup) : restaurés seulement s'ils n'existent pas ou en mode « remplacer »
+  const restored = [];
+  let full = false;
+  for (const [key, v, label] of [[ALERTS_KEY, p.alerts, 'les alertes'], [DECKS_KEY, p.decks, 'les decks']]) {
     if (v === undefined) continue;
-    if (mode === 'replace' || localStorage.getItem(key) === null) { if (store(key, v)) other = true; }
+    if (mode === 'replace' || localStorage.getItem(key) === null) { if (store(key, v)) restored.push(label); else full = true; }
   }
   pending = null;
   view.backupOpen = true;
   app.saveCollection();
+  if (!app.demo && !collectionSaved()) full = true;
   const b = $('[data-panel="pf-backup"] [data-import]');
-  if (b) showImport(b, `<p class="pf-msg up">Import terminé : ${added} élément${added > 1 ? 's' : ''} ${mode === 'replace' ? 'restauré' : 'ajouté'}${added > 1 ? 's' : ''}.</p>
-    ${other ? '<p class="pf-hint">Alertes et decks restaurés : rechargez la page pour les voir. <button type="button" class="btn ghost" data-act="reload">Recharger</button></p>' : ''}`);
+  const verb = mode === 'replace' ? 'restaurée' : 'ajoutée';
+  const restMsg = restored.length > 1 ? 'Alertes et decks restaurés' : restored[0] === 'les decks' ? 'Decks restaurés' : 'Alertes restaurées';
+  if (b) showImport(b, `<p class="pf-msg up">Import terminé : ${added} carte${added > 1 ? 's' : ''} ${verb}${added > 1 ? 's' : ''}.</p>
+    ${restored.length ? `<p class="pf-hint">${restMsg} : rechargez la page pour les voir. <button type="button" class="btn ghost" data-act="reload">Recharger</button></p>` : ''}`);
+  if (full) app.toast?.('Stockage du téléphone plein : une partie de la sauvegarde n\'a pas pu être enregistrée. Supprimez des cartes ou des decks, puis réessayez.', { tone: 'error', timeout: 10000 });
+}
+
+/** Vrai si la collection en mémoire est bien celle du stockage (sinon l'écriture a échoué, stockage plein). */
+function collectionSaved() {
+  try { return localStorage.getItem('cardscan.collection.v1')?.length === JSON.stringify(app.state.collection).length; } catch { return false; }
 }
 
 function bindBackup(root) {
@@ -822,6 +850,8 @@ function bindBackup(root) {
     } else if (b.dataset.act === 'json') {
       download(`cardscan-sauvegarde-${d}.json`, JSON.stringify(backupPayload(), null, 1), 'application/json');
       markBackup();
+      const when = $('[data-backup-when]', root);
+      if (when) when.textContent = `Votre collection n'est enregistrée que sur ce téléphone. ${lastBackupText()}`;
       showImport(box, '<p class="pf-msg">Sauvegarde créée. Gardez ce fichier en lieu sûr (cloud, ordinateur…).</p>');
     } else if (b.dataset.act === 'cancel') {
       pending = null; showImport(box, '<p class="pf-msg">Import annulé.</p>');
@@ -838,7 +868,7 @@ function bindBackup(root) {
     try {
       pending = parseBackup(await file.text());
       if (!pending.items.length) {
-        showImport(box, `<p class="pf-msg down">Aucun élément valide dans ce fichier${pending.rejected ? ` (${pending.rejected} entrée${pending.rejected > 1 ? 's' : ''} refusée${pending.rejected > 1 ? 's' : ''})` : ''}.</p>`);
+        showImport(box, `<p class="pf-msg down">Aucune carte valide dans ce fichier${pending.rejected ? ` (${pending.rejected} entrée${pending.rejected > 1 ? 's' : ''} refusée${pending.rejected > 1 ? 's' : ''})` : ''}.</p>`);
         pending = null; return;
       }
       showImport(box, previewHtml(pending));

@@ -68,6 +68,8 @@ function snapshot(card) {
   if (card.imageId !== undefined && card.imageId !== null) s.imageId = str(String(card.imageId), 40);
   if (card.priceFrom) s.priceFrom = true;
   if (typeof card.supertype === 'string' && card.supertype) s.supertype = card.supertype.slice(0, 30);
+  // base de secours Pokémon sans catégorie : un nom d'espèce traduit (« Dracaufeu ») désigne une carte Pokémon
+  else if (card.game === 'pokemon' && typeof card.nameFr === 'string' && card.nameFr) s.supertype = 'Pokémon';
   // type : type_line Magic, type Yu-Gi-Oh! (api.js le range dans `set` pour Yu-Gi-Oh!)
   const type = [card.typeLine, card.type_line, card.type].find((t) => typeof t === 'string' && t)
     || (card.game === 'yugioh' && typeof card.set === 'string' ? card.set : '');
@@ -81,7 +83,7 @@ function cleanDeck(d) {
   const seen = new Set();
   for (const l of Array.isArray(d.cards) ? d.cards : []) {
     if (!l || !l.card || typeof l.card !== 'object' || l.card.game !== d.game) continue;
-    if (typeof l.card.id !== 'string' || !l.card.id || typeof l.card.name !== 'string') continue;
+    if (typeof l.card.id !== 'string' || !l.card.id || /^\.+$/.test(l.card.id) || typeof l.card.name !== 'string') continue;
     if (!Number.isInteger(l.qty) || l.qty < 1) continue;
     const card = snapshot(l.card);
     const k = keyOf(card);
@@ -101,11 +103,14 @@ function cleanDeck(d) {
   return deck;
 }
 
-function readDecks() {
-  const raw = load(KEY, [], Array.isArray);
+/** Decks valides d'une liste brute (stockage ou sauvegarde restaurée), sans doublon, MAX_DECKS au plus. */
+export function cleanDecks(raw) {
+  if (!Array.isArray(raw)) return [];
   const ids = new Set();
-  return raw.map(cleanDeck).filter((d) => d && !ids.has(d.id) && ids.add(d.id)).slice(0, MAX_DECKS);
+  return raw.slice(0, MAX_DECKS * 4).map(cleanDeck).filter((d) => d && !ids.has(d.id) && ids.add(d.id)).slice(0, MAX_DECKS);
 }
+
+function readDecks() { return cleanDecks(load(KEY, [], Array.isArray)); }
 
 function save(deck) {
   if (deck) deck.updatedAt = Date.now();
@@ -306,7 +311,7 @@ function warnings(deck) {
 function asCard(s) {
   return {
     ...s, setCode: '', imageLarge: s.imageLarge || s.image, trend: [],
-    prices: Number.isFinite(s.mainPrice) ? [{ label: s.priceFrom ? 'Cardmarket, à partir de (enregistré dans le deck)' : 'Prix tendance (enregistré dans le deck)', value: s.mainPrice, main: true }] : [],
+    prices: Number.isFinite(s.mainPrice) ? [{ label: s.priceFrom ? 'Cardmarket, à partir de (enregistré dans le deck)' : 'Cote (enregistrée dans le deck)', value: s.mainPrice, main: true }] : [],
   };
 }
 
@@ -443,7 +448,7 @@ function renderList() {
     ${newDeckForm(open, game)}
     <p class="dk-msg" role="status" aria-live="polite">${esc(ui.msg)}</p>
     ${decks.length ? `<ul class="dk-items">${items}</ul>
-    <p class="dk-note">Valeurs au prix tendance Cardmarket enregistré pour chaque carte. Une carte compte comme possédée quelle que soit sa version (réglable dans chaque deck).</p>` : ''}
+    <p class="dk-note">Valeurs calculées sur la cote Cardmarket enregistrée pour chaque carte. Une carte compte comme possédée quelle que soit sa version (réglable dans chaque deck).</p>` : ''}
   </div>`;
   ui.msg = '';
   if (ui.renaming) root.querySelector('.dk-rename input')?.focus();
@@ -531,7 +536,7 @@ function updateDeck(deck) {
         ${seg('fmt', 'Format du deck', [['constructed', 'Constructé'], ['commander', 'Commander']], deck.format === 'commander' ? 'commander' : 'constructed')}</div>` : ''}
       <p>${esc(r.text)}</p>
       ${ws.length ? `<ul class="dk-warn" aria-label="Avertissements de format">${ws.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-      <p class="dk-note">Prix ${when ? `actualisés le ${esc(when)}` : 'enregistrés à l\'ajout de chaque carte'} (prix tendance Cardmarket). Avertissements indicatifs : rien n'est bloqué.</p>
+      <p class="dk-note">Prix ${when ? `actualisés le ${esc(when)}` : 'enregistrés à l\'ajout de chaque carte'} (cotes Cardmarket). Avertissements indicatifs : rien n'est bloqué.</p>
     </details>
   </section>`;
 
@@ -664,6 +669,8 @@ function parseList(text, game) {
 function pick(results, line, game) {
   const want = fold(line.name);
   const exact = results.filter((c) => fold(baseName(c)) === want || fold(c.name) === want
+    // nom français (« 4 Dracaufeu ») : même règle « version la moins chère » que pour le nom anglais
+    || (c.nameFr && fold(c.nameFr) === want)
     // One Piece / Lorcana : une ligne peut donner le code de la carte (« 4 OP01-016 »)
     || (game === 'onepiece' && fold(String(c.number || '').split(' ')[0]) === want));
   if (line.setCode) {
@@ -1010,7 +1017,7 @@ function sectionHtml(card, msg = '') {
       </form>`
     : `<form class="dk-sec-form" data-sec-new>
         <label class="visually-hidden" for="${uid}">Nom du nouveau deck ${esc(GAME_LABEL[card.game])}</label>
-        <input class="input" id="${uid}" name="name" maxlength="60" required autocomplete="off" placeholder="Nom du nouveau deck ${esc(GAME_LABEL[card.game])}">
+        <input class="input" id="${uid}" name="name" maxlength="60" required autocomplete="off" placeholder="Nom du nouveau deck">
         <button type="submit" class="btn">Créer et ajouter</button>
       </form>`}
     <p class="dk-sec-msg" role="status" aria-live="polite">${msg}</p>`;

@@ -74,10 +74,24 @@
   --game-yugioh:   #6a3fd0; --on-yugioh:   var(--cream); --on2-yugioh:   var(--cream); --game-ink-yugioh:   #b79bff;
   --game: var(--game-pokemon); --on-game: var(--on-pokemon); --on-game-2: var(--on2-pokemon); --game-ink: var(--game-ink-pokemon);
 
+  /* ---- Encres fixes : pour un bloc d'encre posé sur une surface qui a remappé --text, --surface-* (blocs colorés) ---- */
+  --ink-2:    #2b241b;      /* survol d'un bouton d'encre (= surface-2 d'origine) */
+  --ink-3:    #393025;      /* sélection dans un menu d'encre (= surface-3 d'origine) */
+  --ink-line: #8a7c64;      /* bord de contrôle sur l'encre (= line-strong d'origine) */
+  --on-ink:   var(--cream); /* texte sur l'encre */
+  --on-ink-2: #d8ccb2;      /* texte secondaire sur l'encre (= text-2 d'origine) */
+  --on-ink-3: #a99c83;      /* texte tertiaire sur l'encre (= text-3 d'origine) */
+  --on-fill:  #fff;         /* texte sur une pastille pleine (baisse, badge) */
+  --on-cream-3: #6b5f4c;    /* texte d'aide sur la crème (placeholder d'un champ crème : 5,9:1) */
+
   /* ---- Typographie : Archivo partout ; titres et prix très larges et très gras ---- */
   --font-ui: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Archivo", system-ui, sans-serif;
-  --wide: 125%;          /* font-stretch des titres et prix */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* codes (listes Cardmarket, decks) */
+  /* font-stretch : 3 niveaux seulement (plus 100 % = normal) */
+  --wide: 125%;          /* titres et prix */
+  --wide-sm: 112%;       /* boutons pleins, choix d'un segment, petits titres */
+  --wide-xs: 108%;       /* boutons, noms dans les listes, petits écrans */
   --fs-2xs: .6875rem;  /* 11 */
   --fs-xs:  .75rem;    /* 12 */
   --fs-sm:  .8125rem;  /* 13 */
@@ -181,6 +195,9 @@ h1, h2, h3 { font-family: var(--font-display); line-height: var(--lh-snug); }
 }
 /* titres focalisés par script (tabindex="-1") : pas d'anneau, ils ne sont pas des commandes */
 [tabindex="-1"]:is(h1, h2, h3, p, div, section):focus-visible { outline: none; box-shadow: none; }
+/* bouton « fichier » : <label class="btn"> autour d'un <input type="file"> masqué ; l'anneau va sur la pilule visible */
+label.btn:has(input:focus-visible) {
+  outline: 3px solid var(--focus); outline-offset: 2px; }
 ::placeholder { color: var(--text-3); opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -195,7 +212,7 @@ h1, h2, h3 { font-family: var(--font-display); line-height: var(--lh-snug); }
 /* ---------- Boutons : pilules ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
   min-height: var(--control-h); padding: 0 var(--sp-5); border: 2px solid var(--line-strong); border-radius: var(--r-pill);
-  background: transparent; color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-bold); font-stretch: 105%;
+  background: transparent; color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-bold); font-stretch: var(--wide-xs);
   line-height: var(--lh-tight); text-align: center; text-decoration: none; cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .btn:hover { background: var(--surface-3); }
@@ -232,7 +249,7 @@ h1, h2, h3 { font-family: var(--font-display); line-height: var(--lh-snug); }
   background: transparent; color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-bold); white-space: nowrap;
   cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .seg > :is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"], .active) {
-  background: var(--gold); color: var(--on-gold); font-weight: var(--fw-black); font-stretch: 112%; box-shadow: 2px 2px 0 var(--ink); }
+  background: var(--gold); color: var(--on-gold); font-weight: var(--fw-black); font-stretch: var(--wide-sm); box-shadow: 2px 2px 0 var(--ink); }
 .seg > button, .seg > a { position: relative; }
 .seg > button::after, .seg > a::after { content: ""; position: absolute; inset: -3px -1px; } /* zone tactile 44 (bouton 38 + marge du groupe) */
 .seg .count { color: inherit; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
@@ -289,10 +306,14 @@ h1, h2, h3 { font-family: var(--font-display); line-height: var(--lh-snug); }
 
 /* ---------- État vide ---------- */
 .empty { display: block; margin: 0; padding: var(--sp-8) var(--sp-4); text-align: center; color: var(--text-2); font-size: var(--fs-md); }
-.empty__icon { display: block; width: 56px; height: 56px; margin: 0 auto var(--sp-3); color: var(--game-ink); fill: none; stroke: currentColor; stroke-width: 2.2; }
+/* icône : disque plein de la couleur du jeu, incliné, ombre crème (même forme pour tous les états vides) */
+.empty__icon { display: block; width: 72px; height: 72px; margin: 0 auto var(--sp-4); padding: 14px; border-radius: 50%;
+  background: var(--game); color: var(--on-game); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  transform: rotate(-8deg); box-shadow: 3px 3px 0 var(--cream); }
 .empty__title { margin: 0 0 var(--sp-2); color: var(--text); font-family: var(--font-display); font-size: var(--fs-xl); font-weight: var(--fw-black);
   font-stretch: var(--wide); line-height: var(--lh-tight); text-transform: uppercase; }
 .empty .btn { margin-top: var(--sp-3); }
+.empty .btn--ghost, .empty .btn.ghost { text-decoration: underline; text-underline-offset: 3px; } /* sans bord : se lit comme un lien */
 .empty__text { margin: 0 auto; max-width: 34ch; font-size: var(--fs-sm); }
 
 /* ---------- Pastille de jeu ---------- */
@@ -303,7 +324,7 @@ h1, h2, h3 { font-family: var(--font-display); line-height: var(--lh-snug); }
 .toast-region { position: fixed; z-index: 50; left: calc(var(--gutter) + var(--safe-l)); right: calc(var(--gutter) + var(--safe-r));
   bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--sp-2)); display: flex; justify-content: center; pointer-events: none; }
 dialog .toast-region { bottom: calc(var(--safe-b) + var(--sp-4)); }
-.toast { --up: #157a3d; --down: #c42a1c; --focus: var(--ink); /* jetons pour fond crème (≥ 5:1) */
+.toast { --up: #157a3d; --down: var(--down-fill); --focus: var(--ink); /* jetons pour fond crème (≥ 5:1) */
   display: flex; align-items: center; gap: var(--sp-3); width: min(100%, 480px); min-height: 52px;
   padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); border: 2px solid var(--ink); border-radius: var(--r-pill); background: var(--cream);
   color: var(--ink); box-shadow: var(--pop); font-size: var(--fs-md); font-weight: var(--fw-bold); pointer-events: auto;
@@ -313,7 +334,7 @@ dialog .toast-region { bottom: calc(var(--safe-b) + var(--sp-4)); }
 .toast--success .toast__icon { color: var(--up); }
 .toast--error .toast__icon { color: var(--down); }
 .toast__action { flex: none; min-height: var(--hit); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-pill);
-  background: var(--ink); color: var(--cream); font-weight: var(--fw-black); font-stretch: 112%; cursor: pointer; }
-.toast__action:hover { background: #2b241b; }
+  background: var(--ink); color: var(--on-ink); font-weight: var(--fw-black); font-stretch: var(--wide-sm); cursor: pointer; }
+.toast__action:hover { background: var(--ink-2); }
 .toast--leaving { opacity: 0; transform: translateY(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }

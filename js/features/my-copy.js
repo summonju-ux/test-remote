@@ -59,7 +59,7 @@ function snapshot(card) {
 }
 
 function cleanAlert(a) {
-  if (!a || typeof a !== 'object' || !a.card || !isGame(a.card.game) || typeof a.card.id !== 'string' || !a.card.id) return null;
+  if (!a || typeof a !== 'object' || !a.card || !isGame(a.card.game) || typeof a.card.id !== 'string' || !a.card.id || /^\.+$/.test(a.card.id)) return null;
   const card = snapshot(a.card);
   const out = { key: keyOf(card), card, above: num(a.above), below: num(a.below), lastPrice: num(a.lastPrice),
     createdAt: Number.isFinite(a.createdAt) ? a.createdAt : Date.now() };
@@ -77,11 +77,14 @@ function cleanAlert(a) {
   return out;
 }
 
-function loadAlerts() {
-  const raw = load(ALERTS_KEY, [], Array.isArray);
+/** Alertes valides d'une liste brute (stockage ou sauvegarde restaurée), sans doublon, MAX_ALERTS au plus. */
+export function cleanAlerts(raw) {
+  if (!Array.isArray(raw)) return [];
   const seen = new Set();
-  return raw.map(cleanAlert).filter((a) => a && !seen.has(a.key) && seen.add(a.key)).slice(0, MAX_ALERTS);
+  return raw.slice(0, MAX_ALERTS * 4).map(cleanAlert).filter((a) => a && !seen.has(a.key) && seen.add(a.key)).slice(0, MAX_ALERTS);
 }
+
+function loadAlerts() { return cleanAlerts(load(ALERTS_KEY, [], Array.isArray)); }
 const saveAlerts = () => store(ALERTS_KEY, alerts);
 const alertOf = (card) => alerts.find((a) => a.key === keyOf(card));
 const unread = () => alerts.filter((a) => a.triggeredAt && !a.seen);
@@ -96,7 +99,7 @@ function trackedPrice(card, finish) {
 }
 function trackedLabel(card, finish) {
   const f = finish && finishesOf(card).find((x) => x.id === finish);
-  return f ? `version ${f.label}` : 'prix tendance';
+  return f ? `version ${f.label}` : 'cote';
 }
 
 /* ---------- Alertes : vérification ---------- */
@@ -333,11 +336,11 @@ function gradeHtml(item) {
         </div>
         <div class="mc-field">
           <label for="mc-gcert">N° de certificat <small>(facultatif)</small></label>
-          <input id="mc-gcert" data-grade="cert" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="${CERT_MAX}" placeholder="ex. 12345678" value="${esc(g?.cert || '')}">
+          <input id="mc-gcert" data-grade="cert" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="${CERT_MAX}" placeholder="ex. 12345678" value="${esc(g?.cert || '')}" aria-describedby="mc-msg">
         </div>
         <div class="mc-field">
           <label for="mc-gval">Valeur estimée (€)</label>
-          <input id="mc-gval" data-grade="value" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 350" value="${esc(fmtInput(g?.value))}" aria-describedby="mc-gnocote">
+          <input id="mc-gval" data-grade="value" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 350" value="${esc(fmtInput(g?.value))}" aria-describedby="mc-gnocote mc-msg">
         </div>
         <p class="mc-hint mc-wide" id="mc-gnocote">Pas de cote automatique pour les cartes gradées (aucune source gratuite) : la valeur saisie remplace la cote de cet exemplaire.</p>
         <p class="mc-wide mc-cert-line" data-mc-cert>${certLinkHtml(g)}</p>
@@ -414,11 +417,11 @@ const alertSection = {
       <form class="mc-alert-form" novalidate>
         <div class="mc-field">
           <label for="mc-above">Au-dessus de (€)</label>
-          <input id="mc-above" name="above" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. ${price !== null ? esc(fmtInput(Math.ceil(price * 1.2 * 100) / 100)) : '20'}" value="${esc(fmtInput(a?.above))}">
+          <input id="mc-above" name="above" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. ${price !== null ? esc(fmtInput(Math.ceil(price * 1.2 * 100) / 100)) : '20'}" value="${esc(fmtInput(a?.above))}" aria-describedby="mc-alert-msg">
         </div>
         <div class="mc-field">
           <label for="mc-below">En dessous de (€)</label>
-          <input id="mc-below" name="below" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. ${price !== null ? esc(fmtInput(Math.floor(price * 0.8 * 100) / 100)) : '5'}" value="${esc(fmtInput(a?.below))}">
+          <input id="mc-below" name="below" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. ${price !== null ? esc(fmtInput(Math.floor(price * 0.8 * 100) / 100)) : '5'}" value="${esc(fmtInput(a?.below))}" aria-describedby="mc-alert-msg">
         </div>
         <div class="mc-actions">
           <button type="submit" class="btn">${a ? 'Mettre à jour' : 'Créer l\'alerte'}</button>
