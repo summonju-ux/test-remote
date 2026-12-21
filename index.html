@@ -95,6 +95,11 @@
           </div>
           <p class="scan-mode__help" id="mode-help">Une fiche courte s'affiche pour chaque carte reconnue.</p>
         </div>
+        <!-- choix de la caméra : visible seulement quand l'appareil en a plusieurs (webcam, caméra de documents USB…) -->
+        <div class="cam-pick field" id="cam-pick" hidden>
+          <label class="field__label" for="cam-select">Caméra</label>
+          <select id="cam-select" class="select"></select>
+        </div>
   
         <div class="scan-actions">
           <button type="button" class="scan-tool" id="btn-find" aria-controls="search-input"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Chercher</span></button>

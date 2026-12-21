@@ -1191,7 +1191,44 @@ function stopCamera() {
   state.track = null;
   $('#video').srcObject = null;
   $('#btn-torch').hidden = true;
+  $('#cam-pick').hidden = true;
 }
+
+/* ---------- Choix de la caméra (ordinateur avec webcam + caméra de documents, téléphone à plusieurs objectifs) ---------- */
+// caméra choisie : { id, label }. L'identifiant peut changer (navigateur, données effacées) : le nom sert alors à la retrouver.
+const CAM_KEY = 'cardscan.cam.v1';
+const CAM_ID_RE = /^[\w+/=.-]{1,200}$/;
+const savedCam = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(CAM_KEY) || 'null');
+    return v && typeof v === 'object' && CAM_ID_RE.test(v.id) ? { id: v.id, label: typeof v.label === 'string' ? v.label.slice(0, 120) : '' } : null;
+  } catch { return null; }
+};
+let camRelabel = false; // une seule tentative de bascule par le nom, par démarrage
+/** Remplit le sélecteur une fois la caméra autorisée (les noms des caméras ne sont lisibles qu'après). */
+async function refreshCams() {
+  const pick = $('#cam-pick'), sel = $('#cam-select');
+  let cams = [];
+  try { cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.deviceId); } catch { /* refusé */ }
+  // ordinateur seulement : sur téléphone, l'écran du scanner reste tel quel (caméra arrière par défaut)
+  if (!FIXED_CAM || cams.length < 2 || !state.stream) { pick.hidden = true; return; }
+  const cur = state.track?.getSettings?.().deviceId || '';
+  const want = savedCam();
+  if (want && !camRelabel && want.label && state.track?.label !== want.label) {
+    const same = cams.find((d) => d.label === want.label && d.deviceId !== cur && CAM_ID_RE.test(d.deviceId));
+    if (same) { camRelabel = true; store(CAM_KEY, { id: same.deviceId, label: same.label.slice(0, 120) }); startCamera(); return; }
+  }
+  sel.innerHTML = cams.map((d, i) => `<option value="${esc(d.deviceId)}" data-label="${esc(d.label.slice(0, 120))}"${d.deviceId === cur ? ' selected' : ''}>${esc((d.label || `Caméra ${i + 1}`).replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').slice(0, 80))}</option>`).join('');
+  pick.hidden = false;
+}
+$('#cam-select').addEventListener('change', (e) => {
+  const id = e.target.value;
+  if (!CAM_ID_RE.test(id)) return;
+  const label = e.target.selectedOptions[0]?.dataset.label || '';
+  store(CAM_KEY, { id, label });
+  startCamera();
+});
+navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (state.stream) refreshCams(); });
 
 /** Déclencheur : actif seulement avec une image à analyser. Inactif, il reste focalisable et dit pourquoi. */
 const shutterOff = () => $('#btn-scan').getAttribute('aria-disabled') === 'true';
@@ -1253,7 +1290,8 @@ const CAMERA_ERRORS = {
   AbortError: "La caméra n'a pas pu démarrer. Touchez « Activer la caméra » pour réessayer.",
 };
 
-async function startCamera() {
+async function startCamera(user = false) {
+  if (user) camRelabel = false;
   leavePhoto();
   leaveDemo();
   stopCamera();
@@ -1264,7 +1302,14 @@ async function startCamera() {
   setStatus('Ouverture de la caméra…');
   try {
     const ask = (video) => navigator.mediaDevices.getUserMedia({ video, audio: false });
-    try {
+    const cam = savedCam();
+    if (cam) { // caméra choisie la dernière fois ; introuvable sous cet identifiant : caméra par défaut, puis recherche par le nom
+      try { state.stream = await ask({ deviceId: { exact: cam.id }, width: { ideal: 1920 }, height: { ideal: 1080 } }); }
+      catch (e) {
+        if (!['OverconstrainedError', 'NotFoundError', 'NotReadableError', 'TypeError'].includes(e?.name)) throw e;
+      }
+    }
+    if (!state.stream) try {
       state.stream = await ask({ facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } });
     } catch (e) { // contraintes refusées par certains téléphones : on redemande sans exigence de taille
       if (e?.name !== 'OverconstrainedError' && e?.name !== 'TypeError') throw e;
@@ -1286,6 +1331,7 @@ async function startCamera() {
         .catch(() => { throw Object.assign(new Error('no-frame'), { name: 'NoFrame' }); });
     }
     $('.camera').classList.add('live');
+    refreshCams();
     setShutter(true);
     resetUnsure();
     await prepareBase();
@@ -1867,10 +1913,15 @@ async function batchPrice(it, fr, announce = false) {
   }
 }
 
+// Ordinateur (souris) : la rafale sert surtout avec une caméra fixe au-dessus du comptoir (webcam, caméra de documents)
+const FIXED_CAM = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const MODE_HELP = {
   one: 'Une fiche courte s\'affiche pour chaque carte reconnue.',
-  batch: 'Téléphone posé sur un support : glissez les cartes une à une, chacune rejoint la liste sans ouvrir de fiche.',
+  batch: FIXED_CAM
+    ? 'Caméra fixe au-dessus du comptoir (ou téléphone sur un support) : posez les cartes une à une, chacune rejoint la liste sans ouvrir de fiche.'
+    : 'Téléphone posé sur un support : glissez les cartes une à une, chacune rejoint la liste sans ouvrir de fiche.',
 };
+if (FIXED_CAM) $('#btn-support').textContent = 'Rafale · caméra fixe';
 function setSupport(on) {
   state.support = on;
   if (!state.demo && !DEMO_URL) store('cardscan.support', on ? '1' : '0');
@@ -1884,7 +1935,7 @@ function setSupport(on) {
   document.body.classList.toggle('support', on);
   $('#batch').hidden = !on;
   $('#batch-hud').hidden = !on;
-  $('.hint').textContent = on ? 'Glissez les cartes une à une dans le cadre' : 'Montrez la carte, même de travers';
+  $('.hint').textContent = on ? (FIXED_CAM ? 'Posez les cartes une à une sous la caméra' : 'Glissez les cartes une à une dans le cadre') : 'Montrez la carte, même de travers';
   if (on) { closePeek(); renderBatch(); }
   if (state.stream || state.demo) setStatus(on ? 'Rafale : chaque carte reconnue rejoint la liste ci-dessous.' : '');
 }

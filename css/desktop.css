@@ -42,6 +42,8 @@ main { max-width: var(--main-max); margin-left: var(--main-x); margin-right: 0; 
 #view-scan > #results { grid-row: 2; }
 #view-scan > .batch-note:last-child { grid-row: 3; }
 body.has-peek #view-scan { padding-bottom: 0; }
+/* caméra : la colonne entière (caméra, mode, choix de caméra, déclencheur) tient dans la hauteur de l'écran */
+#view-scan .camera { max-height: calc(100vh - var(--topbar-h) - 372px); max-height: calc(100dvh - var(--topbar-h) - 372px); min-height: 300px; }
 /* fiche courte d'un scan : en bas de la colonne caméra ; position tirée des mêmes variables que la grille */
 .scan-sheet { left: calc(var(--main-x) + var(--main-pad)); right: auto; bottom: var(--sp-5); width: min(var(--scan-col-w), calc(100vw - var(--main-x) - 2 * var(--main-pad))); margin: 0; }
 #results .card-row { max-width: none; }

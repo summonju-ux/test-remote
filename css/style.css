@@ -197,6 +197,9 @@ body.support .hint { bottom: calc(var(--sp-3) + 56px); }
 /* mode de scan */
 .scan-mode { margin-top: var(--sp-4); }
 .scan-mode .seg > button { min-height: 40px; height: auto; white-space: normal; line-height: var(--lh-snug); padding-block: 6px; font-size: var(--fs-sm); }
+.cam-pick { margin-top: var(--sp-3); }
+.cam-pick .field__label { color: var(--on-game); font-size: var(--fs-xs); font-weight: var(--fw-black); letter-spacing: .06em; text-transform: uppercase; }
+.cam-pick .select { min-height: 44px; font-size: var(--fs-sm); }
 .scan-mode__help { margin: var(--sp-2) 0 0; color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-align: center; line-height: var(--lh-snug); }
 
 /* déclencheur + outils */
