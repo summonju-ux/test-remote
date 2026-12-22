@@ -431,3 +431,6 @@ body:has(.pf-dash[open]) .coll-split { display: none; }
 .dk-deck { grid-template-columns: minmax(340px, 380px) minmax(0, 1fr); }
 .dk-lines { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
 .dk-line .dk-line-sub { white-space: nowrap; }
+/* panneau d'achat dans la colonne étroite d'un deck : boutons sur une ligne chacun, sans retour à la ligne */
+.dk-side .cmx-actions .btn { flex: 1 1 100%; white-space: nowrap; padding-inline: var(--sp-3); font-size: var(--fs-sm); }
+.cmx-actions .btn { white-space: nowrap; }
