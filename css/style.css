@@ -657,3 +657,17 @@ body:is([data-view="collection"], [data-view="decks"]) .topbar h1::before { box-
 .dt-lang > button:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
 /* dernières cartes ajoutées : seulement sur grand écran (css/desktop.css) */
 .scan-recent { display: none; }
+/* numéro lu sur la carte (édition confirmée) et progression dans la série, sur la fiche de scan */
+.peek__read { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; color: var(--text); font-size: var(--fs-xs); font-weight: var(--fw-bold); }
+.peek__read svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.peek__main > .peek__meta > .peek__serie { grid-column: 1 / -1; margin-top: var(--sp-3); }
+.peek__serie p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); margin: 0 0 6px; font-size: var(--fs-sm); font-weight: var(--fw-bold); }
+.peek__serie-label { color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.peek__serie-count { font-variant-numeric: tabular-nums; }
+.peek__serie-tag { margin-left: auto; padding: 2px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--ink) 14%, transparent); font-size: var(--fs-xs); }
+.peek__serie-tag.is-new { background: var(--ink); color: var(--game-ink); }
+.peek__serie-bar { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 18%, transparent); overflow: hidden; }
+.peek__serie-bar::-webkit-progress-bar { background: color-mix(in srgb, var(--ink) 18%, transparent); border-radius: var(--r-pill); }
+.peek__serie-bar::-webkit-progress-value { background: var(--ink); border-radius: var(--r-pill); }
+.peek__serie-bar::-moz-progress-bar { background: var(--ink); border-radius: var(--r-pill); }

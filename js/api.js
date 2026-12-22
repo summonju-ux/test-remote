@@ -937,3 +937,22 @@ export async function fetchCard(game, id, imageId) {
   }
   return res?.data ? (await withFrNames([normalizePokemon(res.data, guide)]))[0] : null;
 }
+
+/**
+ * Magic : la base de reconnaissance n'a qu'une impression par illustration. Le numéro lu sur la carte (« 149 »,
+ * « 149/249 ») désigne l'impression exacte : on la cherche parmi les impressions de ce nom chez Scryfall, en
+ * ne gardant que celles qui partagent l'illustration de la carte reconnue (sameAsId). null si ambigu.
+ */
+export async function magicPrintByNumber(name, sameAsId, numbers) {
+  const heads = new Set(numbers.filter((n) => !n.startsWith('~')).map((n) => n.split('/')[0]));
+  if (!heads.size || !name) return null;
+  const q = `!"${String(name).split(' // ')[0].replace(/"/g, '')}" include:extras`;
+  const res = await getJSON(`${SCRYFALL}/cards/search?q=${encodeURIComponent(q)}&unique=prints&order=released`, 1);
+  const list = Array.isArray(res?.data) ? res.data : [];
+  const ref = list.find((c) => c.id === sameAsId);
+  let hits = list.filter((c) => heads.has(String(c.collector_number || '').toUpperCase().replace(/^0+(?=\d)/, '')));
+  // même illustration que la carte reconnue, obligatoirement : un numéro mal lu ne doit pas changer de carte
+  if (!ref?.illustration_id) return null;
+  hits = hits.filter((c) => c.illustration_id === ref.illustration_id);
+  return hits.length === 1 ? normalizeMagic(hits[0]) : null;
+}

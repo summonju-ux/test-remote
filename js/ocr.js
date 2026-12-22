@@ -74,8 +74,8 @@ const gctx = grab.getContext('2d', { willReadFrequently: true });
 const GRAB_MAX = 1600;
 
 /** Copie la source (vidéo, image, canvas) dans un tampon RGBA, réduite à GRAB_MAX px de côté. */
-function snapshot(source, sw, sh) {
-  const k = Math.min(1, GRAB_MAX / Math.max(sw, sh));
+function snapshot(source, sw, sh, max = GRAB_MAX) {
+  const k = Math.min(1, max / Math.max(sw, sh));
   const W = Math.max(1, Math.round(sw * k)), H = Math.max(1, Math.round(sh * k));
   if (grab.width !== W || grab.height !== H) { grab.width = W; grab.height = H; }
   gctx.drawImage(source, 0, 0, W, H);
@@ -132,14 +132,14 @@ function prepared(gray, w, h, [kind, r = 0, C = 0]) {
 }
 
 /** Zone [x0, y0, x1, y1] (fractions) de la carte de coins `quad` (TL, TR, BR, BL), redressée, en gris. */
-function cardZone(snap, quad, [x0, y0, x1, y1], flip = false) {
+function cardZone(snap, quad, [x0, y0, x1, y1], flip = false, scale = 1) {
   const m = homography(quad.map(([x, y]) => [x * snap.k, y * snap.k]), VW, VH);
-  const u0 = Math.round(x0 * VW), v0 = Math.round(y0 * VH), w = Math.round((x1 - x0) * VW), h = Math.round((y1 - y0) * VH);
+  const u0 = Math.round(x0 * VW), v0 = Math.round(y0 * VH), w = Math.round((x1 - x0) * VW * scale), h = Math.round((y1 - y0) * VH * scale);
   const { px, W, H } = snap;
   const out = new Uint8Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     // carte à l'envers : on lit le pixel symétrique (rotation de 180°)
-    const uu = flip ? VW - (u0 + i + 0.5) : u0 + i + 0.5, vv = flip ? VH - (v0 + j + 0.5) : v0 + j + 0.5;
+    const uu = flip ? VW - (u0 + (i + 0.5) / scale) : u0 + (i + 0.5) / scale, vv = flip ? VH - (v0 + (j + 0.5) / scale) : v0 + (j + 0.5) / scale;
     const z = m[6] * uu + m[7] * vv + 1;
     const x = (m[0] * uu + m[1] * vv + m[2]) / z - 0.5, y = (m[3] * uu + m[4] * vv + m[5]) / z - 0.5;
     const xa = Math.max(0, Math.min(W - 2, Math.floor(x))), ya = Math.max(0, Math.min(H - 2, Math.floor(y)));
@@ -173,7 +173,7 @@ const WHOLE_MAX = 1400;
 /** Lignes lues dans une image : [{ text, h, conf }] (h : hauteur médiane des mots, conf : confiance 0..100). */
 export async function ocrLines(canvas, psm, params = {}) {
   const w = await getEngine();
-  await w.setParameters({ tessedit_pageseg_mode: String(psm), ...params });
+  await w.setParameters({ tessedit_pageseg_mode: String(psm), tessedit_char_whitelist: '', ...params });
   const { data } = await w.recognize(canvas, {}, { text: true, blocks: true });
   const lines = [];
   for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
@@ -363,4 +363,128 @@ async function foreignName(cur, lines, all, games, strict, override = false) {
     }
   }
   return null;
+}
+
+/* ---------- Numéro de la carte (édition exacte) ---------- */
+
+// Zone du numéro imprimé en bas de la carte (fractions) : Pokémon « 215/193 » en bas à gauche (récentes) ou à
+// droite (anciennes) ; Magic « 0160 » / « 123/249 » en bas à gauche ; Lorcana « 74/204 » en bas à gauche ;
+// One Piece « OP01-001 » en bas à droite. Yu-Gi-Oh! : une fiche par carte, toutes éditions confondues.
+const NUM_ZONE = {
+  pokemon: [0.0, 0.88, 1.0, 0.99],
+  magic: [0.0, 0.9, 0.66, 0.995],
+  lorcana: [0.0, 0.925, 0.62, 1.0],
+  onepiece: [0.45, 0.89, 1.0, 1.0],
+};
+const NUM_CHARS = '0123456789/-ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const NUM_SCALE = 2.5; // petits caractères : zone agrandie avant lecture
+
+/** Le jeu imprime-t-il un numéro qui distingue les éditions d'une même illustration ? */
+export const readsNumber = (game) => !!NUM_ZONE[game];
+
+const unz = (s) => s.replace(/^0+(?=\d)/, '');
+/** Forme comparable d'un numéro : « 065/097 » -> « 65/97 », « OP01-001 (parallèle) » -> « OP01-001 », « 0160 » -> « 160 ». */
+export function numberKey(game, n) {
+  const t = String(n || '').toUpperCase().replace(/\s+/g, '');
+  if (game === 'onepiece') { const m = t.match(/([A-Z]{1,3}\d{0,2})-(\d{3})/); return m ? `${m[1]}-${m[2]}` : ''; }
+  const m = t.match(/^([A-Z]*)(\d+)([A-Z]?)(?:\/([A-Z]*)(\d+))?/);
+  if (!m) return t;
+  return `${m[1]}${unz(m[2])}${m[3]}${m[5] ? `/${m[4]}${unz(m[5])}` : ''}`;
+}
+
+/**
+ * Numéros plausibles dans un texte lu (O/I/L/S/B lus à la place de chiffres corrigés là où un chiffre est attendu).
+ * Formes comparables (voir numberKey) ; « ~4102 » : suite de chiffres sans barre (« 4/102 » dont la barre n'a pas
+ * été lue), comparée aux numéros sans leur barre.
+ */
+export function numbersIn(game, text) {
+  const out = new Set();
+  const T = String(text || '').toUpperCase();
+  const digits = (s) => s.replace(/O/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5').replace(/B/g, '8');
+  const year = (n) => /^(19|20)\d\d$/.test(n);
+  if (game === 'onepiece') {
+    for (const m of T.matchAll(/(OP|ST|EB|PRB|P)\s?([0-9OIL]{0,2})\s?-\s?([0-9OILSB]{3})(?![0-9])/g)) out.add(`${m[1]}${digits(m[2])}-${digits(m[3])}`);
+    return [...out];
+  }
+  // « 215/193 », « SWSH046/307 », « TG12/TG30 »
+  for (const m of T.matchAll(/(?:^|[^A-Z0-9])([A-Z]{0,4})([0-9OILSB]{1,4})\s?\/\s?([A-Z]{0,4})([0-9OILSB]{1,4})(?![0-9])/g)) {
+    out.add(numberKey(game, `${m[1]}${digits(m[2])}/${m[3]}${digits(m[4])}`));
+  }
+  // barre précédée d'une lettre collée (« W54/130 ») : chiffres de part et d'autre, gardés aussi sans la barre
+  for (const m of T.matchAll(/(?<![0-9])([0-9OILSB]{1,4})\s?\/\s?([0-9OILSB]{1,4})(?![0-9])/g)) {
+    out.add(numberKey(game, `${digits(m[1])}/${digits(m[2])}`));
+    out.add(`~${digits(m[1])}${digits(m[2])}`);
+  }
+  // promos Pokémon « SWSH046 », « SVP 085 »
+  if (game === 'pokemon') for (const m of T.matchAll(/(SWSH|SVP|SM|XY|BW|DP|HGSS)\s?([0-9]{2,3})(?![0-9])/g)) out.add(numberKey(game, `${m[1]}${m[2]}`));
+  // numéro seul (Magic récentes : « 0160 C ») : 1 à 4 chiffres, hors années de copyright
+  if (game === 'magic') for (const m of T.matchAll(/(?:^|[^0-9\/])([0-9]{3,4})(?![0-9\/])/g)) if (!year(m[1])) out.add(unz(m[1]));
+  for (const m of T.matchAll(/[0-9]{3,8}/g)) {
+    if (year(m[0])) continue;
+    out.add(`~${m[0]}`);
+    // Magic (anciens cadres « 146/249 ») : barre lue 1 ou 7 -> « 1461249 » ; on essaie chaque coupure plausible
+    if (game === 'magic' && m[0].length >= 5) {
+      for (let i = 1; i < m[0].length - 2; i++) {
+        if (m[0][i] !== '1' && m[0][i] !== '7') continue;
+        const head = m[0].slice(0, i), tot = m[0].slice(i + 1);
+        if (tot.length >= 2 && tot.length <= 3 && Number(head) > 0 && Number(head) <= Number(tot) + 30) out.add(`${unz(head)}/${unz(tot)}`);
+      }
+    }
+  }
+  return [...out];
+}
+/** Un numéro sûr (avec barre, code d'extension, ou numéro Magic) a-t-il été lu ? */
+const strong = (nums) => nums.some((n) => !n.startsWith('~'));
+
+/**
+ * Lit le numéro imprimé en bas de la carte de coins `quad`. Renvoie { numbers, text, ms } (numbers : formes
+ * comparables, voir numberKey). passes : lectures au plus (traitements d'image, carte tournée de 180°).
+ */
+export async function readNumber({ source, w, h, quad, game, passes = 6, done = strong }) {
+  const t0 = performance.now();
+  const res = { numbers: [], text: '', ms: 0, views: [] };
+  const zone = NUM_ZONE[game];
+  if (!zone || !quad) return res;
+  const snap = snapshot(source, w, h, 2400); // pleine définition : les chiffres font quelques pixels
+  const plan = [[false, 0], [false, 1], [false, 3], [true, 0], [true, 1], [false, 2]];
+  const zones = {};
+  const texts = [];
+  for (const [flip, pi] of plan.slice(0, passes)) {
+    const z = zones[flip] ||= cardZone(snap, quad, zone, flip, NUM_SCALE);
+    const canvas = prepared(z.gray, z.w, z.h, PASSES[pi]);
+    res.views.push(canvas);
+    const lines = await ocrLines(canvas, 11, { tessedit_char_whitelist: NUM_CHARS });
+    const text = lines.map((l) => l.text).join(' ');
+    texts.push(text);
+    for (const n of numbersIn(game, text)) if (!res.numbers.includes(n)) res.numbers.push(n);
+    if (done(res.numbers)) break;
+  }
+  res.text = texts.join(' | ');
+  res.ms = performance.now() - t0;
+  return res;
+}
+
+/**
+ * Parmi des candidates (meta [id, nom, extension, numéro, …]), celles dont le numéro est lu sur la carte.
+ * Renvoie les indices concernés, ou [] si aucun numéro ne correspond.
+ */
+export function pickByNumber(game, metas, numbers) {
+  if (!numbers.length) return [];
+  const read = new Set(numbers);
+  const keyOf = (m) => numberKey(game, m[3]);
+  const full = metas.map((m, i) => (read.has(keyOf(m)) ? i : -1)).filter((i) => i >= 0);
+  if (full.length || game === 'onepiece') return full;
+  // « 4102 » pour « 4/102 » : barre non lue
+  // « 4102 » pour « 4/102 », « 2157193 » pour « 215/193 » (barre non lue, ou lue 7 / 1), au milieu d'autres chiffres
+  const runs = numbers.filter((n) => n.startsWith('~')).map((n) => n.slice(1));
+  const loose = metas.map((m, i) => {
+    const k = keyOf(m);
+    if (!k.includes('/') || /[A-Z]/.test(k)) return -1;
+    const [a, b] = k.split('/');
+    return ['', '7', '1'].some((x) => runs.some((r) => r.includes(`${a}${x}${b}`))) ? i : -1;
+  }).filter((i) => i >= 0);
+  if (loose.length) return loose;
+  // numéro lu sans le total (« 215 » pour « 215/193 ») ou total mal lu : on compare la partie avant la barre
+  const heads = new Set(numbers.filter((n) => !n.startsWith('~')).map((n) => n.split('/')[0]));
+  return metas.map((m, i) => (heads.has(numberKey(game, m[3]).split('/')[0]) ? i : -1)).filter((i) => i >= 0);
 }

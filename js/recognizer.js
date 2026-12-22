@@ -9,6 +9,9 @@ const failed = {}; // jeu -> message de la dernière erreur de chargement
 
 /** Nombre de cartes de la base d'un jeu si elle est chargée, sinon 0. */
 export const baseSize = (game) => ready[game] || 0;
+const setCounts = {}; // jeu -> Map(nom d'extension -> nombre de cartes), une fois la base chargée
+/** Nombre de cartes d'une extension dans la base du jeu (0 si inconnue ou base pas encore chargée). */
+export const setSize = (game, set) => setCounts[game]?.get(set) || 0;
 /** Message de la dernière erreur de chargement de la base d'un jeu (ou ''). */
 export const baseError = (game) => failed[game] || '';
 
@@ -56,6 +59,9 @@ export function loadBase(game, onProgress) {
       const db = new Uint32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
       if (db.length !== json.cards.length * WORDS) throw new Error('Base de cartes incohérente : rechargez la page.');
       ready[game] = json.cards.length; delete failed[game];
+      const counts = new Map();
+      for (const row of json.cards) { const n = json.sets[row[2]]; counts.set(n, (counts.get(n) || 0) + 1); }
+      setCounts[game] = counts;
       return { db, cards: json.cards.map((row) => expandCard(game, json.sets, row)), built: json.built };
     })().catch((e) => { delete bases[game]; failed[game] = e.message || String(e); throw e; });
   }
