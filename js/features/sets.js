@@ -26,6 +26,7 @@ const SOURCE = {
   yugioh: 'Yu-Gi-Oh! : cote Cardmarket de la réédition la moins chère, via YGOPRODeck. Une carte possédée compte dans chaque série où elle a été imprimée (l\'édition exacte n\'est pas enregistrée).',
   onepiece: 'Cotes : relevé quotidien Cardmarket',
   lorcana: 'Cotes : relevé quotidien Cardmarket',
+  riftbound: 'Cotes : relevé quotidien Cardmarket',
 };
 
 const CHEVRON = '<svg class="sets-chev" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
@@ -107,6 +108,9 @@ function opCode(rows) {
   for (const r of rows) { const m = /^([A-Z]+\d+)-/.exec(String(r[3])); if (m) n[m[1]] = (n[m[1]] || 0) + 1; }
   return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
+
+/** Riftbound : code de l'extension d'après les numéros (« OGN-001 » -> OGN). */
+const rbCode = (rows) => /^([A-Z]{2,4})-/.exec(String(rows[0]?.[3] || ''))?.[1] || '';
 
 /* ---------------- Langue des séries (full set FR, EN ou JP) ---------------- */
 // Choix par jeu (cardscan.sets.v1 : lang). « Toutes » : comme avant. Une langue : seuls les exemplaires de cette
@@ -206,6 +210,7 @@ const SET_LOADERS = {
   },
   onepiece: () => localSets('onepiece'),
   lorcana: () => localSets('lorcana'),
+  riftbound: () => localSets('riftbound'),
   async 'pokemon-ja'() {
     const d = await getJSON(`${TCGDEX}/ja/sets`);
     if (!Array.isArray(d)) throw new NetError('Liste des extensions japonaises indisponible.');
@@ -218,7 +223,7 @@ const SET_LOADERS = {
 async function localSets(game) {
   const loc = await loadLocal(game);
   // la base suit à peu près l'ordre de sortie : les plus récentes d'abord, decks de démarrage après les boosters
-  const list = loc.sets.map((name, i) => ({ id: String(i), name, code: game === 'onepiece' ? opCode(loc.bySet[i]) : '', date: '', total: loc.bySet[i].length, main: true, idx: i }))
+  const list = loc.sets.map((name, i) => ({ id: String(i), name, code: game === 'onepiece' ? opCode(loc.bySet[i]) : game === 'riftbound' ? rbCode(loc.bySet[i]) : '', date: '', total: loc.bySet[i].length, main: true, idx: i }))
     .filter((s) => s.total > 0).reverse();
   if (game === 'onepiece') {
     const deck = (s) => /^(Starter|Ultra) Deck/i.test(s.name);
@@ -325,6 +330,7 @@ const CARD_LOADERS = {
   },
   onepiece: (set) => localCards('onepiece', set),
   lorcana: (set) => localCards('lorcana', set),
+  riftbound: (set) => localCards('riftbound', set),
   async 'pokemon-ja'(set) {
     const d = await getJSON(`${TCGDEX}/ja/sets/${encodeURIComponent(set.tid)}`);
     if (!d) throw new NetError('Extension introuvable.');
@@ -379,7 +385,9 @@ async function localCards(game, set) {
     const p = (idProduct && loc.prices[idProduct]) || [];
     const image = /^[\w-]+$/.test(id) ? `data/${game}/${id}.webp` : null;
     const q = game === 'onepiece' ? String(number).split(' ')[0] : name;
-    return light(game, { id, name, set: set.name, number, image, mainPrice: pos(p[2]) ?? pos(p[4]) ?? pos(p[0]), cardmarketUrl: searchUrl(game, q) });
+    const normal = pos(p[2]) ?? pos(p[4]) ?? pos(p[0]);
+    const foil = normal === null ? pos(p[6]) : null; // vendue seulement en foil
+    return light(game, { id, name, set: set.name, number, image, mainPrice: normal ?? foil, priceLabel: foil !== null ? 'Cote foil' : undefined, cardmarketUrl: searchUrl(game, q) });
   });
   return { cards, priceDate: loc.date };
 }
@@ -730,7 +738,7 @@ function updateSet(entry) {
   }
 
   const rest = sorted.length - shown.length;
-  const srcNote = ui.game === 'onepiece' || ui.game === 'lorcana' || (ui.game === 'pokemon' && entry.priceDate)
+  const srcNote = ui.game === 'onepiece' || ui.game === 'lorcana' || ui.game === 'riftbound' || (ui.game === 'pokemon' && entry.priceDate)
     ? `${SOURCE[ui.set?.ja ? 'pokemon-ja' : ui.game]}${entry.priceDate ? ` du ${new Date(`${entry.priceDate}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}.` : SOURCE[ui.game];
   r.querySelector('[data-foot]').innerHTML = `
     ${rest > 0 ? `<button type="button" class="btn ghost sets-more" data-more>Afficher ${Math.min(PAGE, rest)} cartes de plus <span>(${rest} restantes)</span></button>` : ''}

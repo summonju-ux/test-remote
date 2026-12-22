@@ -57,7 +57,7 @@
     const add = $('.scan__btn--add');
     const found = $('.scan__found');
     const cam = $('.scan__cam');
-    const LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece', lorcana: 'Lorcana' };
+    const LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece', lorcana: 'Lorcana', riftbound: 'Riftbound' };
     const out = {
       state: $('.scan__state'), thumb: $('.scan__thumb'), name: $('.scan__name'), alt: $('.scan__alt'),
       set: $('.scan__set'), price: $('.scan__price'), count: $('.scan__count'), total: $('.scan__total'), game: $('.scan__game'),

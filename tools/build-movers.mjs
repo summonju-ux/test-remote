@@ -1,5 +1,5 @@
 // Tendances du marché : plus fortes hausses et baisses de cote Cardmarket sur 7 et 30 jours, par jeu.
-//   NODE_USE_ENV_PROXY=1 node build-movers.mjs [pokemon|magic|yugioh|onepiece|lorcana …]   (sans argument : les 5 jeux)
+//   NODE_USE_ENV_PROXY=1 node build-movers.mjs [pokemon|magic|yugioh|onepiece|lorcana|riftbound …]   (sans argument : les 6 jeux)
 //   npm run movers   (`npm run prices` l'enchaîne après l'historique)
 // Sorties : ../data/movers-<jeu>.json (< 60 Ko) et ../data/fx.json (taux de change BCE, facultatif).
 //
@@ -37,7 +37,7 @@ const UA = { 'User-Agent': 'CardScanIndexer/1.0', Accept: 'application/json' };
 const TOP = 30;
 const MAX_BYTES = 60 * 1024;
 const PERIODS = [7, 30];
-const ALT = { pokemon: ['holo', 'reverse'], magic: ['foil', 'foil'], onepiece: ['foil', 'foil'], lorcana: ['foil', 'foil'] };
+const ALT = { pokemon: ['holo', 'reverse'], magic: ['foil', 'foil'], onepiece: ['foil', 'foil'], lorcana: ['foil', 'foil'], riftbound: ['foil', 'foil'] };
 const RULES = { min: 2, minPct: 5, maxUp: 200, maxDown: -75, minAbs: 0.5, maxVsAvg: 4, maxGap: 0.5 };
 
 const args = process.argv.slice(2);

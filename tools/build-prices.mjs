@@ -1,9 +1,9 @@
 // Rafraîchit les prix servis avec l'appli à partir du « price guide » Cardmarket du jour
 // (sans recalculer les empreintes ni les liens carte ↔ produit).
-//   NODE_USE_ENV_PROXY=1 node build-prices.mjs [pokemon|onepiece|lorcana …]   (sans argument : les trois)
+//   NODE_USE_ENV_PROXY=1 node build-prices.mjs [pokemon|onepiece|lorcana|riftbound …]   (sans argument : les quatre)
 //   npm run prices   (ces trois jeux + produits scellés des cinq jeux, voir package.json)
 // Sorties : ../data/<jeu>-prices.json, ../data/landing-prices.json (cotes des cartes de la page de présentation)
-// Liens carte ↔ produit : data/onepiece.json, data/lorcana.json (5e colonne), data/pokemon-cm.json (build-pokemon-map.mjs).
+// Liens carte ↔ produit : data/onepiece.json, data/lorcana.json, data/riftbound.json (5e colonne), data/pokemon-cm.json (build-pokemon-map.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ import { writePrices } from './build-index.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(here, '..', 'data');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8'));
-const GAMES = ['pokemon', 'onepiece', 'lorcana'];
+const GAMES = ['pokemon', 'onepiece', 'lorcana', 'riftbound'];
 const games = process.argv.slice(2).length ? process.argv.slice(2) : GAMES;
 for (const g of games) if (!GAMES.includes(g)) { console.error(`Usage : node build-prices.mjs [${GAMES.join('|')} …]`); process.exit(1); }
 

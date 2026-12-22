@@ -9,6 +9,7 @@
     "build:yugioh": "node build-index.mjs yugioh",
     "build:onepiece": "node build-index.mjs onepiece",
     "build:lorcana": "node build-index.mjs lorcana",
+    "build:riftbound": "node build-index.mjs riftbound",
     "prices": "node build-prices.mjs && node build-sealed.mjs && node build-history.mjs && node build-movers.mjs",
     "movers": "node build-movers.mjs",
     "history": "node build-history.mjs",

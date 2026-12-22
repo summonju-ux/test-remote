@@ -30,6 +30,11 @@ export const DEMO_CARDS = {
     'demo/lorcana-crd_04bca46a8e2d4e9ba0fbdbfc6c99e51e.jpg', // Elsa - Spirit of Winter
     'demo/lorcana-crd_c32945ecfd3d44859d3af3841977a737.jpg', // Stitch - Rock Star
   ],
+  riftbound: [
+    'demo/riftbound-ogn-202-298.jpg', // Jinx, Rebel
+    'demo/riftbound-ogn-066-298.jpg', // Ahri, Alluring
+    'demo/riftbound-ogn-076-298.jpg', // Yasuo, Remorseful
+  ],
 };
 
 const W = 720, H = 960; // « capteur » portrait

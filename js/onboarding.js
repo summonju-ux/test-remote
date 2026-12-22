@@ -18,7 +18,7 @@ function stepsHtml(game) {
     `<div class="onb__art">${ICONS.scan}</div>
      <h2 class="onb__title" id="onb-title-0" tabindex="-1">Scannez une carte. Connaissez sa cote.</h2>
      <p class="onb__text">CardScan reconnaît vos cartes à collectionner avec la caméra et affiche leur prix Cardmarket. Ajoutez-les à votre collection pour suivre sa valeur.</p>
-     <ul class="onb__list"><li>Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana</li><li>Votre collection reste sur ce téléphone</li></ul>
+     <ul class="onb__list"><li>Pokémon, Magic, Yu-Gi-Oh!, One Piece, Lorcana et Riftbound</li><li>Votre collection reste sur ce téléphone</li></ul>
      <div class="onb__actions"><button type="button" class="btn primary btn--block" data-onb-next>Commencer</button></div>`,
     `<h2 class="onb__title" id="onb-title-1" tabindex="-1">Quel jeu collectionnez-vous ?</h2>
      <p class="onb__text">Le scanner cherche dans les cartes de ce jeu. Vous pourrez en changer à tout moment en haut de l'écran.</p>

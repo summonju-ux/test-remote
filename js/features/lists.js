@@ -23,7 +23,7 @@ const RESOLVE_MAX = 200;      // fiches demandées aux services pour nommer les 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._!?-]{0,63}$/; // pas de « . » en tête ni de « .. » (chemin d'API détourné)
 const FINISH_RE = /^[A-Za-z0-9_-]{1,24}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const GCODE = { pokemon: 'p', magic: 'm', yugioh: 'y', onepiece: 'o', lorcana: 'l' };
+const GCODE = { pokemon: 'p', magic: 'm', yugioh: 'y', onepiece: 'o', lorcana: 'l', riftbound: 'r' };
 const GAME_OF = Object.fromEntries(Object.entries(GCODE).map(([g, c]) => [c, g]));
 const COND_IDS = new Set(CONDITIONS.map((c) => c.id));
 

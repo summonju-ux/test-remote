@@ -9,11 +9,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(here, '..', 'data');
 export const CM = 'https://downloads.s3.cardmarket.com/productCatalog';
 /** Numéros de jeu Cardmarket. */
-export const CM_GAME = { magic: 1, yugioh: 3, pokemon: 6, onepiece: 18, lorcana: 19 };
+export const CM_GAME = { magic: 1, yugioh: 3, pokemon: 6, onepiece: 18, lorcana: 19, riftbound: 22 };
 const UA = { 'User-Agent': 'CardScanIndexer/1.0', Accept: 'application/json' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** { createdAt, priceGuides: [...] } du jeu n (1 Magic, 3 Yu-Gi-Oh!, 6 Pokémon, 18 One Piece, 19 Lorcana). */
+/** { createdAt, priceGuides: [...] } du jeu n (1 Magic, 3 Yu-Gi-Oh!, 6 Pokémon, 18 One Piece, 19 Lorcana, 22 Riftbound). */
 export async function getGuide(n, tries = 4) {
   const file = path.join(DATA, `.cache-guide-${n}.json`);
   const meta = `${file}.etag`;

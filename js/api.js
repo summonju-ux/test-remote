@@ -20,7 +20,7 @@ const YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php';
 // Les URL viennent d'API tierces (et de la collection enregistrée) : on n'accepte que du https
 // vers Cardmarket pour les liens, et des hôtes connus (ou les miniatures du site) pour les images.
 
-const CM_PATH = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana' };
+const CM_PATH = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana', riftbound: 'Riftbound' };
 const IMG_HOSTS = ['assets.tcgdex.net', 'optcgapi.com', 'images.pokemontcg.io', 'images.scrydex.com', 'cards.scryfall.io'];
 
 export const cmSearchUrl = (game, q) =>
@@ -38,14 +38,15 @@ export function safeUrl(url, card) {
 function remoteLarge(game, id) {
   if (!id) return null;
   if (game === 'lorcana') return /^crd_[0-9a-f]+$/.test(id) ? `data/lorcana-hd/${id}.avif` : null; // tools/build-hd-images.mjs
+  if (game === 'riftbound') return /^[a-z0-9-]{3,40}$/.test(id) ? `data/riftbound-hd/${id}.avif` : null; // tools/build-index.mjs
   if (game === 'onepiece') return `https://optcgapi.com/media/static/Card_Images/${encodeURIComponent(id)}.jpg`;
   return null;
 }
 /** Meilleure image connue d'une carte, y compris pour les cartes enregistrées avant l'ajout des grandes images. */
 export function largeImage(card) {
-  const m = typeof card?.image === 'string' && card.image.match(/^data\/(lorcana|onepiece)\/([\w\-.]+)\.webp$/);
+  const m = typeof card?.image === 'string' && card.image.match(/^data\/(lorcana|onepiece|riftbound)\/([\w\-.]+)\.webp$/);
   // Lorcana : toujours l'image hébergée avec l'appli (les fiches enregistrées avant pointent vers Lorcast)
-  const up = m && (m[1] === 'lorcana' || !card.imageLarge || card.imageLarge === card.image) ? remoteLarge(m[1], m[2]) : null;
+  const up = m && (m[1] === 'lorcana' || m[1] === 'riftbound' || !card.imageLarge || card.imageLarge === card.image) ? remoteLarge(m[1], m[2]) : null;
   if (up) return safeImage(up);
   // Yu-Gi-Oh! : image nette hébergée avec l'appli (tools/build-yugioh-hd.mjs), la miniature 100 px en secours
   const y = typeof card?.image === 'string' && card.image.match(/^data\/yugioh\/(\d+)\.webp$/);
@@ -373,12 +374,13 @@ function guidePrices(row, alt) {
   add('Moyenne 1 jour', avg1);
   add('Moyenne 7 jours', avg7);
   add('Moyenne 30 jours', avg30);
-  add(alt.priceLabel, altTrend);
+  const onlyAlt = !(trendP > 0 || avg7 > 0 || avg > 0) && altTrend > 0; // carte vendue seulement en foil
+  add(alt.priceLabel, altTrend, onlyAlt);
   const trend = [['−30 j', avg30], ['−7 j', avg7], ['−1 j', avg1], ['Cote', trendP]]
     .filter(([, v]) => v > 0).map(([label, v]) => ({ label, v }));
   return {
     prices, trend,
-    mainPrice: trendP || avg7 || avg || null,
+    mainPrice: trendP || avg7 || avg || (onlyAlt ? altTrend : null),
     finishes: finishes([['normal', 'Normale', trendP], [alt.id, alt.label, altTrend]]),
   };
 }
@@ -787,7 +789,7 @@ async function lookupYugiohFr(list) {
 // (data/<jeu>.json) et le « price guide » quotidien publié par Cardmarket (data/<jeu>-prices.json),
 // relié carte par carte lors de la construction (tools/build-index.mjs).
 
-const LOCAL = { onepiece: 'OnePiece', lorcana: 'Lorcana' };
+const LOCAL = { onepiece: 'OnePiece', lorcana: 'Lorcana', riftbound: 'Riftbound' };
 const isLocal = (game) => Object.hasOwn(LOCAL, game);
 const localData = {};
 
@@ -861,6 +863,13 @@ function localCodeFilter(game, text, data) {
     if (!name || !sets.includes(name)) return null;
     const num = m[2] ? m[2].toLowerCase() : '';
     return { set: !num, test: (r) => r.set === name && (!num || r.number.toLowerCase() === num) };
+  }
+  if (game === 'riftbound') { // « OGN », « OGN-12 », « SFD 045 »
+    const m = t.match(/^(OGN|OGS|SFD|UNL|VEN|RAD|[A-Z]{3})(?:\s*[-# ]\s*(\d{1,3})([a-z*]?))?$/i);
+    if (!m) return null;
+    const prefix = `${m[1].toUpperCase()}-${m[2] ? pad(m[2], 3) + (m[3] || '').toLowerCase() : ''}`;
+    if (!data.rows.some((r) => r.number.startsWith(prefix))) return null;
+    return { set: !m[2], test: (r) => (m[2] && !m[3] ? r.number.split(/[a*\s]/)[0] === prefix : r.number.startsWith(prefix)) };
   }
   return null;
 }

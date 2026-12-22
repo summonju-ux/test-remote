@@ -67,6 +67,7 @@ const NAME_ZONE = {
   yugioh: [0.02, 0.01, 0.98, 0.13],
   onepiece: [0.1, 0.83, 0.9, 0.945],
   lorcana: [0.0, 0.5, 0.8, 0.7],
+  riftbound: [0.02, 0.45, 0.92, 0.7], // nom sous l'illustration ; plus haut sur les cartes « showcase »
 };
 
 const grab = document.createElement('canvas');
@@ -375,6 +376,7 @@ const NUM_ZONE = {
   magic: [0.0, 0.9, 0.66, 0.995],
   lorcana: [0.0, 0.925, 0.62, 1.0],
   onepiece: [0.45, 0.89, 1.0, 1.0],
+  riftbound: [0.0, 0.95, 0.45, 1.0], // « OGN • 001/298 » en bas à gauche
 };
 const NUM_CHARS = '0123456789/-ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const NUM_SCALE = 2.5; // petits caractères : zone agrandie avant lecture
@@ -387,6 +389,7 @@ const unz = (s) => s.replace(/^0+(?=\d)/, '');
 export function numberKey(game, n) {
   const t = String(n || '').toUpperCase().replace(/\s+/g, '');
   if (game === 'onepiece') { const m = t.match(/([A-Z]{1,3}\d{0,2})-(\d{3})/); return m ? `${m[1]}-${m[2]}` : ''; }
+  if (game === 'riftbound') { const m = t.match(/([A-Z]{3})\W?(\d{3})([A*]?)/); return m ? `${m[1]}-${m[2]}${m[3]}` : ''; }
   const m = t.match(/^([A-Z]*)(\d+)([A-Z]?)(?:\/([A-Z]*)(\d+))?/);
   if (!m) return t;
   return `${m[1]}${unz(m[2])}${m[3]}${m[5] ? `/${m[4]}${unz(m[5])}` : ''}`;
@@ -404,6 +407,10 @@ export function numbersIn(game, text) {
   const year = (n) => /^(19|20)\d\d$/.test(n);
   if (game === 'onepiece') {
     for (const m of T.matchAll(/(OP|ST|EB|PRB|P)\s?([0-9OIL]{0,2})\s?-\s?([0-9OILSB]{3})(?![0-9])/g)) out.add(`${m[1]}${digits(m[2])}-${digits(m[3])}`);
+    return [...out];
+  }
+  if (game === 'riftbound') { // « OGN • 001/298 », « SFD • 045a/221 »
+    for (const m of T.matchAll(/([A-Z]{3})[^A-Z0-9]{0,4}([0-9OILSB]{3})(A?)\s?\//g)) out.add(`${m[1]}-${digits(m[2])}${m[3]}`);
     return [...out];
   }
   // « 215/193 », « SWSH046/307 », « TG12/TG30 »
@@ -473,7 +480,7 @@ export function pickByNumber(game, metas, numbers) {
   const read = new Set(numbers);
   const keyOf = (m) => numberKey(game, m[3]);
   const full = metas.map((m, i) => (read.has(keyOf(m)) ? i : -1)).filter((i) => i >= 0);
-  if (full.length || game === 'onepiece') return full;
+  if (full.length || game === 'onepiece' || game === 'riftbound') return full;
   // « 4102 » pour « 4/102 » : barre non lue
   // « 4102 » pour « 4/102 », « 2157193 » pour « 215/193 » (barre non lue, ou lue 7 / 1), au milieu d'autres chiffres
   const runs = numbers.filter((n) => n.startsWith('~')).map((n) => n.slice(1));

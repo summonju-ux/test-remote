@@ -42,6 +42,9 @@ const CAT = {
   'Lorcana Booster': ['Booster', 'booster'], 'Lorcana Booster Boxes': ['Display', 'display'],
   'Lorcana Starter Decks': ['Deck de démarrage', 'deck'], 'Lorcana Box Set': ['Coffret / collection', 'gift'],
   'Lorcana Gift Set': ['Coffret cadeau', 'gift'], 'Lorcana Sets': ['Coffret collector', 'special'],
+  'Riftbound Booster': ['Booster', 'booster'], 'Riftbound Display': ['Display', 'display'],
+  'Riftbound Champion Decks': ['Deck de champion', 'deck'], 'Riftbound Riftbound Box Sets': ['Coffret / collection', 'gift'],
+  'RB Set': ['Coffret collector', 'special'],
 };
 function catInfo(name) {
   if (Object.hasOwn(CAT, name)) return CAT[name];
@@ -276,7 +279,7 @@ async function selectGame(game) {
 
 const PLACEHOLDER = {
   pokemon: 'Elite Trainer Box, display, 151…', magic: 'Play Booster Box, Bundle, Secret Lair…', yugioh: 'Booster Box, Structure Deck, Tin…',
-  onepiece: 'OP-05, Booster Box, Starter Deck…', lorcana: 'Booster Box, Illumineer\'s Trove…',
+  onepiece: 'OP-05, Booster Box, Starter Deck…', lorcana: 'Booster Box, Illumineer\'s Trove…', riftbound: 'Booster Display, Champion Deck…',
 };
 
 function mount(el) {
