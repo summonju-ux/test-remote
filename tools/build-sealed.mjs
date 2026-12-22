@@ -1,5 +1,5 @@
 // Catalogue des produits scellés (coffrets, displays, boosters, decks…) avec leur prix Cardmarket.
-//   NODE_USE_ENV_PROXY=1 node build-sealed.mjs [pokemon|magic|yugioh|onepiece|lorcana …]   (sans argument : les 5 jeux)
+//   NODE_USE_ENV_PROXY=1 node build-sealed.mjs [pokemon|magic|yugioh|onepiece|lorcana|riftbound …]   (sans argument : les 6 jeux)
 // Sources (fichiers publics Cardmarket, mis à jour chaque jour) :
 //   productCatalog/productList/products_nonsingles_<n>.json  (produits hors cartes à l'unité)
 //   productCatalog/priceGuide/price_guide_<n>.json          (prix de tous les produits du jeu)
@@ -21,7 +21,7 @@ import { getGuide } from './cm-guide.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(here, '..', 'data');
 const CM = 'https://downloads.s3.cardmarket.com/productCatalog';
-const CM_GAME = { magic: 1, yugioh: 3, pokemon: 6, onepiece: 18, lorcana: 19 };
+const CM_GAME = { magic: 1, yugioh: 3, pokemon: 6, onepiece: 18, lorcana: 19, riftbound: 22 };
 const UA = { 'User-Agent': 'CardScanIndexer/1.0', Accept: 'application/json' };
 const MAX_BYTES = 1.5e6;
 

@@ -25,6 +25,10 @@ export function keysOf(name, game) {
   add(n, 1);
   if (game === 'magic' && n.includes(' // ')) for (const face of n.split(' // ')) add(face, 1);
   if (game === 'lorcana' && n.includes(' - ')) add(n.split(' - ')[0], 0.85); // le personnage seul : toutes ses versions
+  if (game === 'riftbound' && n.includes(', ')) { // « Jinx, Loose Cannon » : champion et titre imprimés séparément
+    const [who, title] = n.split(', ');
+    add(`${who} ${title}`, 1); add(title, 0.9); add(who, 0.8);
+  }
   if (game === 'pokemon') {
     let k = norm(n), prev;
     do { prev = k; k = k.replace(PK_SUFFIX, '').replace(/^(mega|m) (?=\S{3})/, ''); } while (k !== prev);
@@ -152,7 +156,7 @@ export function findName(index, lines, { strict = false } = {}) {
   lines.forEach((l, i) => {
     consider(l.text, l.h, l.conf);
     // nom sur deux lignes (Lorcana : « MICKEY MOUSE » puis « Brave Little Tailor »)
-    if (index.game === 'lorcana' && lines[i + 1]) consider(`${l.text} ${lines[i + 1].text}`, Math.max(l.h, lines[i + 1].h), Math.min(l.conf, lines[i + 1].conf));
+    if ((index.game === 'lorcana' || index.game === 'riftbound') && lines[i + 1]) consider(`${l.text} ${lines[i + 1].text}`, Math.max(l.h, lines[i + 1].h), Math.min(l.conf, lines[i + 1].conf));
   });
   if (best) best.maxSim = maxSim; // meilleure ressemblance parmi tous les noms possibles (pas seulement le retenu)
   return best;

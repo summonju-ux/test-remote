@@ -44,7 +44,7 @@ async function resolveProduct(card) {
     const cut = id.lastIndexOf('-');
     return guide?.sets?.[id.slice(0, cut)]?.[id.slice(cut + 1)] ?? null;
   }
-  if (card.game === 'onepiece' || card.game === 'lorcana') {
+  if (card.game === 'onepiece' || card.game === 'lorcana' || card.game === 'riftbound') {
     localBases[card.game] ||= json(`data/${card.game}.json`).then((b) => new Map((b?.cards || []).filter((c) => c[4]).map((c) => [c[0], c[4]])));
     return (await localBases[card.game]).get(id) ?? null;
   }

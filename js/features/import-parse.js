@@ -238,6 +238,7 @@ export function mapGame(raw) {
   if (/yu ?gi ?oh|ygo/.test(k)) return 'yugioh';
   if (/one piece/.test(k)) return 'onepiece';
   if (/lorcana/.test(k)) return 'lorcana';
+  if (/riftbound|rift bound/.test(k)) return 'riftbound';
   for (const [g, label] of Object.entries(GAME_LABEL)) if (foldKey(label) === k) return g;
   return null;
 }

@@ -96,7 +96,7 @@ async function listYugioh() {
 /* ---------- One Piece et Lorcana : cartes + prix du « price guide » public de Cardmarket ---------- */
 
 const CM = 'https://downloads.s3.cardmarket.com/productCatalog';
-const CM_GAME = { onepiece: 18, lorcana: 19 };
+const CM_GAME = { onepiece: 18, lorcana: 19, riftbound: 22 };
 const sleepy = () => sleep(120); // rester poli avec les API
 
 /**
@@ -237,13 +237,54 @@ export async function listLorcana() {
 }
 
 /**
+ * Riftbound : liste officielle de la galerie Riot (republiée en JSON, licence MIT :
+ * github.com/slimtreble/Riftbound-card-data). Cardmarket nomme les légendes « Champion, Titre » et les
+ * sorts signature par leur seul nom : on cherche donc la clé (nom, nom de base, nom sans « (XX) », titre de
+ * légende) qui existe chez Cardmarket. Variantes (illustration alternative « a », signée « * ») : même clé,
+ * reliées par ordre d'ajout dans l'extension (voir linkProducts).
+ */
+export async function listRiftbound() {
+  const src = (await get('https://cdn.jsdelivr.net/gh/slimtreble/Riftbound-card-data@HEAD/cards.json')) || [];
+  const { products } = await get(`${CM}/productList/products_singles_${CM_GAME.riftbound}.json`);
+  const { priceGuides } = await get(`${CM}/priceGuide/price_guide_${CM_GAME.riftbound}.json`);
+  const price = new Map(priceGuides.map((p) => [p.idProduct, p.trend || p.avg || p['trend-foil'] || 0]));
+  const low = (x) => String(x || '').toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
+  const cmNames = new Set(products.map((p) => low(p.name)));
+  const byTitle = new Map(); // « daughter of the void » -> « kai'sa, daughter of the void » (si unique)
+  for (const n of cmNames) { const i = n.indexOf(', '); if (i > 0) { const t = n.slice(i + 2); byTitle.set(t, byTitle.has(t) ? null : n); } }
+  const keyOf = (c) => {
+    for (const k of [c.name, c.baseName, String(c.name).replace(/\s*\([^)]*\)\s*$/, '')].map(low)) if (cmNames.has(k)) return k;
+    return byTitle.get(low(c.name)) || low(c.name);
+  };
+  const cards = [];
+  for (const c of src) {
+    if (!/^[a-z0-9-]{3,40}$/.test(String(c.id)) || !/^https:\/\/cmsassets\.rgpub\.io\//.test(String(c.imageUrl))) continue;
+    const key = keyOf(c);
+    const name = c.type === 'Legend' && key.endsWith(`, ${low(c.name)}`) ? products.find((p) => low(p.name) === key).name : c.name;
+    const variant = c.isSigned ? ' (signée)' : c.isAltArt ? ' (alternative)' : '';
+    cards.push({
+      id: c.id, key, set: c.set, order: (Number(c.collectorNumber) || 0) * 4 + (c.isAltArt ? 1 : 0) + (c.isSigned ? 2 : 0),
+      name, setName: c.setName, number: String(c.publicCode || '').replace(/\/\d+$/, '') + variant,
+      img: c.imageUrl, thumb: c.id, landscape: c.orientation === 'landscape',
+    });
+  }
+  linkProducts(cards, products.map((p) => ({ idProduct: p.idProduct, idExpansion: p.idExpansion, key: low(p.name), price: price.get(p.idProduct) })));
+  // extensions dans l'ordre de sortie (la source les range par nom) : date d'arrivée des cartes chez Cardmarket
+  const added = new Map(products.map((p) => [p.idProduct, String(p.dateAdded || '')]));
+  const first = new Map();
+  for (const c of cards) { const d = added.get(c.idProduct); if (d && (!first.has(c.set) || d < first.get(c.set))) first.set(c.set, d); }
+  cards.sort((a, b) => (first.get(a.set) || '9').localeCompare(first.get(b.set) || '9') || a.order - b.order);
+  return cards.map((c) => ({ ...c, meta: [c.id, c.name, c.setName, c.number, null, c.idProduct || null] }));
+}
+
+/**
  * Prix Cardmarket du jour pour les produits reliés (fichier séparé, rafraîchissable seul : build-prices.mjs).
  * Ligne par produit : [moyenne, plus bas, tendance, moy. 1 j, moy. 7 j, moy. 30 j, tendance foil]
  * Pokémon : la 7e colonne est la tendance « reverse holo », suivie de [moyenne, plus bas, moy. 1 j, moy. 7 j,
  * moy. 30 j] reverse holo — seulement pour les produits de `reverse` (cartes qui existent en reverse holo).
  * Les colonnes vides en fin de ligne sont omises.
  */
-const PRICE_GAME = { pokemon: 6, onepiece: 18, lorcana: 19 };
+const PRICE_GAME = { pokemon: 6, onepiece: 18, lorcana: 19, riftbound: 22 };
 export async function writePrices(game, ids, reverse = []) {
   const { createdAt, priceGuides } = await getGuide(PRICE_GAME[game]); // copie du jour partagée avec build-sealed / build-history
   if (!createdAt || !Array.isArray(priceGuides)) throw new Error(`${game} : price guide illisible`);
@@ -268,8 +309,8 @@ export async function writePrices(game, ids, reverse = []) {
 
 /* ---------- Empreintes ---------- */
 
-async function hashImage(buf) {
-  const { data } = await sharp(buf)
+async function hashImage(buf, landscape = false) {
+  const { data } = await sharp(buf).rotate(landscape ? 90 : 0) // champs de bataille Riftbound : à l'horizontale
     .flatten({ background: '#808080' })
     .resize(CARD_W, CARD_H, { fit: 'fill' })
     .ensureAlpha()
@@ -308,10 +349,10 @@ function compact(metas) {
 }
 
 async function main() {
-  if (!['pokemon', 'magic', 'yugioh', 'onepiece', 'lorcana'].includes(game)) throw new Error('Usage : node build-index.mjs pokemon|magic|yugioh|onepiece|lorcana [--limit N]');
+  if (!['pokemon', 'magic', 'yugioh', 'onepiece', 'lorcana', 'riftbound'].includes(game)) throw new Error('Usage : node build-index.mjs pokemon|magic|yugioh|onepiece|lorcana|riftbound [--limit N]');
   fs.mkdirSync(DATA, { recursive: true });
   console.log(`Liste des cartes ${game}…`);
-  const lists = { pokemon: listPokemon, magic: listMagic, yugioh: listYugioh, onepiece: listOnePiece, lorcana: listLorcana };
+  const lists = { pokemon: listPokemon, magic: listMagic, yugioh: listYugioh, onepiece: listOnePiece, lorcana: listLorcana, riftbound: listRiftbound };
   let cards = await lists[game]();
   cards = cards.slice(0, LIMIT);
   console.log(`${cards.length} cartes à indexer`);
@@ -329,7 +370,9 @@ async function main() {
 
   // Yu-Gi-Oh! : YGOPRODeck interdit l'affichage direct de ses images ; on héberge de petites miniatures
   const THUMBS = path.join(DATA, game);
-  const HOSTED = ['yugioh', 'onepiece', 'lorcana'].includes(game); // miniatures hébergées avec l'appli
+  const HOSTED = ['yugioh', 'onepiece', 'lorcana', 'riftbound'].includes(game);
+  const HD = game === 'riftbound' ? path.join(DATA, `${game}-hd`) : null; // image nette (fiche), faite au passage
+  if (HD) fs.mkdirSync(HD, { recursive: true }); // miniatures hébergées avec l'appli
   if (HOSTED) fs.mkdirSync(THUMBS, { recursive: true });
   // les identifiants viennent d'API tierces : on refuse tout ce qui pourrait sortir du dossier
   const thumbPath = (c) => {
@@ -351,13 +394,15 @@ async function main() {
     while (next < cards.length) {
       const c = cards[next++];
       const hit = cache.get(c.id);
-      if (hit && hit.img === c.img && (!c.thumb || fs.existsSync(thumbPath(c)))) { c.hash = hit.h; done++; continue; }
+      const hdPath = HD && c.thumb ? thumbPath(c).replace(THUMBS, HD).replace(/\.webp$/, '.avif') : null;
+      if (hit && hit.img === c.img && (!c.thumb || fs.existsSync(thumbPath(c))) && (!hdPath || fs.existsSync(hdPath))) { c.hash = hit.h; done++; continue; }
       try {
         const buf = await get(c.img, 'buffer');
         if (buf) {
-          c.hash = await hashImage(buf);
+          c.hash = await hashImage(buf, c.landscape);
           out.write(JSON.stringify([c.id, c.img, c.hash]) + '\n');
-          if (c.thumb) await sharp(buf).resize(100).webp({ quality: 45 }).toFile(thumbPath(c));
+          if (c.thumb) await sharp(buf).resize(c.landscape ? 140 : 100).webp({ quality: 45 }).toFile(thumbPath(c));
+          if (hdPath) await sharp(buf).resize(c.landscape ? 560 : 400).avif({ quality: 45, effort: 2 }).toFile(hdPath);
         }
       } catch (e) { failed++; console.warn(`  échec ${c.id}: ${e.message}`); }
       if (++done % 500 === 0) {

@@ -55,6 +55,7 @@ const EXAMPLES = {
   yugioh: { deck: 'Ex. : Magicien Sombre', search: 'Ex. : Dark Magician', list: '3 Ash Blossom & Joyous Spring\n2 Dark Magician\n1 Pot of Greed' },
   onepiece: { deck: 'Ex. : Luffy rouge', search: 'Ex. : Luffy ou OP05-119', list: '1 OP05-060\n4 Nami\n4 OP01-016' },
   lorcana: { deck: 'Ex. : Ambre-Améthyste', search: 'Ex. : Stitch ou TFC 23', list: '4 Stitch - Rock Star\n4 Mickey Mouse - True Friend' },
+  riftbound: { deck: 'Ex. : Jinx Fureur', search: 'Ex. : Jinx ou OGN-12', list: '1 Jinx, Loose Cannon\n3 Blazing Scorcher\n6 Fury Rune' },
 };
 const ex = (game, k) => (EXAMPLES[game] || EXAMPLES.magic)[k];
 
@@ -263,6 +264,7 @@ function groups(deck) {
 /* ---------------- Règles de format (indicatives) ---------------- */
 
 const BASIC_ENERGY = /^(basic )?(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy) energy$/i;
+const RIFT_RUNE = /^(fury|calm|mind|body|chaos|order) rune$/i;
 const BASIC_LAND = /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i;
 
 function rulesOf(deck) {
@@ -274,6 +276,7 @@ function rulesOf(deck) {
     case 'yugioh': return { text: 'Deck principal de 40 à 60 cartes, Extra Deck de 15 cartes maximum, 3 exemplaires maximum d\'un même nom.', min: 40, maxCount: 60, max: 3, extra: 15 };
     case 'onepiece': return { text: '50 cartes plus 1 Leader, 4 exemplaires maximum d\'un même numéro de carte.', min: 50, maxCount: 51, max: 4, onepiece: true };
     case 'lorcana': return { text: '60 cartes minimum, 4 exemplaires maximum d\'un même nom.', min: 60, max: 4 };
+    case 'riftbound': return { text: 'Deck principal de 40 cartes minimum, plus 1 Légende, 12 runes et 3 champs de bataille ; 3 exemplaires maximum d\'un même nom (sauf runes).', max: 3, free: RIFT_RUNE };
     default: return { text: '' };
   }
 }

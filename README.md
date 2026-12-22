@@ -2,12 +2,12 @@
 
 Application web installable sur téléphone (PWA). Elle sert à :
 
-1. **scanner une carte** avec l'appareil photo : elle est **reconnue par son image** parmi toutes les cartes existantes (≈ 20 700 cartes Pokémon, ≈ 51 400 illustrations Magic, ≈ 14 800 illustrations Yu-Gi-Oh!, ≈ 4 400 One Piece, ≈ 3 500 Lorcana), directement sur le téléphone ;
+1. **scanner une carte** avec l'appareil photo : elle est **reconnue par son image** parmi toutes les cartes existantes (≈ 20 700 cartes Pokémon, ≈ 51 400 illustrations Magic, ≈ 14 800 illustrations Yu-Gi-Oh!, ≈ 4 400 One Piece, ≈ 3 500 Lorcana, ≈ 1 400 Riftbound), directement sur le téléphone ;
 2. **voir son prix Cardmarket** (tendance, moyennes 1/7/30 jours, prix le plus bas…) avec une courbe du cours ;
 3. **ouvrir la fiche Cardmarket** de la carte d'un seul geste ;
 4. **gérer une collection** (stockée sur le téléphone), avec la valeur totale et un suivi de l'évolution à chaque actualisation des cotes.
 
-Jeux pris en charge : **Pokémon**, **Magic: The Gathering**, **Yu-Gi-Oh!**, **One Piece Card Game** et **Disney Lorcana**.
+Jeux pris en charge : **Pokémon**, **Magic: The Gathering**, **Yu-Gi-Oh!**, **One Piece Card Game**, **Disney Lorcana** et **Riftbound**.
 
 ## Fonctionnalités
 
@@ -34,7 +34,7 @@ Cardmarket ne délivre plus de clés d'API aux nouveaux développeurs. L'applica
 
 Aucune clé ni aucun serveur ne sont nécessaires : tout tourne dans le navigateur.
 
-Le price guide de Cardmarket n'est pas lisible depuis un navigateur (pas d'en-têtes CORS) : pour Pokémon, One Piece et Lorcana, les prix sont donc copiés dans `data/<jeu>-prices.json` lors de la mise à jour (`npm run prices`, voir plus bas) et datés dans la fiche. Chaque carte est reliée à son produit Cardmarket par son code (One Piece) ou son nom complet (Lorcana) ; quand une carte existe en plusieurs versions, elles sont associées par rang de prix, et un lien dont le prix s'écarte trop de la cote américaine de la source est retiré (mieux vaut « pas de prix » qu'un prix faux). Environ 90 % des cartes One Piece et 96 % des cartes Lorcana ont un prix.
+Le price guide de Cardmarket n'est pas lisible depuis un navigateur (pas d'en-têtes CORS) : pour Pokémon, One Piece, Lorcana et Riftbound, les prix sont donc copiés dans `data/<jeu>-prices.json` lors de la mise à jour (`npm run prices`, voir plus bas) et datés dans la fiche. Chaque carte est reliée à son produit Cardmarket par son code (One Piece) ou son nom complet (Lorcana, Riftbound ; les légendes Riftbound par « Champion, Titre ») ; quand une carte existe en plusieurs versions, elles sont associées par rang de prix, et un lien dont le prix s'écarte trop de la cote américaine de la source est retiré (mieux vaut « pas de prix » qu'un prix faux). Environ 90 % des cartes One Piece, 96 % des cartes Lorcana et 98 % des cartes Riftbound ont un prix.
 
 Pokémon : les cotes que republie pokemontcg.io (`cardmarket.prices`) ne sont plus mises à jour (les plus récentes datent de juillet 2026, aucune pour les extensions Méga-Évolution). Les cartes pokemontcg.io sont donc reliées aux produits Cardmarket par `tools/build-pokemon-map.mjs` (`data/pokemon-cm.json`) : extension Cardmarket qui partage le plus de cartes (nom + attaques), puis, dans l'extension, même nom et mêmes attaques dans l'ordre des numéros ; l'ancienne cote pokemontcg.io sert de contrôle (écart aberrant = lien retiré). 96 % des cartes sont reliées. Pour les autres, la fiche montre l'ancienne cote pokemontcg.io avec sa date, signalée comme ancienne, jamais comme le prix du jour.
 
@@ -54,6 +54,7 @@ Tests sur photos simulées (rotation, cadrage approximatif, éclairage, flou, re
 | Yu-Gi-Oh! (14 774 illustrations) | 98 % au 1er essai | 90 % au 1er essai |
 | One Piece (4 443 cartes) | 93 % au 1er essai, 100 % dans le top 5 | 83 % au 1er essai, 92 % dans le top 5 |
 | Lorcana (3 515 cartes) | 97 % au 1er essai, 100 % dans le top 5 | 88 % au 1er essai, 97 % dans le top 5 |
+| Riftbound (1 408 cartes) | 85 % au 1er essai (photos simulées : carte tournée, fond, flou, JPEG) | — |
 
 Avec détection des bords, sur des scènes où la carte est posée n'importe où, tournée jusqu'à 35°, en perspective, sur fonds variés (uni, bois, papier, bruit, tapis illustré) : bords justes dans 88 % (Pokémon) et 92 % (Magic) des cas, carte reconnue au 1er essai dans **86 %** (Pokémon), **98 %** (Magic), **90 %** (Yu-Gi-Oh! et One Piece) et **98 %** (Lorcana) des cas ; détection en ~50 ms par image (ordinateur).
 
@@ -84,10 +85,11 @@ node build-index.mjs magic
 node build-index.mjs yugioh
 node build-index.mjs onepiece
 node build-index.mjs lorcana
+node build-index.mjs riftbound   # liste officielle Riot (republiée par Riftbound-card-data, MIT) ; images nettes data/riftbound-hd/ faites au passage
 
-# tous les prix du jour (rapide, à lancer chaque jour) : Pokémon, One Piece, Lorcana,
-# cotes de la page de présentation (data/landing-prices.json) et produits scellés des 5 jeux
-npm run prices            # ou : node build-prices.mjs pokemon onepiece lorcana && node build-sealed.mjs
+# tous les prix du jour (rapide, à lancer chaque jour) : Pokémon, One Piece, Lorcana, Riftbound,
+# cotes de la page de présentation (data/landing-prices.json) et produits scellés des 6 jeux
+npm run prices            # ou : node build-prices.mjs pokemon onepiece lorcana riftbound && node build-sealed.mjs
 # → fait automatiquement chaque nuit (05:17 UTC) par la GitHub Action « Prix Cardmarket quotidiens »
 #   (.github/workflows/prix-cardmarket.yml sur la branche main), qui pousse les nouveaux prix sur gh-pages.
 #   Lancement manuel : onglet Actions → Prix Cardmarket quotidiens → Run workflow.
@@ -164,7 +166,7 @@ js/features/decks.js     onglet Decks
 js/features/sealed.js    onglet Scellés (produits scellés)
 css/features.css      styles communs aux modules
 css/features/*.css    styles de chaque module (my-copy, portfolio, sets, decks, sealed)
-data/                 base d'empreintes (<jeu>.bin/.json), prix Pokémon/One Piece/Lorcana (<jeu>-prices.json), miniatures
+data/                 base d'empreintes (<jeu>.bin/.json), prix Pokémon/One Piece/Lorcana/Riftbound (<jeu>-prices.json), miniatures
 data/pokemon-cm.json  liens carte Pokémon (id pokemontcg.io) → produit Cardmarket
 data/landing-prices.json cotes du jour des cartes de la page de présentation
 data/sealed-<jeu>.json produits scellés et leurs prix Cardmarket (price guide)

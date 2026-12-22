@@ -12,7 +12,7 @@ import { normNumber } from './import-parse.js';
 const SCRYFALL_COLLECTION = 'https://api.scryfall.com/cards/collection';
 const BATCH = 75;
 // pause entre deux requêtes, par service (règles des API : Scryfall 10/s, YGOPRODeck 20/s, pokemontcg.io sans clé : prudence)
-const GAP = { magic: 150, pokemon: 350, yugioh: 120, onepiece: 0, lorcana: 0 };
+const GAP = { magic: 150, pokemon: 350, yugioh: 120, onepiece: 0, lorcana: 0, riftbound: 0 };
 const BUSY_WAIT = 4000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -7,7 +7,7 @@ import { initOnboarding } from './onboarding.js';
 import { initFeatures } from './features/index.js';
 import { cardHistory, peekHistory } from './history.js';
 import { ebaySoldUrl, ebayAffiliate } from './ebay.js';
-const PRICE_SOURCE = { pokemon: 'le relevé quotidien Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le relevé quotidien Cardmarket', lorcana: 'le relevé quotidien Cardmarket' };
+const PRICE_SOURCE = { pokemon: 'le relevé quotidien Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le relevé quotidien Cardmarket', lorcana: 'le relevé quotidien Cardmarket', riftbound: 'le relevé quotidien Cardmarket' };
 /** Source affichée sous la fiche (les fiches enregistrées avant le lexique unique disent encore « price guide »). */
 const sourceLabel = (card) => String(card.kind === 'sealed' ? 'le relevé quotidien Cardmarket' : card.priceSource || PRICE_SOURCE[card.game] || 'Cardmarket').replace(/price guide/g, 'relevé quotidien');
 const STORE_KEY = 'cardscan.collection.v1';

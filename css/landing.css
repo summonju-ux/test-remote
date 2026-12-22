@@ -23,6 +23,7 @@
   --game-magic:    #f0913a; --on-magic:    var(--ink);   --on2-magic:    #2e1c0d; --game-ink-magic:    #f0913a;
   --game-onepiece: #c8321f; --on-onepiece: var(--cream); --on2-onepiece: var(--cream); --game-ink-onepiece: #ff7d66;
   --game-lorcana:  #2363c4; --on-lorcana:  var(--cream); --on2-lorcana:  var(--cream); --game-ink-lorcana:  #7fb0ff;
+  --game-riftbound: #0d7064; --on-riftbound: var(--cream); --on2-riftbound: var(--cream); --game-ink-riftbound: #5fd6c4;
   --game-yugioh:   #6a3fd0; --on-yugioh:   var(--cream); --on2-yugioh:   var(--cream); --game-ink-yugioh:   #b79bff;
   --game: var(--game-pokemon); --on-game: var(--on-pokemon); --on-game-2: var(--on2-pokemon); --game-ink: var(--game-ink-pokemon);
   --up-ink: #5fd38f; --up-cream: #157a3d;
@@ -48,6 +49,7 @@
 [data-game="yugioh"]   { --game: var(--game-yugioh);   --on-game: var(--on-yugioh);   --on-game-2: var(--on2-yugioh);   --game-ink: var(--game-ink-yugioh); }
 [data-game="onepiece"] { --game: var(--game-onepiece); --on-game: var(--on-onepiece); --on-game-2: var(--on2-onepiece); --game-ink: var(--game-ink-onepiece); }
 [data-game="lorcana"]  { --game: var(--game-lorcana);  --on-game: var(--on-lorcana);  --on-game-2: var(--on2-lorcana);  --game-ink: var(--game-ink-lorcana); }
+[data-game="riftbound"] { --game: var(--game-riftbound); --on-game: var(--on-riftbound); --on-game-2: var(--on2-riftbound); --game-ink: var(--game-ink-riftbound); }
 
 /* ---------- Surfaces ---------- */
 .s-ink {

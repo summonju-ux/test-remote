@@ -15,9 +15,9 @@ export const withTimeout = (promise, ms = 12000) => new Promise((resolve, reject
   Promise.resolve(promise).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
 });
 
-export const GAME_LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece', lorcana: 'Lorcana' };
+export const GAME_LABEL = { pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', onepiece: 'One Piece', lorcana: 'Lorcana', riftbound: 'Riftbound' };
 export const GAMES = Object.keys(GAME_LABEL);
-export const CM_GAME = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana' };
+export const CM_GAME = { pokemon: 'Pokemon', magic: 'Magic', yugioh: 'YuGiOh', onepiece: 'OnePiece', lorcana: 'Lorcana', riftbound: 'Riftbound' };
 export const isGame = (g) => typeof g === 'string' && Object.hasOwn(GAME_LABEL, g);
 export const keyOf = (card) => `${card.game}:${card.id}`;
 

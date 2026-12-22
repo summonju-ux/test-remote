@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CardScan — la cote de vos cartes en un scan</title>
-<meta name="description" content="CardScan reconnaît vos cartes Pokémon, Magic, Yu-Gi-Oh!, One Piece et Lorcana avec l'appareil photo du téléphone et affiche leur prix Cardmarket. Collection, plus-values, alertes de prix, séries, decks et produits scellés. Gratuit, sans compte.">
+<meta name="description" content="CardScan reconnaît vos cartes Pokémon, Magic, Yu-Gi-Oh!, One Piece, Lorcana et Riftbound avec l'appareil photo du téléphone et affiche leur prix Cardmarket. Collection, plus-values, alertes de prix, séries, decks et produits scellés. Gratuit, sans compte.">
 <meta name="theme-color" content="#15110c">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -12,7 +12,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <script src="js/frame-guard.js"></script>
 <meta property="og:title" content="CardScan — la cote de vos cartes en un scan">
-<meta property="og:description" content="Pointez le téléphone sur une carte : elle est reconnue et son prix Cardmarket s'affiche. Pokémon, Magic, Yu-Gi-Oh!, One Piece, Lorcana.">
+<meta property="og:description" content="Pointez le téléphone sur une carte : elle est reconnue et son prix Cardmarket s'affiche. Pokémon, Magic, Yu-Gi-Oh!, One Piece, Lorcana, Riftbound.">
 <meta property="og:type" content="website">
 <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/archivo.css">
@@ -47,6 +47,7 @@
         <li data-game="yugioh">Yu-Gi-Oh!</li>
         <li data-game="onepiece">One Piece</li>
         <li data-game="lorcana">Lorcana</li>
+        <li data-game="riftbound">Riftbound</li>
       </ul>
       <h1 id="t-hero"><span class="l">Une carte.</span> <span class="l">Sa cote en 2&nbsp;s.</span></h1>
     </div>
@@ -223,6 +224,12 @@
         <span class="ledger__rate"><b>98&nbsp;%</b> au 1<sup>er</sup> essai</span>
         <span class="ledger__src">Relevé quotidien Cardmarket, foil et Enchanted compris</span>
       </li>
+      <li data-game="riftbound">
+        <span class="ledger__name">Riftbound</span>
+        <span class="ledger__count"><b>1&nbsp;408</b> cartes</span>
+        <span class="ledger__rate"><b>85&nbsp;%</b> au 1<sup>er</sup> essai</span>
+        <span class="ledger__src">Relevé quotidien Cardmarket, foil, illustrations alternatives et signées comprises</span>
+      </li>
     </ul>
   </div>
 </section>
@@ -371,7 +378,7 @@
       <h2 id="t-faq">Avant de sortir le classeur.</h2>
     </div>
     <div class="faq">
-      <details><summary>D'où viennent les prix&nbsp;?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère), récupérés au moment du scan. Pour Pokémon, One Piece et Lorcana, c'est le relevé quotidien Cardmarket, mis à jour avec l'appli et daté dans la fiche.</p></details>
+      <details><summary>D'où viennent les prix&nbsp;?</summary><p>Ce sont les prix publiés par Cardmarket, en euros, relayés par Scryfall pour Magic et YGOPRODeck pour Yu-Gi-Oh! (pour Yu-Gi-Oh!, c'est le prix de la réédition la moins chère), récupérés au moment du scan. Pour Pokémon, One Piece, Lorcana et Riftbound, c'est le relevé quotidien Cardmarket, mis à jour avec l'appli et daté dans la fiche.</p></details>
       <details><summary>Mes photos sont-elles envoyées quelque part&nbsp;?</summary><p>Non. La détection et la reconnaissance se font sur le téléphone, à partir d'une base d'empreintes téléchargée une fois (1,5&nbsp;Mo pour Pokémon, 5&nbsp;Mo pour Magic, 1,2&nbsp;Mo pour Yu-Gi-Oh!, moins de 0,5&nbsp;Mo pour One Piece et Lorcana). La lecture du nom imprimé, quand l'image ne suffit pas, se fait aussi sur le téléphone (module d'environ 4&nbsp;Mo, téléchargé à la première utilisation). Seul l'identifiant de la carte reconnue sert à demander son prix.</p></details>
       <details><summary>Faut-il installer une application&nbsp;?</summary><p>Non : CardScan fonctionne dans le navigateur du téléphone. Vous pouvez l'ajouter à l'écran d'accueil pour l'ouvrir comme une application, même hors ligne pour l'interface.</p></details>
       <details><summary>Ma carte n'est pas reconnue&nbsp;?</summary><p>D'abord, vérifiez le jeu choisi en haut de l'écran : une carte Magic n'est pas cherchée parmi les cartes Pokémon. Si la carte appartient à un autre jeu, l'appli vous propose de changer de jeu. Ensuite, posez la carte à plat, sous une bonne lumière, sur un fond uni et sans reflet, avec toute la carte visible. Les cartes sombres « full art » sur un fond sombre restent le cas le plus difficile. Sinon, cherchez la carte par son nom (ou par son code pour One Piece).</p></details>
@@ -415,7 +422,7 @@
         <li><a href="cgu.html">Conditions d'utilisation</a></li>
       </ul>
     </nav>
-    <p class="foot__legal">Projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger ou Disney. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game et Disney Lorcana sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall et YGOPRODeck. Données de cartes : pokemontcg.io (Pokémon), optcgapi.com (One Piece) et Lorcast (Lorcana).</p>
+    <p class="foot__legal">Projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger, Disney ou Riot Games. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game, Disney Lorcana et Riftbound sont des marques de leurs propriétaires respectifs. Données de prix : Cardmarket, directement ou via Scryfall et YGOPRODeck. Données de cartes : pokemontcg.io (Pokémon), optcgapi.com (One Piece) et Lorcast (Lorcana).</p>
   </div>
 </footer>
 

@@ -56,8 +56,9 @@ const GAMES = {
   yugioh: { shards: 8 },
   onepiece: { shards: 32 },
   lorcana: { shards: 16 },
+  riftbound: { shards: 8 },
 };
-const ALT_KEY = { pokemon: 'holo', magic: 'foil', yugioh: 'foil', onepiece: 'foil', lorcana: 'foil' };
+const ALT_KEY = { pokemon: 'holo', magic: 'foil', yugioh: 'foil', onepiece: 'foil', lorcana: 'foil', riftbound: 'foil' };
 
 const args = process.argv.slice(2);
 const imports = [];
@@ -152,7 +153,7 @@ function fromGuide(game, guide, sealedIds) {
     const cm = read('pokemon-cm.json');
     want = new Set(Object.values(cm.sets).flatMap((m) => Object.values(m)));
     wantAlt = new Set(cm.reverse);
-  } else if (game === 'onepiece' || game === 'lorcana') {
+  } else if (game === 'onepiece' || game === 'lorcana' || game === 'riftbound') {
     want = new Set(read(`${game}.json`).cards.map((c) => c[4]).filter(Boolean));
     wantAlt = want;
   }

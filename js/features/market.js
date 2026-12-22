@@ -133,7 +133,7 @@ const FINISH_LABEL = { reverse: 'Reverse holo', foil: 'Foil' };
 function imageOf(game, e) {
   // même liste d'hôtes que le reste de l'appli (api.js : Pokémon, Scryfall, TCGdex, Lorcast, OPTCG…)
   if (e.im) return safeImage(e.im) || '';
-  if (game === 'onepiece' || game === 'lorcana') return safeImage(`data/${game}/${e.id}.webp`) || '';
+  if (game === 'onepiece' || game === 'lorcana' || game === 'riftbound') return safeImage(`data/${game}/${e.id}.webp`) || '';
   return '';
 }
 
