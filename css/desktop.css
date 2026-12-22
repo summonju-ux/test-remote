@@ -325,3 +325,75 @@ body:has(.pf-dash[open]) .coll-split { display: none; }
 .coll-split__tile { background: var(--panel); color: var(--cream); border: 1px solid var(--panel-line); box-shadow: inset 0 3px 0 var(--game); }
 .coll-split__pc { color: var(--text-3); }
 .coll-split__legend { margin-inline: 0; padding-inline: 0; }
+
+/* =====================================================================================================
+   Explorer sur grand écran : listes en grilles de cartes, commandes sur une ligne, icônes sobres
+   ===================================================================================================== */
+/* icônes de ligne : carré teinté de la couleur du jeu, sans rotation ni ombre décalée */
+.sets-row.has-owned .sets-sym, .sealed-tile, .mk-tile {
+  background: color-mix(in srgb, var(--game) 16%, var(--surface-2)); color: var(--game-ink); transform: none; box-shadow: none; }
+.sets-row.has-owned .sets-sym img { filter: none; }
+.mk-thumb img { transform: none; box-shadow: none; border-radius: 4px; }
+.sets-card.is-owned .sets-thumb { transform: none; box-shadow: none; }
+
+/* lignes devenues cartes : bord fin, survol à la couleur du jeu */
+.sets-row, .sealed-row, .mk-row, .rl-set { border: 1px solid var(--panel-line); border-radius: var(--r-lg); background: var(--panel); }
+.sets-row:hover, .sealed-row:hover, .mk-row:hover { border-color: var(--game-ink); background: var(--surface-1); }
+.rl-set.is-next { background: var(--panel); color: var(--cream); box-shadow: inset 3px 0 0 var(--game);
+  --text-2: #d8ccb2; --text-3: #a99c83; --on-game-2: #a99c83; }
+.rl-set.is-next .rl-date { background: var(--game); color: var(--on-game-fill); }
+.rl-set.is-next .rl-set__sub { color: var(--text-3); }
+.rl-set.is-next .rl-when { color: var(--game-ink); }
+
+/* ---------- Séries : recherche et langue sur une ligne, extensions en grille ---------- */
+.sets-wrap:has(> .sets-search) { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: end; column-gap: var(--sp-4); row-gap: var(--sp-4); }
+.sets-wrap:has(> .sets-search) > * { grid-column: 1 / -1; }
+.sets-wrap > .sets-search { grid-column: 1; }
+.sets-wrap > .sets-lang { grid-column: 2; margin: 0; }
+.sets-wrap > .sets-lang .select { min-height: 48px; }
+.sets-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.sets-rows > li { min-width: 0; }
+.sets-row { height: 100%; min-height: 84px; padding: var(--sp-4); }
+.sets-group h3 { margin-top: var(--sp-4); }
+
+/* ---------- Une série : bandeau de progression horizontal, filtres et tri sur une ligne ---------- */
+.sets-summary { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-8); padding: var(--sp-5) var(--sp-6);
+  border: 1px solid var(--panel-line); border-radius: var(--r-xl); box-shadow: none; }
+.sets-stats { gap: var(--sp-3); }
+.sets-stats > div { background: var(--surface-1); border: 1px solid var(--panel-line); color: var(--cream); }
+.sets-stats dd { color: var(--game-ink); }
+.sets-summary .sets-buy-btn { align-self: center; }
+.sets-tools { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+.sets-seg.seg--block { width: auto; flex: 0 1 520px; }
+.sets-tools-row { flex: 1; justify-content: flex-end; }
+.sets-tools-row .sets-bnd-lead { margin-right: auto; }
+
+/* ---------- Scellés : recherche + tri en tête, catégories sur plusieurs lignes, produits en grille ---------- */
+.sealed { display: grid; grid-template-columns: minmax(0, 1fr) 240px; column-gap: var(--sp-4); row-gap: var(--sp-4); align-items: center; }
+.sealed > * { grid-column: 1 / -1; }
+.sealed > .sealed-search { grid-column: 1; grid-row: 2; }
+.sealed > .sealed-bar { grid-column: 2; grid-row: 2; display: block; }
+.sealed > .sealed-bar .sealed-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.sealed > .sealed-bar .sealed-sort, .sealed > .sealed-bar .select { display: block; width: 100%; min-height: 48px; }
+.sealed-chips { flex-wrap: wrap; overflow: visible; }
+.sealed-list, [data-new].sealed-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--sp-3); }
+.sealed-list > :not(.sealed-row) { grid-column: 1 / -1; }
+.sealed-row { height: 100%; min-height: 96px; padding: var(--sp-4); }
+
+/* ---------- Sorties : extensions annoncées en grille ---------- */
+.rl-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--sp-3); }
+.rl-set { min-height: 76px; padding: var(--sp-3) var(--sp-4); }
+
+/* ---------- Tendances : sens et filtres sur une ligne, classement sur deux colonnes ---------- */
+.mk { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-4); row-gap: var(--sp-4); align-items: center; }
+.mk > * { grid-column: 1 / -1; }
+.mk > .mk-dir { grid-column: 1; width: auto; }
+.mk > .mk-dir > button { min-width: 140px; min-height: 36px; }
+.mk > .mk-bar { grid-column: 2; }
+.mk-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.mk-list > :not(li:has(> .mk-row)) { grid-column: 1 / -1; }
+.mk-row { height: 100%; }
+.sealed > .sealed-bar { justify-self: stretch; }
+.sealed > .sealed-bar .sealed-sort { width: 100%; }
+.sealed-row__price .price, .sealed-row .price { font-size: var(--fs-md); }
+.sealed-row__name { font-size: var(--fs-sm); }
