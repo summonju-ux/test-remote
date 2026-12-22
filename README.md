@@ -65,7 +65,7 @@ Cas encore difficiles : cartes « full art » sombres à liseré fin sur un fond
 
 Limite connue : une même illustration réimprimée dans plusieurs éditions donne la même empreinte. Le bouton « Toutes les éditions » permet alors de choisir la bonne.
 
-### Mode support et CardScan Dock (scan en rafale)
+### Mode support (scan en rafale)
 
 Le bouton **Mode support** (ou `?support`) sert à scanner une pile de cartes sans toucher au téléphone :
 
@@ -73,8 +73,6 @@ Le bouton **Mode support** (ou `?support`) sert à scanner une pile de cartes sa
 - la même carte n'est comptée qu'une fois tant qu'elle reste sous l'objectif : il faut la retirer pour compter un second exemplaire ;
 - après la première carte, la **zone de la carte est mémorisée** (contour doré en pointillés) : ses empreintes s'ajoutent à celles des bords détectés. Sur 200 scènes de support simulées (5 jeux, bac bleu), toutes les cartes sont reconnues ;
 - bouton **Lampe** si le téléphone le permet ; « Tout ajouter à la collection » vide la rafale dans la collection.
-
-Le **CardScan Dock** (présentation : [`support.html`](support.html)) est un support de comptoir imprimé en 3D, vendu sur commande. Ses fichiers de fabrication ne sont pas publiés ; le dossier `support/` ne contient que l'aperçu (`apercu.png`).
 
 ### Mettre à jour la base (nouvelles extensions)
 
@@ -176,7 +174,6 @@ tools/build-prices.mjs mise à jour des prix (price guide du jour), npm run pric
 tools/build-pokemon-map.mjs + pokemon-cardmarket.mjs  liens cartes Pokémon → produits Cardmarket (npm run pokemon-map)
 tools/build-sealed.mjs catalogue des produits scellés (npm run sealed)
 tools/build-pokemon-fr.mjs  table nom français → anglais des Pokémon (npm run pokemon-fr)
-support/              CardScan Dock : aperçu (fichiers de fabrication non publiés)
 fonts/                police Archivo hébergée avec le site
 js/api.js             recherche de cartes et prix Cardmarket
 sw.js                 service worker (lancement hors ligne de l'interface)
