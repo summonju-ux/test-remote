@@ -84,7 +84,7 @@ function recordSnapshot(items) {
 
 /* ---------------- État de l'affichage (filtres, tri…) ---------------- */
 
-const defaultView = () => ({ q: '', game: 'all', kind: 'all', sort: 'value-desc', range: '30', layout: 'list', statsOpen: false, backupOpen: false });
+const defaultView = () => ({ q: '', game: 'all', kind: 'all', sort: 'value-desc', range: '30', layout: 'list', statsOpen: false, backupOpen: false, dashOpen: true });
 function readView() {
   const v = load(VIEW_KEY, {}, (x) => x && typeof x === 'object' && !Array.isArray(x));
   const d = defaultView();
@@ -95,7 +95,7 @@ function readView() {
     sort: SORTS.some(([k]) => k === v.sort) ? v.sort : d.sort,
     range: RANGES.some(([k]) => k === v.range) ? v.range : d.range,
     layout: LAYOUTS.includes(v.layout) ? v.layout : d.layout,
-    statsOpen: v.statsOpen === true, backupOpen: v.backupOpen === true,
+    statsOpen: v.statsOpen === true, backupOpen: v.backupOpen === true, dashOpen: v.dashOpen !== false,
   };
 }
 const view = readView();
@@ -132,9 +132,9 @@ const compactEur = (v) => (Math.abs(v) >= 1000
 
 /* ---------------- Panneau « Valeur de la collection » ---------------- */
 
-const CW = 340, CH = 168, PAD = { l: 46, r: 12, t: 14, b: 26 };
+const CHART_W = 340, CHART_H = 168, PAD = { l: 46, r: 12, t: 14, b: 26 };
 
-function chartSvg(points) {
+function chartSvg(points, CW = CHART_W, CH = CHART_H) {
   const vs = points.map((p) => p.value);
   let lo = Math.min(...vs), hi = Math.max(...vs);
   if (hi - lo < 0.01) { const m = Math.max(hi * 0.05, 1); lo -= m; hi += m; }
@@ -288,10 +288,14 @@ function bindValue(root) {
     app.renderCollection();
     $('[data-panel="pf-value"] [data-range="' + CSS.escape(view.range) + '"]')?.focus();
   });
+  bindChart(root);
+}
+/** Graphique interactif (survol, flèches) : la ligne de lecture suit le relevé pointé. */
+function bindChart(root, CW = CHART_W) {
   const box = $('.pf-chart-box', root);
   if (!box) return;
   const pts = inRange(view.range);
-  const svg = $('svg', box), cur = $('.pf-cursor', box), dot = $('.pf-dot', box), out = $('#pf-readout', root);
+  const svg = $('svg', box), cur = $('.pf-cursor', box), dot = $('.pf-dot', box), out = $('.pf-readout', root);
   const iw = CW - PAD.l - PAD.r;
   const vs = pts.map((p) => p.value);
   // mêmes bornes que chartSvg : on relit la position des points depuis le tracé
@@ -334,18 +338,33 @@ function itemLine(it, right, cls = '') {
     <span class="pf-item-val ${cls}">${right}</span></button></li>`;
 }
 
-function renderStats(items) {
-  if (!items.length) return '';
-  const total = items.reduce((s, it) => s + itemValue(it), 0);
-  const byGame = GAMES.map((g) => {
+function byGameOf(items) {
+  return GAMES.map((g) => {
     const list = items.filter((it) => it.card.game === g);
     return { g, n: list.reduce((s, it) => s + it.qty, 0), v: list.reduce((s, it) => s + itemValue(it), 0) };
   }).filter((x) => x.n).sort((a, b) => b.v - a.v);
-  const games = `<h3>Répartition par jeu</h3><ul class="pf-bars">${byGame.map((x) => {
+}
+function gamesBars(items) {
+  const total = items.reduce((s, it) => s + itemValue(it), 0);
+  return `<ul class="pf-bars">${byGameOf(items).map((x) => {
     const p = total > 0 ? (x.v / total) * 100 : 0;
     return `<li data-game="${esc(x.g)}"><div class="pf-bar-row"><span>${esc(GAME_LABEL[x.g])} <span class="pf-muted">· ${x.n}</span></span>
       <span><strong>${esc(eur(x.v))}</strong> <span class="pf-muted">${p.toFixed(0)} %</span></span></div>${bar(p)}</li>`;
   }).join('')}</ul>`;
+}
+const topOf = (items, n = 5) => items.filter((it) => unitValue(it) !== null).sort((a, b) => unitValue(b) - unitValue(a)).slice(0, n);
+function moversOf(items, n = 3) {
+  const moves = items.map((it) => ({ it, c: changeOf(it) })).filter((x) => x.c && x.c.pct !== 0);
+  return { any: moves.length > 0,
+    ups: moves.filter((x) => x.c.pct > 0).sort((a, b) => b.c.pct - a.c.pct).slice(0, n),
+    downs: moves.filter((x) => x.c.pct < 0).sort((a, b) => a.c.pct - b.c.pct).slice(0, n) };
+}
+const moverLines = (l, cls) => l.map(({ it, c }) => itemLine(it, `${esc(pct(c.pct))}<small>${esc(eur(c.from))} → ${esc(eur(c.to))}</small>`, cls)).join('');
+
+function renderStats(items) {
+  if (!items.length) return '';
+  const byGame = byGameOf(items);
+  const games = `<h3>Répartition par jeu</h3>${gamesBars(items)}`;
 
   const sealed = items.filter(isSealed), cards = items.filter((it) => !isSealed(it));
   const sum = (l) => l.reduce((s, it) => s + itemValue(it), 0);
@@ -356,14 +375,12 @@ function renderStats(items) {
     <div class="pf-tile"><span class="pf-k">Sans cote</span><strong>${items.filter((it) => unitValue(it) === null).length}</strong><small>sans prix connu</small></div>
   </div>`;
 
-  const top = items.filter((it) => unitValue(it) !== null).sort((a, b) => unitValue(b) - unitValue(a)).slice(0, 5);
+  const top = topOf(items);
   const topHtml = top.length ? `<h3>Les plus chers <span class="pf-muted">(prix unitaire)</span></h3><ol class="pf-list">${top.map((it) => itemLine(it, esc(eur(unitValue(it))))).join('')}</ol>` : '';
 
-  const moves = items.map((it) => ({ it, c: changeOf(it) })).filter((x) => x.c && x.c.pct !== 0);
-  const ups = moves.filter((x) => x.c.pct > 0).sort((a, b) => b.c.pct - a.c.pct).slice(0, 3);
-  const downs = moves.filter((x) => x.c.pct < 0).sort((a, b) => a.c.pct - b.c.pct).slice(0, 3);
-  const mv = (l, cls) => l.map(({ it, c }) => itemLine(it, `${esc(pct(c.pct))}<small>${esc(eur(c.from))} → ${esc(eur(c.to))}</small>`, cls)).join('');
-  const movers = moves.length
+  const { any, ups, downs } = moversOf(items);
+  const mv = moverLines;
+  const movers = any
     ? `<h3>Plus fortes variations <span class="pf-muted">(depuis le 1er relevé de chaque carte)</span></h3>
       ${ups.length ? `<p class="pf-sub up">En hausse</p><ul class="pf-list">${mv(ups, 'up')}</ul>` : ''}
       ${downs.length ? `<p class="pf-sub down">En baisse</p><ul class="pf-list">${mv(downs, 'down')}</ul>` : ''}`
@@ -382,6 +399,74 @@ function bindDetails(root) {
     const it = b && app.state.collection.find((x) => x.key === b.dataset.open);
     if (it) app.openDetail(it.card);
   });
+}
+
+/* ---------------- Tableau de bord (grand écran) : indicateurs, courbe, répartition, plus chères, variations ---------------- */
+
+const WIDE = matchMedia('(min-width: 1100px)');
+const DASH_W = 720, DASH_H = 230;
+function gainSum(items) {
+  let cost = 0, value = 0, n = 0;
+  for (const it of items) { const g = fin(it.buyPrice) ? gainOf(it) : null; if (g) { cost += g.cost; value += g.value; n++; } }
+  return n ? { diff: value - cost, pct: cost > 0 ? ((value - cost) / cost) * 100 : null, n } : null;
+}
+function kpi(label, value, sub = '', cls = '') {
+  return `<div class="pf-kpi"><span class="pf-k">${label}</span><strong class="pf-kpi__v ${cls}">${value}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
+}
+function kindsSplit(items) {
+  const sealed = items.filter(isSealed), cards = items.filter((it) => !isSealed(it));
+  const sum = (l) => l.reduce((t, it) => t + itemValue(it), 0), cnt = (l) => l.reduce((n, it) => n + it.qty, 0);
+  return `<div class="pf-tiles pf-dash__kinds">
+    <div class="pf-tile"><span class="pf-k">Cartes</span><strong>${esc(eur(sum(cards)))}</strong><small>${cnt(cards)} ex.</small></div>
+    <div class="pf-tile"><span class="pf-k">Scellés</span><strong>${esc(eur(sum(sealed)))}</strong><small>${cnt(sealed)} produit${cnt(sealed) > 1 ? 's' : ''}</small></div>
+  </div>`;
+}
+function renderDash(items) {
+  if (!WIDE.matches || !items.length) return '';
+  const count = items.reduce((n, it) => n + it.qty, 0);
+  const ch = periodChange(), g = gainSum(items);
+  const noPrice = items.filter((it) => unitValue(it) === null).length;
+  const kpis = `<div class="pf-dash__kpis">
+    ${kpi('Exemplaires', String(count), `${items.length} référence${items.length > 1 ? 's' : ''} · ${byGameOf(items).length} jeu${byGameOf(items).length > 1 ? 'x' : ''}`)}
+    ${kpi(`Variation ${esc(RANGE_LABEL[view.range])}`, ch ? esc(signed(ch.diff)) : '—', ch ? (ch.pct !== null ? esc(pct(ch.pct)) : '') : 'pas encore assez de relevés', ch ? tone(ch.diff) : '')}
+    ${kpi('Plus-value latente', g ? esc(signed(g.diff)) : '—', g ? `${g.pct !== null ? esc(pct(g.pct)) + ' · ' : ''}${g.n} avec prix d'achat` : 'indiquez vos prix d\'achat', g ? tone(g.diff) : '')}
+    ${kpi('Sans cote', String(noPrice), noPrice ? 'à actualiser ou à vérifier' : 'tout est coté')}
+  </div>`;
+
+  const pts = inRange(view.range);
+  const range = `<div class="seg pf-range" role="radiogroup" aria-label="Période">${RANGES.map(([k, l]) =>
+    `<button type="button" role="radio" data-range="${k}" aria-checked="${view.range === k}">${l}</button>`).join('')}</div>`;
+  const last = pts[pts.length - 1];
+  const chart = pts.length >= 2
+    ? `<div class="pf-chart-box" tabindex="0" aria-describedby="pf-dash-readout" aria-label="Graphique de la valeur ; flèches gauche et droite pour parcourir les relevés">${chartSvg(pts, DASH_W, DASH_H)}</div>
+      <p class="pf-readout" id="pf-dash-readout" aria-live="polite">${esc(fmtDay(last.d, { weekday: 'short', day: 'numeric', month: 'long' }))} : <strong>${esc(eur(last.value))}</strong> · ${nWord(last.count)}</p>`
+    : `<p class="pf-hint pf-dash__wait">La courbe se construit jour après jour : un relevé de la valeur est fait chaque jour où vous ouvrez l'appli.${snaps[0] ? ` Premier relevé : ${esc(eur(snaps[0].value))} le ${esc(fmtDay(snaps[0].d, { day: 'numeric', month: 'long' }))}.` : ''}</p>`;
+
+  const top = topOf(items);
+  const { any, ups, downs } = moversOf(items, 4);
+  const card = (cls, title, body, extra = '') => `<section class="pf-card ${cls}"><div class="pf-card__head"><h3>${title}</h3>${extra}</div>${body}</section>`;
+  return `<details class="pf-dash" data-details="dashOpen"${view.dashOpen ? ' open' : ''}>
+    <summary><span class="pf-details__title">Tableau de bord</span><svg class="dsec__chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary>
+    ${kpis}
+    <div class="pf-dash__grid">
+      ${card('pf-card--chart', 'Valeur de la collection', chart, range)}
+      ${card('pf-card--games', 'Répartition par jeu', gamesBars(items) + kindsSplit(items))}
+      ${card('pf-card--top', 'Les plus chères', top.length ? `<ol class="pf-list">${top.map((it) => itemLine(it, esc(eur(unitValue(it))))).join('')}</ol>` : '<p class="pf-hint">Aucune cote pour l\'instant.</p>')}
+      ${card('pf-card--up', 'En hausse', any && ups.length ? `<ul class="pf-list">${moverLines(ups, 'up')}</ul>` : '<p class="pf-hint">Aucune hausse relevée pour l\'instant : les variations apparaissent au fil des actualisations.</p>')}
+      ${card('pf-card--down', 'En baisse', any && downs.length ? `<ul class="pf-list">${moverLines(downs, 'down')}</ul>` : '<p class="pf-hint">Aucune baisse relevée pour l\'instant.</p>')}
+    </div>
+  </details>`;
+}
+function bindDash(root) {
+  bindDetails(root);
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-range]');
+    if (!b) return;
+    view.range = b.dataset.range; saveView();
+    app.renderCollection();
+    $(`[data-panel="pf-dash"] [data-range="${CSS.escape(view.range)}"]`)?.focus();
+  });
+  bindChart(root, DASH_W);
 }
 
 /* ---------------- Recherche, filtres, tri ---------------- */
@@ -901,6 +986,7 @@ export function init(a) {
     importPanel, // « Importer depuis une autre appli », juste après Sauvegarde et export
     { id: 'pf-trend', slot: 'head', order: 0, render: renderTrend, bind: bindTrend },
     { id: 'pf-remind', slot: 'banner', order: 10, render: renderRemind, bind: bindRemind },
+    { id: 'pf-dash', slot: 'banner', order: 20, render: renderDash, bind: bindDash },
     { id: 'pf-tools', slot: 'toolbar', order: 40, render: renderTools, bind: bindTools },
     { id: 'pf-backup', order: 10, render: renderBackup, bind: bindBackup },
     { id: 'pf-value', order: 20, render: renderValue, bind: bindValue },
@@ -909,6 +995,7 @@ export function init(a) {
   hooks.collectionTransform = transform;
   hooks.collectionView = { display: () => ({ layout: view.layout, game: view.game, kind: view.kind }), resetFilters };
   hooks.rowBadges.push(rowBadge);
+  WIDE.addEventListener?.('change', () => app.renderCollection());
   on('collection:change', ({ items } = {}) => recordSnapshot(items || app.state.collection));
   on('prices:refreshed', () => recordSnapshot(app.state.collection));
 }

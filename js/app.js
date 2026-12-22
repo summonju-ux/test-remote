@@ -223,7 +223,7 @@ function renderSplit(items, total) {
   const pc = (v) => `${((v / total) * 100).toFixed(1).replace('.', ',')} %`;
   // barre (décorative) + une tuile par jeu possédé, à sa couleur : valeur et part du total
   box.innerHTML = `<div class="coll-split__bar" aria-hidden="true">${parts.map(([g]) => `<span class="coll-split__seg" data-game="${esc(g)}"></span>`).join('')}</div>
-    <ul class="coll-split__legend" aria-label="Valeur par jeu">${parts.map(([g, v]) => `<li class="coll-split__tile" data-game="${esc(g)}"><span class="coll-split__game">${esc(GAME_LABEL[g])}</span> <b class="price">${eur(v)}</b> <span class="coll-split__pc">${pc(v)}</span></li>`).join('')}</ul>`;
+    <ul class="coll-split__legend" aria-label="Valeur par jeu" tabindex="0">${parts.map(([g, v]) => `<li class="coll-split__tile" data-game="${esc(g)}"><span class="coll-split__game">${esc(GAME_LABEL[g])}</span> <b class="price">${eur(v)}</b> <span class="coll-split__pc">${pc(v)}</span></li>`).join('')}</ul>`;
   // largeur de chaque segment : propriété posée par script (CSP : pas d'attribut style)
   box.querySelectorAll('.coll-split__seg').forEach((el, i) => el.style.setProperty('flex-grow', String(parts[i][1] / total)));
 }

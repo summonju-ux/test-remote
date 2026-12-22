@@ -271,3 +271,57 @@ body { --on-game-fill: var(--on-game); }
 .batch-hud__btn, .qty, .dt-lang > button[aria-pressed="true"], .game-picker__list [role="option"][aria-selected="true"] { color: var(--on-game-fill); }
 .game-picker__list [aria-selected="true"] .game-dot { box-shadow: 0 0 0 2px var(--on-game-fill); }
 .cam-pick .field__label { color: var(--text-3); }
+
+/* ---------- Collection : tableau de bord (js/features/portfolio.js, renderDash) ---------- */
+.coll-slot--banner[data-panel="pf-dash"] { margin-bottom: var(--sp-6); }
+.pf-dash > summary { display: flex; align-items: center; gap: var(--sp-2); width: max-content; min-height: 32px; margin-bottom: var(--sp-3);
+  color: var(--text-3); cursor: pointer; list-style: none; }
+.pf-dash > summary::-webkit-details-marker { display: none; }
+.pf-dash > summary .pf-details__title { font-family: var(--font-ui); font-size: var(--fs-2xs); letter-spacing: .08em; font-stretch: 100%; }
+.pf-dash > summary:hover { color: var(--cream); }
+.pf-dash > summary .dsec__chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.5; transition: transform var(--dur) var(--ease); }
+.pf-dash[open] > summary .dsec__chev { transform: rotate(90deg); }
+.pf-dash__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.pf-kpi { min-width: 0; padding: var(--sp-4); border: 1px solid var(--panel-line); border-radius: var(--r-lg); background: var(--panel); }
+.pf-kpi .pf-k { font-size: var(--fs-2xs); letter-spacing: .06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-kpi__v { display: block; margin-top: 6px; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: var(--fw-black);
+  font-stretch: var(--wide-sm); font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.1; }
+.pf-kpi__v.up { color: var(--up); } .pf-kpi__v.down { color: var(--down); }
+.pf-kpi small { display: block; margin-top: 4px; overflow: hidden; color: var(--text-3); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.pf-dash__grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-3); }
+.pf-card { min-width: 0; padding: var(--sp-4) var(--sp-5); border: 1px solid var(--panel-line); border-radius: var(--r-lg); background: var(--panel); }
+.pf-card--chart { grid-column: span 4; }
+.pf-card--games { grid-column: span 2; }
+.pf-card--top, .pf-card--up, .pf-card--down { grid-column: span 2; }
+.pf-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 34px; margin-bottom: var(--sp-2); }
+.pf-card__head h3 { margin: 0; color: var(--text-3); font-size: var(--fs-2xs); font-weight: var(--fw-black); letter-spacing: .08em; text-transform: uppercase; }
+.pf-card .pf-range { flex: none; }
+.pf-card .pf-range > button { min-height: 28px; padding: 0 10px; font-size: var(--fs-xs); }
+.pf-card .pf-chart-box { margin: 0; }
+.pf-card .pf-chart .pf-line { stroke-width: 2.5; }
+.pf-card .pf-chart .pf-area { opacity: .14; }
+.pf-card .pf-chart .pf-axis { font-size: 11px; }
+.pf-card .pf-bars { margin: 0; padding: 0; list-style: none; }
+.pf-card .pf-bars li + li { margin-top: var(--sp-4); }
+.pf-card .pf-bar-fg { fill: var(--game); }
+.pf-card .pf-list { margin: 0; padding: 0; list-style: none; }
+.pf-card .pf-item { min-height: 44px; padding: 4px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.pf-card .pf-item-name { font-size: var(--fs-sm); }
+.pf-card .pf-item-val { font-size: var(--fs-sm); }
+.pf-card .pf-item-val.up { color: var(--up); } .pf-card .pf-item-val.down { color: var(--down); }
+.pf-card .pf-hint { margin: 0; color: var(--text-3); }
+.pf-dash__wait { padding: var(--sp-8) 0; text-align: center; }
+/* la mini courbe de l'en-tête fait double emploi avec le graphique du tableau de bord */
+body:has(.pf-dash[open]) .pf-spark-btn { display: none; }
+body:has(.pf-dash[open]) .coll-hero__trend .pf-range { display: none; }
+.pf-card--games { display: flex; flex-direction: column; }
+.pf-dash__kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: auto; padding-top: var(--sp-5); }
+.pf-dash__kinds .pf-tile { background: var(--surface-1); border: 1px solid var(--panel-line); }
+.pf-card .pf-bars li[data-game] .pf-bar-fg { fill: var(--game); }
+/* la répartition du haut (téléphone) est reprise, plus lisible, dans le tableau de bord */
+body:has(.pf-dash[open]) .coll-split { display: none; }
+/* tableau de bord replié : répartition sobre (pastilles neutres) */
+.coll-split__bar { height: 8px; }
+.coll-split__tile { background: var(--panel); color: var(--cream); border: 1px solid var(--panel-line); box-shadow: inset 0 3px 0 var(--game); }
+.coll-split__pc { color: var(--text-3); }
+.coll-split__legend { margin-inline: 0; padding-inline: 0; }
