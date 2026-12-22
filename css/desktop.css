@@ -434,3 +434,45 @@ body:has(.pf-dash[open]) .coll-split { display: none; }
 /* panneau d'achat dans la colonne étroite d'un deck : boutons sur une ligne chacun, sans retour à la ligne */
 .dk-side .cmx-actions .btn { flex: 1 1 100%; white-space: nowrap; padding-inline: var(--sp-3); font-size: var(--fs-sm); }
 .cmx-actions .btn { white-space: nowrap; }
+
+/* =====================================================================================================
+   Scanner sur grand écran (v3) : chiffres clés en tête, caméra à gauche ; à droite le résultat du scan
+   (fiche ancrée, plus posée sur la caméra), la recherche et les derniers ajouts. Panneaux neutres.
+   ===================================================================================================== */
+#view-scan.active { grid-template-rows: auto auto auto auto 1fr auto; row-gap: var(--sp-5); }
+#view-scan > .scan-kpis:not([hidden]) { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); }
+#view-scan > .scan-stage { grid-row: 2 / span 4; top: var(--sp-5); }
+#view-scan > .scan-sheet, #view-scan > .scan-placeholder { grid-column: 2; grid-row: 2; }
+#view-scan > .search { grid-row: 3; }
+#view-scan > #results { grid-row: 4; margin-top: 0; }
+#view-scan > .scan-recent:not([hidden]) { grid-row: 4 / span 2; margin-top: 0; }
+#view-scan > .batch { grid-column: 1; grid-row: 6; }
+#view-scan > .batch-note:last-child { grid-row: 6; }
+#view-scan .camera { max-height: calc(100dvh - 470px); min-height: 380px; }
+
+/* fiche du scan ancrée dans la colonne de droite */
+.scan-sheet { position: static; inset: auto; width: auto; max-width: none; margin: 0; animation: none; }
+body.has-peek #view-scan > .scan-placeholder { display: none; }
+.scan-sheet .peek { background-color: var(--panel); background-image: none; border: 1px solid var(--panel-line); box-shadow: none; padding: var(--sp-5);
+  color: var(--cream); --on-game: var(--game-ink); --on-game-2: #a99c83;
+  --text: var(--cream); --text-2: #d8ccb2; --text-3: #a99c83; --line: var(--panel-line);
+  --surface-1: #211b14; --surface-2: #2b241b; --surface-3: #393025;
+  --gold: var(--game-ink); --on-gold: var(--ink); --accent: var(--cream); --on-accent: var(--ink); --focus: var(--game-ink); --ink: #15110c; }
+.scan-sheet .peek__close { background: var(--surface-2); color: var(--cream); }
+.scan-sheet .peek__main { grid-template-columns: 96px minmax(0, 1fr); }
+.scan-sheet .peek__thumb { transform: none; box-shadow: 0 0 0 1px var(--panel-line); }
+.scan-sheet .peek__found { display: none; }
+.scan-sheet .peek__main > .peek__meta > .peek__price { font-size: 3rem; color: var(--game-ink); }
+.scan-sheet .peek__serie-tag { background: var(--surface-2); color: var(--text-2); }
+.scan-sheet .peek__serie-tag.is-new { background: var(--game); color: var(--on-game-fill); }
+.scan-sheet .peek__serie-bar, .scan-sheet .peek__serie-bar::-webkit-progress-bar { background: var(--surface-3); }
+.scan-sheet .peek__serie-bar::-webkit-progress-value { background: var(--game); }
+.scan-sheet .peek__serie-bar::-moz-progress-bar { background: var(--game); }
+.scan-sheet .peek--fail, .scan-sheet .peek--pick { padding: var(--sp-5); }
+
+/* emplacement du résultat, avant le premier scan */
+#view-scan > .scan-placeholder:not([hidden]) { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-8) var(--sp-6);
+  border: 1px dashed var(--panel-line); border-radius: var(--r-xl); text-align: center; }
+.scan-placeholder svg { width: 40px; height: 40px; fill: none; stroke: var(--game-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.scan-placeholder__title { margin: var(--sp-2) 0 0; font-weight: var(--fw-black); }
+.scan-placeholder__text { max-width: 44ch; margin: 0; color: #a99c83; font-size: var(--fs-sm); line-height: var(--lh-body); }
