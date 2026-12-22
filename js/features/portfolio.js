@@ -795,7 +795,7 @@ const backupInfo = () => load(BACKUP_KEY, {}, (v) => v && typeof v === 'object' 
 function markBackup() { store(BACKUP_KEY, { ...backupInfo(), at: Date.now() }); }
 function lastBackupText() {
   const at = backupInfo().at;
-  if (!fin(at)) return 'Aucune sauvegarde faite depuis ce téléphone.';
+  if (!fin(at)) return 'Aucune sauvegarde faite depuis cet appareil.';
   const days = Math.floor((Date.now() - at) / DAY);
   return `Dernière sauvegarde : ${days < 1 ? "aujourd'hui" : days === 1 ? 'hier' : `il y a ${days} jours`}.`;
 }
@@ -803,15 +803,26 @@ function lastBackupText() {
 function renderBackup(items) {
   const has = items.length > 0;
   return `<section class="pf-backup" aria-labelledby="pf-backup-h">
-    <h3 class="pf-title" id="pf-backup-h">Sauvegarde et export</h3>
-    <p class="pf-hint" data-backup-when>Votre collection n'est enregistrée que sur ce téléphone. ${esc(lastBackupText())}</p>
+    <h3 class="pf-title" id="pf-backup-h">Sauvegarde et transfert</h3>
+    <p class="pf-hint" data-backup-when>Votre collection n'est enregistrée que sur cet appareil. ${esc(lastBackupText())}</p>
+    <div class="pf-transfer">
+      <p class="pf-transfer__title">Téléphone ⇄ ordinateur</p>
+      <ol class="pf-transfer__steps">
+        <li>Sur l'appareil qui a la collection : <strong>Envoyer vers un autre appareil</strong>, puis choisissez mail, AirDrop, WhatsApp, Drive…</li>
+        <li>Sur l'autre appareil : ouvrez CardScan, <strong>Collection → ⋯ → Recevoir une collection</strong> et choisissez le fichier reçu${'ontouchstart' in window ? '' : ' (ou glissez-le sur la page)'}.</li>
+      </ol>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--primary" data-act="send"${has ? '' : ' disabled'}>${ICO.save}Envoyer vers un autre appareil</button>
+        <label class="btn pf-file">Recevoir une collection…
+          <input type="file" accept=".json,.txt,application/json,text/plain" data-act="file" class="visually-hidden"></label>
+      </div>
+      <p class="pf-hint">Les cartes reçues s'ajoutent à celles déjà présentes (aucune n'est effacée sans votre accord). Le fichier contient aussi vos decks, alertes et l'historique de valeur.</p>
+    </div>
+    <div class="pf-import" data-import aria-live="polite"></div>
     <div class="pf-actions">
       <button type="button" class="btn" data-act="json"${has ? '' : ' disabled'}>${ICO.save}Sauvegarder ma collection (fichier)</button>
       <button type="button" class="btn" data-act="csv"${has ? '' : ' disabled'}>Exporter en CSV (tableur)</button>
-      <label class="btn btn--ghost pf-file">Restaurer une sauvegarde…
-        <input type="file" accept=".json,application/json" data-act="file" class="visually-hidden"></label>
     </div>
-    <div class="pf-import" data-import aria-live="polite"></div>
   </section>`;
 }
 
@@ -872,7 +883,7 @@ function previewHtml(p) {
       ${p.rejected ? `<span class="down">${p.rejected} entrée${p.rejected > 1 ? 's' : ''} invalide${p.rejected > 1 ? 's' : ''} ignorée${p.rejected > 1 ? 's' : ''}.</span>` : ''}</p>
     ${extras.length ? `<p class="pf-hint">La sauvegarde contient aussi ${esc(extras.join(', '))}.</p>` : ''}
     <fieldset class="pf-mode"><legend>Que faire de votre collection actuelle (${nWord(cur.length)}) ?</legend>
-      <label><input type="radio" name="pf-mode" value="merge" checked> Fusionner : ${fresh ? `ajouter ${fresh} ${fresh > 1 ? 'nouvelles fiches' : 'nouvelle fiche'}` : 'rien de nouveau à ajouter'}${p.items.length - fresh ? `, garder tels quels les ${p.items.length - fresh} déjà présent${p.items.length - fresh > 1 ? 's' : ''}` : ''}</label>
+      <label><input type="radio" name="pf-mode" value="merge" checked> Fusionner : ${fresh ? `ajouter ${fresh} ${fresh > 1 ? 'nouvelles fiches' : 'nouvelle fiche'}` : 'rien de nouveau à ajouter'}${p.items.length - fresh > 1 ? `, garder tels quels les ${p.items.length - fresh} déjà présents` : p.items.length - fresh ? ', garder tel quel celui déjà présent' : ''}</label>
       <label><input type="radio" name="pf-mode" value="replace"> Remplacer entièrement la collection actuelle</label>
     </fieldset>
     <div class="pf-actions">
@@ -909,7 +920,16 @@ function applyImport(box, mode) {
   let full = false;
   for (const [key, v, label] of [[ALERTS_KEY, p.alerts, 'les alertes'], [DECKS_KEY, p.decks, 'les decks'], [SESSIONS_KEY, p.sessions, 'les sessions de scan']]) {
     if (v === undefined) continue;
-    if (mode === 'replace' || localStorage.getItem(key) === null) { if (store(key, v)) restored.push(label); else full = true; }
+    let val = v;
+    // decks : en fusion, ceux reçus s'ajoutent aux decks déjà présents (même identifiant : on garde celui de l'appareil)
+    if (key === DECKS_KEY && mode !== 'replace' && localStorage.getItem(key) !== null) {
+      const local = cleanDecks(load(DECKS_KEY, [], Array.isArray));
+      const ids = new Set(local.map((d) => d.id));
+      const fresh = v.filter((d) => !ids.has(d.id));
+      if (!fresh.length) continue;
+      val = capList(cleanDecks([...local, ...fresh]));
+    } else if (mode !== 'replace' && localStorage.getItem(key) !== null) continue;
+    if (store(key, val)) restored.push(label); else full = true;
   }
   pending = null;
   view.backupOpen = true;
@@ -943,18 +963,25 @@ function bindBackup(root) {
       download(`cardscan-sauvegarde-${d}.json`, JSON.stringify(backupPayload(), null, 1), 'application/json');
       markBackup();
       const when = $('[data-backup-when]', root);
-      if (when) when.textContent = `Votre collection n'est enregistrée que sur ce téléphone. ${lastBackupText()}`;
+      if (when) when.textContent = `Votre collection n'est enregistrée que sur cet appareil. ${lastBackupText()}`;
       showImport(box, '<p class="pf-msg">Sauvegarde créée. Gardez ce fichier en lieu sûr (cloud, ordinateur…).</p>');
+    } else if (b.dataset.act === 'send') {
+      sendTransfer(box, root);
     } else if (b.dataset.act === 'cancel') {
       pending = null; showImport(box, '<p class="pf-msg">Import annulé.</p>');
     } else if (b.dataset.act === 'confirm') {
       applyImport(box, $('input[name="pf-mode"]:checked', root)?.value === 'replace' ? 'replace' : 'merge');
     } else if (b.dataset.act === 'reload') location.reload();
   });
-  $('input[type="file"]', root).addEventListener('change', async (e) => {
+  $('input[type="file"]', root).addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) receiveFile(file, box);
+  });
+}
+
+/** Lit un fichier de sauvegarde ou de transfert et affiche l'aperçu d'import. */
+async function receiveFile(file, box) {
     pending = null;
     if (file.size > MAX_FILE) { showImport(box, '<p class="pf-msg down">Fichier refusé : il dépasse 5 Mo.</p>'); return; }
     try {
@@ -966,6 +993,51 @@ function bindBackup(root) {
       showImport(box, previewHtml(pending));
       if (app.demo) box.insertAdjacentHTML('beforeend', '<p class="pf-hint">Mode démo : l\'import ne sera pas enregistré.</p>');
     } catch (err) { showImport(box, `<p class="pf-msg down">${esc(err.message)}</p>`); }
+}
+
+/**
+ * Transfert vers un autre appareil : menu de partage du système (mail, AirDrop, WhatsApp…) quand il accepte
+ * un fichier, sinon téléchargement. Android refuse les .json au partage : le même contenu part alors en .txt.
+ */
+async function sendTransfer(box, root) {
+  const text = JSON.stringify(backupPayload());
+  const base = `cardscan-transfert-${today()}`;
+  const done = (how) => {
+    markBackup();
+    const when = $('[data-backup-when]', root);
+    if (when) when.textContent = `Votre collection n'est enregistrée que sur cet appareil. ${lastBackupText()}`;
+    showImport(box, `<p class="pf-msg">${how} Sur l'autre appareil : Collection → ⋯ → <strong>Recevoir une collection</strong>, puis choisissez ce fichier.</p>`);
+  };
+  if (navigator.share && navigator.canShare) {
+    const files = [new File([text], `${base}.json`, { type: 'application/json' }), new File([text], `${base}.txt`, { type: 'text/plain' })];
+    const file = files.find((f) => { try { return navigator.canShare({ files: [f] }); } catch { return false; } });
+    if (file) {
+      try {
+        await navigator.share({ files: [file], title: 'Ma collection CardScan' });
+        done('Fichier envoyé.');
+        return;
+      } catch (e) {
+        if (e?.name === 'AbortError') return; // partage annulé
+      }
+    }
+  }
+  download(`${base}.json`, text, 'application/json');
+  done('Fichier de transfert téléchargé : envoyez-le-vous (mail, Drive, clé USB…).');
+}
+
+/** Glisser-déposer d'un fichier CardScan sur la page (ordinateur) : ouvre la réception. */
+function bindDrop() {
+  const isFile = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragover', (e) => { if (isFile(e)) e.preventDefault(); });
+  document.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (!/\.(json|txt)$/i.test(file.name)) return;
+    e.preventDefault();
+    app.showView('collection');
+    app.openCollectionSheet('pf-backup');
+    const box = $('#collection-panels [data-panel="pf-backup"] [data-import]');
+    if (box) receiveFile(file, box);
   });
 }
 
@@ -982,6 +1054,7 @@ function rowBadge(item) {
 export function init(a) {
   app = a;
   initImport(a);
+  bindDrop();
   hooks.collectionPanels.push(
     importPanel, // « Importer depuis une autre appli », juste après Sauvegarde et export
     { id: 'pf-trend', slot: 'head', order: 0, render: renderTrend, bind: bindTrend },

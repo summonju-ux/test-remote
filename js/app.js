@@ -299,7 +299,7 @@ function renderCollectionList() {
       <div class="coll-empty__alt">
         <button type="button" class="btn btn--ghost" data-coll-act="search">Chercher par nom</button>
         <button type="button" class="btn btn--ghost" data-coll-act="import">Importer depuis une autre appli</button>
-        <button type="button" class="btn btn--ghost" data-coll-act="restore">Restaurer une sauvegarde</button>
+        <button type="button" class="btn btn--ghost" data-coll-act="restore">Recevoir une collection ou une sauvegarde</button>
       </div></div>`;
   } else if (!shown.length) {
     list.innerHTML = `<div class="empty coll-empty coll-empty--filter"><p class="empty__title">Aucune carte ne correspond</p>

@@ -346,3 +346,10 @@ button.coll-banner { cursor: pointer; }
 .la-val.up { color: var(--up, inherit); }
 .la-more { margin-top: var(--sp-3); }
 .la-more > summary { padding: 12px 0; cursor: pointer; font-weight: var(--fw-bold); }
+/* Transfert téléphone ⇄ ordinateur */
+.pf-transfer { margin-top: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2); }
+.pf-transfer__title { margin: 0 0 var(--sp-2); font-weight: var(--fw-black); }
+.pf-transfer__steps { display: grid; gap: 4px; margin: 0; padding-left: 1.3em; color: var(--text-2); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.pf-transfer__steps strong { color: var(--text); }
+.pf-transfer .pf-hint { margin: var(--sp-3) 0 0; }
+.pf-transfer + .pf-import:not(:empty) { margin-top: var(--sp-3); }
