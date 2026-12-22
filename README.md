@@ -63,7 +63,7 @@ Cas encore difficiles : cartes « full art » sombres à liseré fin sur un fond
 
 `?demo` (ou `#demo`) remplace la caméra par une table virtuelle où défilent de vraies cartes posées de travers : l'appli les détecte, les reconnaît et affiche leurs prix avec son vrai moteur. `?game=magic` choisit le jeu.
 
-Limite connue : une même illustration réimprimée dans plusieurs éditions donne la même empreinte. Le bouton « Toutes les éditions » permet alors de choisir la bonne.
+Une même illustration réimprimée dans plusieurs éditions donne la même empreinte : le scanner lit alors le numéro imprimé en bas de la carte (`readNumber` dans `js/ocr.js` : « 215/193 », « 0160 », « OP01-001 ») et remet en tête l'édition qui le porte (Magic : impression exacte cherchée chez Scryfall, même illustration obligatoire). Lecture en arrière-plan, sans effet si le numéro n'est pas lisible ; le bouton « Toutes les éditions » reste là. La fiche de scan montre aussi la progression dans la série de la carte (cartes possédées / cartes de l'extension).
 
 ### Mode support (scan en rafale)
 
