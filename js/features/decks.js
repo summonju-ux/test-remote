@@ -462,6 +462,7 @@ function renderDeck(deck) {
       <button type="button" class="icon-btn dk-back" data-back aria-label="Retour à mes decks">${ICON_BACK}</button>
       <div class="dk-dtitle" data-part="title"></div>
     </header>
+    <div class="dk-side">
     <div data-part="summary"></div>
     <div class="dk-buy" id="dk-buy" data-part="buy" hidden></div>
     <div class="dk-tools">
@@ -492,7 +493,8 @@ function renderDeck(deck) {
       <p class="dk-msg" data-part="searchmsg" role="status" aria-live="polite"></p>
       <ul class="dk-results" data-part="results"></ul>
     </section>
-    <section class="dk-block" aria-labelledby="dk-cards-h">
+    </div>
+    <section class="dk-block dk-main" aria-labelledby="dk-cards-h">
       <h3 class="eyebrow" id="dk-cards-h" tabindex="-1">Cartes du deck</h3>
       <div data-part="cards"></div>
     </section>

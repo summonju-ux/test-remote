@@ -397,3 +397,37 @@ body:has(.pf-dash[open]) .coll-split { display: none; }
 .sealed > .sealed-bar .sealed-sort { width: 100%; }
 .sealed-row__price .price, .sealed-row .price { font-size: var(--fs-md); }
 .sealed-row__name { font-size: var(--fs-sm); }
+
+/* =====================================================================================================
+   Decks sur grand écran : decks en grille, page d'un deck en deux colonnes (résumé et outils | cartes)
+   ===================================================================================================== */
+.dk-items { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--sp-4); }
+.dk-item { display: flex; flex-direction: column; border: 1px solid var(--panel-line); background: var(--panel); }
+.dk-item:hover { border-color: var(--game-ink); }
+.dk-item .dk-open { flex: 1; align-content: start; border: 0; border-radius: 0; padding: var(--sp-5); }
+.dk-item .dk-open:hover { filter: none; background: var(--surface-1); }
+.dk-name { font-size: 1.375rem; }
+.dk-open .price--md, .dk-open .price--sm { font-size: var(--fs-md); color: var(--cream); }
+.dk-open .dk-tocomplete .price { color: var(--game-ink); }
+.dk-open .game-dot { box-shadow: none; }
+.dk-actions { border-top: 1px solid var(--panel-line); padding: 6px; }
+.dk-actions .btn { min-height: 34px; }
+.dk-item .dk-rename { padding: var(--sp-4); }
+
+.dk-deck { grid-template-columns: minmax(360px, 420px) minmax(0, 1fr); align-items: start; column-gap: var(--sp-6); }
+.dk-deck > .dk-dhead { grid-column: 1 / -1; }
+.dk-deck > .dk-side { display: grid; gap: var(--sp-4); min-width: 0; grid-column: 1; grid-row: 2;
+  position: sticky; top: var(--sp-5); max-height: calc(100dvh - 2 * var(--sp-5)); overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
+.dk-deck > .dk-main { grid-column: 2; grid-row: 2; min-width: 0; }
+.dk-sum { padding: var(--sp-5); }
+.dk-sum .dk-figs dd.price { font-size: 1.625rem; }
+.dk-sum .dk-figs dd.price--gold { color: var(--game-ink); }
+.dk-sum .dk-buy-actions .btn { flex: 1 1 100%; }
+.dk-tools .btn { min-height: 38px; }
+.dk-main .dk-group:first-of-type { margin-top: 0; }
+.dk-lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: var(--sp-2); }
+.dk-line { border: 1px solid var(--panel-line); background: var(--panel); }
+.dk-line:hover { border-color: var(--game-ink); }
+.dk-deck { grid-template-columns: minmax(340px, 380px) minmax(0, 1fr); }
+.dk-lines { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
+.dk-line .dk-line-sub { white-space: nowrap; }
