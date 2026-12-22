@@ -671,3 +671,4 @@ body:is([data-view="collection"], [data-view="decks"]) .topbar h1::before { box-
 .peek__serie-bar::-webkit-progress-bar { background: color-mix(in srgb, var(--ink) 18%, transparent); border-radius: var(--r-pill); }
 .peek__serie-bar::-webkit-progress-value { background: var(--ink); border-radius: var(--r-pill); }
 .peek__serie-bar::-moz-progress-bar { background: var(--ink); border-radius: var(--r-pill); }
+.scan-kpis, .scan-placeholder { display: none; }

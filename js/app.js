@@ -1118,6 +1118,7 @@ function showPeek(cards, { sure, ms = null, byName = false, numberRead = '' }) {
   peek.fresh = !(prev && cards[0] && keyOf(prev) === keyOf(cards[0]) && peek.sure === sure);
   peek.cards = cards; peek.sure = sure; peek.byName = byName; peek.numberRead = numberRead; peek.fail = false; peek.finish = null; peek.ms = ms;
   peek.card = sure || cards.length === 1 ? cards[0] : null; // une seule candidate : affichée, marquée « À confirmer »
+  if (WIDE.matches) renderScanKpis(); // base du jeu chargée : la série la plus avancée peut s'afficher
   if (peek.fresh) peek.slamAt = performance.now();
   if (peek.fresh && sure) { peek.punch = true; flashCamera(); }
   photoDone(!!sure);
@@ -1647,10 +1648,11 @@ async function showMatches(matches, { auto, ms, confident = isConfident(matches)
   const cands = good.slice(0, byName ? 6 : 4).map((m) => applyFr(cardFromMeta(game, m.meta), m.fr)); // m.fr : impression française reconnue
   state.results = cands; state.resultsNotice = '';
   // une seule annonce (lecteur d'écran) : la feuille n'est pas une région live, le message d'état dit tout
-  setStatus(byName ? `Reconnue par son nom : ${mainName(cands[0])}.${cands.length > 1 ? ' Autre édition ? Voir la fiche en bas.' : ' Ajouter ou Détails dans la fiche en bas.'}`
-    : sure ? `Reconnue : ${mainName(cands[0])}. Ajouter ou Détails dans la fiche en bas.`
-    : cands.length === 1 ? `À confirmer : ${mainName(cands[0])}. Vérifiez la carte dans la fiche en bas.`
-      : `${cands.length} cartes possibles : touchez la bonne dans la fiche en bas.`);
+  const where = WIDE.matches ? 'à droite' : 'en bas';
+  setStatus(byName ? `Reconnue par son nom : ${mainName(cands[0])}.${cands.length > 1 ? ' Autre édition ? Voir la fiche ${where}.' : ' Ajouter ou Détails dans la fiche ${where}.'}`
+    : sure ? `Reconnue : ${mainName(cands[0])}. Ajouter ou Détails dans la fiche ${where}.`
+    : cands.length === 1 ? `À confirmer : ${mainName(cands[0])}. Vérifiez la carte dans la fiche ${where}.`
+      : `${cands.length} cartes possibles : touchez la bonne dans la fiche ${where}.`);
   $('#search-input').value = cands[0].name;
   $('#results').innerHTML = '';
   showPeek(cands, { sure, ms, byName: !!byName });
@@ -2277,11 +2279,39 @@ $('#detail').addEventListener('close', () => {
 });
 /* Grand écran : dernières cartes ajoutées du jeu courant (Scanner, à droite de la caméra) */
 const WIDE = matchMedia('(min-width: 1100px)');
+/** Grand écran : chiffres clés du jeu choisi en tête du scanner (valeur, ajouts de la semaine, séries entamées). */
+function renderScanKpis() {
+  const box = $('#scan-kpis');
+  if (!WIDE.matches) { box.hidden = true; return; }
+  const g = state.game;
+  const items = state.collection.filter((it) => it.card?.game === g);
+  const value = items.reduce((a, it) => a + itemValue(it), 0);
+  const copies = items.reduce((a, it) => a + it.qty, 0);
+  const week = Date.now() - 7 * 86400000, day = new Date().setHours(0, 0, 0, 0);
+  const fresh = items.filter((it) => (it.addedAt || 0) >= week);
+  const today = fresh.filter((it) => (it.addedAt || 0) >= day).length;
+  const sets = new Map();
+  for (const it of items) if (it.card.set && it.card.kind !== 'sealed') sets.set(it.card.set, (sets.get(it.card.set) || 0) + 1);
+  let best = null;
+  if (g !== 'yugioh' && g !== 'magic') for (const [set, have] of sets) { const t = setSize(g, set); if (t && (!best || have / t > best.have / best.total)) best = { set, have, total: t }; }
+  const top = items.filter((it) => Number.isFinite(unitValue(it))).sort((a, b) => unitValue(b) - unitValue(a))[0];
+  const kpi = (k, v, small, cls = '') => `<div class="pf-kpi"><span class="pf-k">${k}</span><span class="pf-kpi__v${cls}">${v}</span>${small ? `<small>${small}</small>` : ''}</div>`;
+  const pl = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  box.innerHTML = `<h3 class="visually-hidden">Votre collection ${esc(GAME_LABEL[g])}</h3>
+    ${kpi(`Collection ${esc(GAME_LABEL[g])}`, eur(value), copies ? pl(copies, 'exemplaire') : 'Aucune carte pour l\'instant')}
+    ${kpi('Ajoutées cette semaine', String(fresh.length), today ? `dont ${today} aujourd'hui` : fresh.length ? 'aucune aujourd\'hui' : 'Scannez une carte pour commencer')}
+    ${kpi('Séries entamées', String(sets.size), best ? `la plus avancée : ${esc(best.set)}, ${best.have} / ${best.total}` : sets.size ? `la plus fournie : ${esc([...sets].sort((x, y) => y[1] - x[1])[0][0])}` : '—')}
+    ${kpi('La plus chère', top ? eur(unitValue(top)) : '—', top ? esc(mainName(top.card)) : '')}`;
+  box.hidden = false;
+}
+
 function renderRecent() {
+  renderScanKpis();
   const box = $('#scan-recent');
+  $('#scan-placeholder').hidden = !WIDE.matches;
   if (!WIDE.matches) { box.hidden = true; return; }
   const items = state.collection.filter((it) => it.card?.game === state.game && it.card.kind !== 'sealed')
-    .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 8);
+    .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 5);
   $('#scan-recent-list').innerHTML = items.length ? items.map((it) => cardRow(it.card, { qty: it.qty, item: it })).join('')
     : `<p class="scan-recent__empty">Les cartes ${esc(GAME_LABEL[state.game] || '')} que vous ajoutez s'afficheront ici.</p>`;
   box.hidden = false;
