@@ -92,3 +92,182 @@ button.coll-head__th:focus-visible { outline: 2px solid var(--text); outline-off
 .ss-sheet__body:has(> .ss-hero) { grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); column-gap: var(--sp-6); align-items: start; }
 .ss-sheet__body:has(> .ss-hero) > * { grid-column: 2; }
 .ss-sheet__body:has(> .ss-hero) > section:has(> .ss-list), .ss-sheet__body:has(> .ss-hero) > section:has(> .ss-empty) { grid-column: 1; grid-row: 1 / span 20; }
+
+/* =====================================================================================================
+   Bureau v2 : une interface d'application de bureau, pas un téléphone agrandi.
+   - une seule barre latérale sombre : logo, choix du jeu, navigation (plus de barre jaune en haut) ;
+   - panneaux neutres et sombres ; la couleur du jeu devient un accent (onglet actif, liseré, focus, pastilles) ;
+   - densité de bureau : coins plus petits, pas d'ombres décalées, lignes de tableau compactes au survol ;
+   - onglets soulignés (Explorer), fiche d'une carte en panneau neutre avec halo de la couleur du jeu.
+   ===================================================================================================== */
+:root {
+  --rail-w: 248px;
+  --topbar-h: 0px;                     /* plus de barre du haut : le logo et le jeu sont dans la barre latérale */
+  --hit: 40px;
+  --r-md: 10px; --r-lg: 14px; --r-xl: 18px;
+  --pop: none;
+  --rail-bg: #1a150f;
+  --panel: #1e1913;
+  --panel-line: #31281e;
+  --fs-hero: 3rem;
+}
+@media (max-width: 1279px) { :root { --rail-w: 216px; } }
+
+/* ---------- Blocs « couleur du jeu » : panneaux neutres sur grand écran ---------- */
+body:is([data-view="scan"], [data-view="explore"]) .topbar, .topbar, .scan-stage, .xp-head, .sets-summary, .dk-sum, .dk-open, .batch-head,
+.coll-row, .coll-tile, .sheet-top, .dt-hero, .dt-owned {
+  background-color: var(--panel); background-image: none; color: var(--cream);
+  --on-game: var(--cream); --on-game-2: #a99c83;
+  --text: var(--cream); --text-2: #d8ccb2; --text-3: #a99c83; --text-inv: var(--ink);
+  --line: var(--panel-line); --line-strong: #8a7c64;
+  --surface-1: #211b14; --surface-2: #2b241b; --surface-3: #393025;
+  --gold: var(--game-ink); --on-gold: var(--ink); --gold-text: var(--game-ink);
+  --gold-tint: color-mix(in srgb, var(--game-ink) 14%, #2b241b);
+  --accent: var(--cream); --on-accent: var(--ink);
+  --up: #5fd38f; --down: #ff8a7a; --focus: var(--game-ink);
+}
+
+/* lignes et vignettes de la collection : leur texte suit --on-game (tuiles colorées sur téléphone) */
+.coll-row, .coll-tile { --on-game: var(--cream); --on-game-2: #a99c83; }
+
+/* ---------- Barre latérale : logo + jeu en tête, navigation dessous ---------- */
+.topbar { position: fixed; top: 0; left: 0; z-index: 7; width: var(--rail-w); height: 132px; min-height: 0;
+  flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: var(--sp-4);
+  padding: var(--sp-6) var(--sp-4) var(--sp-3); background: var(--rail-bg); border-right: 1px solid var(--panel-line);
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.topbar h1 { padding-left: var(--sp-2); font-size: var(--fs-md); }
+.topbar h1::before, body:is([data-view="scan"], [data-view="explore"]) .topbar h1::before { background: var(--game); box-shadow: 2px 2px 0 var(--cream); }
+/* le jeu se choisit partout sur ordinateur (il sert aussi aux Decks et à la recherche) */
+.game-picker, body:is([data-view="scan"], [data-view="explore"]) .game-picker { display: block; }
+.game-picker__btn { width: 100%; justify-content: flex-start; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-3);
+  border: 1px solid var(--panel-line); border-radius: var(--r-md); background: var(--surface-1); color: var(--cream);
+  font-size: var(--fs-sm); font-weight: var(--fw-bold); font-stretch: 100%; text-transform: none; letter-spacing: 0; }
+.game-picker__btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.game-picker__btn .game-dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; }
+.game-picker__btn svg { margin-left: auto; width: 16px; height: 16px; stroke-width: 2.5; }
+.game-picker__list { left: 0; right: 0; min-width: 0; padding: 4px; border-radius: var(--r-md); }
+.game-picker__list [role="option"] { min-height: 40px; border-radius: 8px; font-size: var(--fs-sm); }
+
+.tabbar { top: 132px; padding: var(--sp-2) var(--sp-4) var(--sp-4); gap: 2px; background: var(--rail-bg); color: var(--text-2);
+  border: 0; border-right: 1px solid var(--panel-line); --focus: var(--game-ink); }
+.tabbar::before { content: "Menu"; display: block; padding: var(--sp-2) var(--sp-3) var(--sp-2); color: var(--text-3);
+  font-size: var(--fs-2xs); font-weight: var(--fw-black); letter-spacing: .08em; text-transform: uppercase; }
+.tabbar button { min-height: 42px; padding: 0 var(--sp-3); border-radius: var(--r-md); color: var(--text-2);
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.tabbar svg { width: 20px; height: 20px; stroke-width: 2; }
+.tabbar button:hover:not(.active) { background: var(--surface-1); color: var(--cream); }
+.tabbar button.active { background: var(--surface-2); color: var(--cream); font-weight: var(--fw-black); box-shadow: inset 3px 0 0 var(--game); }
+.tabbar button.active svg { color: var(--game-ink); }
+.tabbar button:focus-visible { outline: 2px solid var(--game-ink); outline-offset: 2px; box-shadow: none; }
+.tabbar .badge { box-shadow: none; }
+
+/* ---------- Contenu ---------- */
+main { padding-top: var(--sp-8); }
+html { scroll-padding-top: var(--sp-4); }
+
+/* ---------- Boutons, champs, segments : sobres ---------- */
+.seg { padding: 3px; border-radius: var(--r-md); }
+.seg > button, .seg > a { min-height: 34px; border-radius: 8px; }
+.btn { border-radius: var(--r-md); }
+.input, .select, input[type="search"], input[type="text"], select { border-radius: var(--r-md); border-width: 1px; }
+.icon-btn { border-radius: var(--r-md); }
+
+/* ---------- Scanner : panneau caméra à gauche, recherche et résultats à droite ---------- */
+#view-scan > .scan-stage { padding: var(--sp-4); border: 1px solid var(--panel-line); border-radius: var(--r-xl); top: var(--sp-8); }
+.camera { border: 1px solid var(--panel-line); border-radius: var(--r-lg); box-shadow: none; }
+#view-scan .camera { max-height: calc(100vh - 360px); max-height: calc(100dvh - 360px); }
+.camera-off__icon { box-shadow: none; }
+#view-scan > .search { padding: var(--sp-5); border: 1px solid var(--panel-line); border-radius: var(--r-xl); background: var(--panel); }
+#view-scan > .search label, #view-scan > .search .label { color: var(--text-3); }
+#results:not(:empty) { padding: var(--sp-2); border: 1px solid var(--panel-line); border-radius: var(--r-xl); background: var(--panel); gap: 0; }
+#results > :is(h3, p, .results-head) { padding: var(--sp-2) var(--sp-3); }
+.card-row { padding: 10px var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; }
+.card-row + .card-row { border-top: 1px solid var(--panel-line); border-radius: 0; }
+.card-row:hover { background: var(--surface-1); border-color: var(--panel-line); }
+.card-row img { transform: none; box-shadow: none; border-radius: 4px; }
+.card-row .price { font-size: var(--fs-md); }
+
+/* ---------- Collection : vrai tableau ---------- */
+.coll-hero { padding: 0 0 var(--sp-5); }
+.coll-list:not(.is-grid) { gap: 0; padding: var(--sp-1); border: 1px solid var(--panel-line); border-radius: var(--r-xl); background: var(--panel); }
+.coll-list:not(.is-grid) .coll-row { min-height: 60px; padding: 6px var(--sp-3); border-radius: var(--r-md); background: transparent; }
+.coll-list:not(.is-grid) .coll-row + .coll-row { box-shadow: 0 -1px 0 var(--panel-line); }
+.coll-list:not(.is-grid) .coll-row:hover { background: var(--surface-1); filter: none; }
+.coll-row:active { transform: none; }
+.coll-row:focus-visible, .coll-tile:focus-visible { outline: 2px solid var(--game-ink); outline-offset: -2px; box-shadow: none; }
+.coll-row__thumb > * { transform: none; box-shadow: none; }
+.coll-list:not(.is-grid) .coll-row__thumb { width: 36px; }
+.coll-head, .coll-list:not(.is-grid) .coll-row { grid-template-columns: 36px minmax(180px, 2.2fr) minmax(140px, 1.6fr) 64px minmax(120px, 1fr) 120px; }
+.coll-row__name { font-size: var(--fs-md); font-weight: var(--fw-bold); font-stretch: 100%; }
+.coll-row__end .price { font-size: var(--fs-md); }
+.coll-row__set2 { color: var(--text-2); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
+.coll-row__tot { font-size: var(--fs-md); }
+.coll-row .tag { background: var(--surface-3); color: var(--cream); }
+.coll-row__badges .tag, .coll-row .pf-row-gain { box-shadow: none; background: transparent; }
+.coll-row .pf-row-gain.up { color: var(--up); } .coll-row .pf-row-gain.down { color: var(--down); }
+/* pastille du jeu devant le nom (collection multi-jeux) */
+.coll-list:not(.is-grid) .coll-row__name::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 2px;
+  background: var(--game); vertical-align: 1px; }
+.coll-head { margin-top: 0; padding: 0 calc(var(--sp-3) + var(--sp-1)); color: var(--text-3); }
+.coll-list.is-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--sp-4); }
+.coll-tile { padding: var(--sp-2) var(--sp-2) var(--sp-3); border: 1px solid var(--panel-line); border-radius: var(--r-lg); }
+.coll-tile:hover { border-color: var(--game-ink); }
+.coll-tile__img { transform: none; }
+.coll-tile__img img, .coll-tile__img .coll-noimg { box-shadow: none; border-radius: 6px; }
+
+/* ---------- Explorer : onglets soulignés ---------- */
+.xp-head { position: static; margin: 0 0 var(--sp-5); padding: 0; border: 0; border-bottom: 1px solid var(--panel-line); border-radius: 0; background: transparent; }
+.xp-seg { display: flex; gap: var(--sp-6); width: auto; padding: 0; border-radius: 0; background: transparent; }
+.xp-seg.seg--block > * { flex: none; }
+.xp-seg > button { min-height: 44px; padding: 0 2px; border-radius: 0; background: transparent; color: var(--text-3);
+  font-size: var(--fs-md); font-weight: var(--fw-bold); box-shadow: none; }
+.xp-seg > button:hover { color: var(--cream); background: transparent; }
+.xp-seg > button[aria-selected="true"] { background: transparent; color: var(--cream); box-shadow: inset 0 -3px 0 var(--game); }
+.sets-summary, .dk-sum, .dk-open { border: 1px solid var(--panel-line); }
+
+/* ---------- Fiche d'une carte : panneau neutre, halo de la couleur du jeu derrière la carte ---------- */
+#detail.sheet { width: 640px; background: var(--panel); border-left: 1px solid var(--panel-line); }
+#detail .sheet-top { padding-top: var(--sp-6); border-bottom: 1px solid var(--panel-line); }
+#detail .sheet-top .close { background: var(--surface-2); color: var(--cream); }
+#detail .dt-hero { background-image: radial-gradient(60% 55% at 50% 38%, color-mix(in srgb, var(--game) 30%, transparent), transparent 70%); }
+#detail .dt-img img { box-shadow: 0 18px 40px rgb(0 0 0 / .55); }
+
+/* ---------- Scanner : dernières cartes ajoutées (à la place des résultats tant qu'aucune recherche n'est affichée) ---------- */
+#view-scan > .scan-recent:not([hidden]) { grid-row: 2; display: block; margin-top: var(--sp-5); padding: var(--sp-2);
+  border: 1px solid var(--panel-line); border-radius: var(--r-xl); background: var(--panel); }
+#view-scan > #results:not(:empty) ~ .scan-recent { display: none; }
+#view-scan > #results:empty { display: none; }
+.scan-recent__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
+.scan-recent__head h3 { margin: 0; color: var(--text-3); font-size: var(--fs-2xs); font-weight: var(--fw-black); letter-spacing: .08em; text-transform: uppercase; }
+.scan-recent__list { display: grid; }
+.scan-recent__list .card-row { width: 100%; }
+.scan-recent__empty { margin: 0; padding: var(--sp-6) var(--sp-3); color: var(--text-3); font-size: var(--fs-sm); text-align: center; }
+#results:not(:empty) { margin-top: var(--sp-5); }
+#results > h2 { margin: var(--sp-2) var(--sp-3); color: var(--text-3); font-size: var(--fs-2xs); }
+
+/* ---------- Collection : le jeu ne filtre pas la collection (tous les jeux) : choix masqué, place gardée ---------- */
+body:is([data-view="collection"]) .game-picker { visibility: hidden; }
+.coll-toolbar { border-bottom: 0; }
+.coll-toolbar .icon-btn, .coll-toolbar button.icon-btn { border-radius: var(--r-md); }
+body .topbar, body:is([data-view="scan"], [data-view="explore"]) .topbar { background: var(--rail-bg); }
+/* la recherche est déjà à droite de la caméra */
+#btn-find { display: none; }
+.xp-search .input, .sets-search .input { border-radius: var(--r-md); }
+/* Scanner : la hauteur de la colonne caméra va dans la dernière rangée (pas d'espace entre recherche et résultats) */
+#view-scan.active { grid-template-rows: auto auto 1fr auto; }
+#view-scan > .scan-stage { grid-row: 1 / span 3; }
+#view-scan > .batch { grid-row: 4; }
+#view-scan > .batch-note:last-child { grid-row: 4; align-self: end; }
+.coll-toolbar { margin: 0 0 var(--sp-4); padding: var(--sp-2) 0; box-shadow: none; }
+.pf-search input { border-width: 1px; border-radius: var(--r-md); background: var(--surface-1); }
+.pf-sort { border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-1); color: var(--cream); }
+.pf-sort:hover { background: var(--surface-2); }
+#view-scan .camera { min-height: 430px; }
+
+/* encre posée sur un aplat de la couleur du jeu : celle du jeu (relue sur body), pas la crème des panneaux neutres */
+body { --on-game-fill: var(--on-game); }
+.camera-off { --on-gold: var(--on-game-fill); }
+.camera-off__icon { stroke: var(--on-game-fill); }
+.batch-hud__btn, .qty, .dt-lang > button[aria-pressed="true"], .game-picker__list [role="option"][aria-selected="true"] { color: var(--on-game-fill); }
+.game-picker__list [aria-selected="true"] .game-dot { box-shadow: 0 0 0 2px var(--on-game-fill); }
+.cam-pick .field__label { color: var(--text-3); }

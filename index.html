@@ -76,7 +76,7 @@
           <div class="camera-off" id="camera-off">
             <svg class="camera-off__icon" aria-hidden="true" viewBox="0 0 48 48"><rect x="13" y="6" width="22" height="31" rx="3"/><path d="M5 14V8a3 3 0 0 1 3-3h4M36 5h4a3 3 0 0 1 3 3v6M43 34v6a3 3 0 0 1-3 3h-4M12 43H8a3 3 0 0 1-3-3v-6"/></svg>
             <p class="camera-off__title">Scannez une carte, voyez sa cote</p>
-            <p class="camera-off__text">La carte est reconnue sur votre téléphone, avec son prix Cardmarket.</p>
+            <p class="camera-off__text">La carte est reconnue sur votre appareil, avec son prix Cardmarket.</p>
             <button type="button" class="btn primary" id="btn-start-cam">Activer la caméra</button>
             <button type="button" class="btn" id="btn-demo">Voir la démo (sans caméra)</button>
             <div class="camera-off__row">
@@ -146,6 +146,11 @@
       </form>
 
       <div id="results" class="results" tabindex="-1"></div>
+      <!-- grand écran : dernières cartes ajoutées du jeu courant, à droite de la caméra quand aucune recherche n'est affichée -->
+      <section class="scan-recent" id="scan-recent" aria-labelledby="scan-recent-title" hidden>
+        <div class="scan-recent__head"><h3 id="scan-recent-title">Ajoutées récemment</h3><button type="button" class="btn btn--sm ghost" data-view-go="collection">Toute la collection</button></div>
+        <div class="scan-recent__list" id="scan-recent-list"></div>
+      </section>
       <p class="batch-note"><a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">Conditions d'utilisation</a></p>
     </section>
 

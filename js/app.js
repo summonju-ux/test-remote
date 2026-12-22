@@ -132,7 +132,7 @@ function renderResults(query, heading, shown = RESULTS_PAGE) {
   const notice = state.resultsNotice ? `<p class="results__notice" role="note">${esc(state.resultsNotice)}</p>` : '';
   if (!state.results.length) {
     box.innerHTML = notice + (query ? `<div class="empty"><p class="empty__title">Aucune carte trouvée</p>
-      <p class="empty__text">Rien pour « ${esc(query)} » dans les cartes ${esc(GAME_LABEL[state.game])}. Corrigez le nom ci-dessus ou changez de jeu en haut de l'écran.</p></div>` : '');
+      <p class="empty__text">Rien pour « ${esc(query)} » dans les cartes ${esc(GAME_LABEL[state.game])}. Corrigez le nom ci-dessus ou changez de jeu (${WIDE.matches ? 'barre de gauche' : 'en haut de l\'écran'}).</p></div>` : '');
     return;
   }
   const n = state.results.length;
@@ -2187,6 +2187,26 @@ $('#detail').addEventListener('close', () => {
   const k = detailUI.key && CSS.escape(detailUI.key);
   const alt = o?.isConnected ? o : k && ($(`.view.active [data-key="${k}"]`) || $(`.view.active .brow[data-key="${k}"] [data-batch-open]`));
   (alt || ($('#scan-sheet [data-peek-detail]:not([tabindex])')) || $('.tabbar .active'))?.focus({ preventScroll: true });
+});
+/* Grand écran : dernières cartes ajoutées du jeu courant (Scanner, à droite de la caméra) */
+const WIDE = matchMedia('(min-width: 1100px)');
+function renderRecent() {
+  const box = $('#scan-recent');
+  if (!WIDE.matches) { box.hidden = true; return; }
+  const items = state.collection.filter((it) => it.card?.game === state.game && it.card.kind !== 'sealed')
+    .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 8);
+  $('#scan-recent-list').innerHTML = items.length ? items.map((it) => cardRow(it.card, { qty: it.qty, item: it })).join('')
+    : `<p class="scan-recent__empty">Les cartes ${esc(GAME_LABEL[state.game] || '')} que vous ajoutez s'afficheront ici.</p>`;
+  box.hidden = false;
+}
+on('collection:change', renderRecent);
+on('game:change', renderRecent);
+WIDE.addEventListener?.('change', renderRecent);
+$('#scan-recent').addEventListener('click', (e) => {
+  if (e.target.closest('[data-view-go]')) { showView('collection'); return; }
+  const row = e.target.closest('.card-row');
+  const it = row && state.collection.find((x) => x.key === row.dataset.key);
+  if (it) openDetail(it.card);
 });
 $('#results').addEventListener('click', (e) => {
   const row = e.target.closest('.card-row');
