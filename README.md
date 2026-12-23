@@ -97,8 +97,12 @@ npm run prices            # ou : node build-prices.mjs pokemon onepiece lorcana 
 # liens cartes Pokémon ↔ produits Cardmarket (data/pokemon-cm.json) : à relancer à chaque nouvelle extension
 npm run pokemon-map       # liens existants gardés ; --fresh pour tout recalculer
 
-# catalogue et prix des produits scellés des 5 jeux (data/sealed-<jeu>.json)
+# catalogue et prix des produits scellés des 6 jeux (data/sealed-<jeu>.json)
 npm run sealed            # ou : node build-sealed.mjs pokemon magic …
+# visuels des produits scellés (data/sealed-art.json) : illustration de la carte phare de l'extension Cardmarket
+# du produit, placée par l'appli dans une silhouette du type de produit ; Yu-Gi-Oh! : image officielle du booster
+# (data/sealed-art/yugioh/). Incrémental, refait chaque nuit par npm run prices (sans nouvelles images en CI).
+npm run sealed-art        # après build-sealed.mjs
 npm run pokemon-fr        # noms français des Pokémon (data/pokemon-fr.json, source PokéAPI)
 ```
 

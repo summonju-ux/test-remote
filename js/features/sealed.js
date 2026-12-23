@@ -4,6 +4,8 @@
 // Un produit ajouté à la collection est une « carte » { kind: 'sealed', id: 'sealed-<idProduct>', … } :
 // la fiche, la collection et « Actualiser les cotes » (priceProviders) le traitent comme une carte.
 import { $, esc, eur, GAME_LABEL, CM_GAME, isGame, hooks, on } from '../core.js';
+import { safeImage } from '../api.js';
+import { packHtml, packShape } from '../pack.js';
 
 const PAGE = 60;
 const STALE_MS = 10 * 60 * 1000; // au-delà, « Actualiser les cotes » relit le fichier sans cache HTTP
@@ -119,7 +121,17 @@ const frDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split('-').reverse().jo
 const cache = new Map(); // jeu -> { at, promise }
 
 /** Valide le fichier : rien d'inattendu n'entre dans l'interface. */
-function parse(raw, game, codes = []) {
+let artP = null; // data/sealed-art.json, partagé par les jeux (tools/build-sealed-art.mjs)
+const loadArt = () => (artP ||= fetch('data/sealed-art.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((a) => { if (!a) artP = null; return a; }));
+/** Visuel d'un produit : image officielle propre au produit, sinon illustration de son extension. */
+function artOf(art, idProduct, idExp) {
+  const i = art?.p?.[idProduct] ?? art?.e?.[idExp];
+  const a = Number.isInteger(i) ? art.arts?.[i] : null;
+  if (!Array.isArray(a) || !safeImage(a[0])) return null;
+  return { src: safeImage(a[0]), name: String(a[1] || '').slice(0, 80), kind: a[2] === 'set' ? 'set' : 'card' };
+}
+
+function parse(raw, game, codes = [], art = null) {
   if (!raw || !Array.isArray(raw.categories) || !Array.isArray(raw.products)) throw new Error('fichier illisible');
   const cats = raw.categories.map((c) => { const name = String(c).slice(0, 80); const [label, icon] = catInfo(name); return { name, label, icon }; });
   const products = [];
@@ -130,7 +142,8 @@ function parse(raw, game, codes = []) {
     const type = productType(name, cat);
     const region = regionOf(name);
     const code = codes.length ? codeFor(codes, name) : '';
-    products.push({ idProduct: r[0], name, cat, type, region, code, trend: num(r[3]), avg7: num(r[4]), avg30: num(r[5]), low: num(r[6]),
+    const visual = artOf(art, r[0], r[9]);
+    products.push({ idProduct: r[0], name, cat, type, region, code, visual, pack: packShape(cat.icon, type.label), trend: num(r[3]), avg7: num(r[4]), avg30: num(r[5]), low: num(r[6]),
       added: typeof r[7] === 'string' && /^\d{4}-\d{2}$/.test(r[7]) ? r[7] : '', avg: num(r[8]),
       key: norm(`${name} ${cat.label} ${type.label} ${code}`), ckey: compact(`${name} ${code}`) });
   }
@@ -144,7 +157,8 @@ function loadGame(game, fresh = false) {
   const promise = Promise.all([
     fetch(`data/sealed-${game}.json`, fresh ? { cache: 'no-cache' } : {}).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
     game === 'onepiece' ? loadOpCodes() : [],
-  ]).then(([raw, codes]) => parse(raw, game, codes));
+    loadArt(),
+  ]).then(([raw, codes, art]) => parse(raw, game, codes, art?.games?.[game]));
   promise.catch(() => cache.delete(game)); // un échec ne reste pas en cache
   cache.set(game, { at: Date.now(), promise });
   return promise;
@@ -164,7 +178,8 @@ function toCard(p, data) {
   return {
     kind: 'sealed', game: data.game, id: `sealed-${p.idProduct}`, idProduct: p.idProduct,
     name: p.name, set: p.cat.label, category: p.cat.name, number: '', rarity: '',
-    image: null, imageLarge: null, editions: [], // pas d'éditions : masque « Toutes les éditions » dans la fiche
+    image: p.visual?.src || null, imageLarge: p.visual?.src || null, editions: [],
+    pack: p.pack, artKind: p.visual?.kind, artName: p.visual?.name, // pas d'éditions : masque « Toutes les éditions » dans la fiche
     prices, mainPrice: main, trend,
     cardmarketUrl: `https://www.cardmarket.com/fr/${CM_GAME[data.game]}/Products/Search?searchString=${encodeURIComponent(p.name)}`,
     updatedAt: frDate(data.date),
@@ -218,7 +233,7 @@ function rowHtml(p) {
   const sub = p.avg !== null && p.avg !== main ? `<small>moy. ${eur(p.avg)}</small>` : p.avg30 !== null ? `<small>30 j ${eur(p.avg30)}</small>` : '<small>&nbsp;</small>';
   const date = p.added && p.added > '2008' ? `${esc(p.added.slice(5))}/${esc(p.added.slice(0, 4))}` : '';
   return `<button type="button" class="sealed-row" data-id="${p.idProduct}">
-    <span class="sealed-tile sealed-${p.cat.icon}">${svg(p.cat.icon)}</span>
+    ${p.visual ? packHtml({ kind: 'sealed', game: S.game, image: p.visual.src, pack: p.pack, artKind: p.visual.kind }) : `<span class="sealed-tile sealed-${p.cat.icon}">${svg(p.cat.icon)}</span>`}
     <span class="sealed-row__meta">${nameHtml(p.name)}
       <span class="sealed-row__tags"><span class="tag sealed-type">${esc(p.type.label)}</span>${p.code ? `<span class="tag">${esc(p.code)}</span>` : ''}${p.region ? `<span class="tag tag--gold">${esc(p.region)}</span>` : ''}${date ? `<span class="sealed-row__date">${date}</span>` : ''}</span></span>
     <span class="sealed-row__price"><span class="price price--sm">${priceHtml}</span>${sub}</span>

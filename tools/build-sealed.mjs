@@ -5,7 +5,8 @@
 //   productCatalog/priceGuide/price_guide_<n>.json          (prix de tous les produits du jeu)
 // Sortie : ../data/sealed-<jeu>.json
 //   { date: 'AAAA-MM-JJ' (price guide), source, categories: [categoryName…],
-//     products: [[idProduct, nom, indexCatégorie, tendance, moy7j, moy30j, plusBas, 'AAAA-MM' (ajout Cardmarket), moyenne]] }
+//     products: [[idProduct, nom, indexCatégorie, tendance, moy7j, moy30j, plusBas, 'AAAA-MM' (ajout Cardmarket), moyenne, idExpansion]] }
+//   idExpansion : extension Cardmarket, relie le produit à son visuel (data/sealed-art.json, build-sealed-art.mjs)
 // Remarques :
 //   - Cardmarket ne publie PAS de moyennes 7 j / 30 j pour les produits scellés (toujours null à ce jour) :
 //     les colonnes sont gardées (null) au cas où elles apparaîtraient ; la colonne « moyenne » (avg, prix de
@@ -81,7 +82,7 @@ async function build(game) {
     if (trend === null && avg7 === null && avg30 === null && low === null && avg === null) { skipped['(sans prix)'] = (skipped['(sans prix)'] || 0) + 1; continue; }
     if (!catIdx.has(cat)) { catIdx.set(cat, categories.length); categories.push(cat); }
     const added = /^\d{4}-\d{2}/.test(p.dateAdded || '') ? p.dateAdded.slice(0, 7) : '';
-    rows.push([p.idProduct, name, catIdx.get(cat), trend, avg7, avg30, low, added, avg]);
+    rows.push([p.idProduct, name, catIdx.get(cat), trend, avg7, avg30, low, added, avg, Number.isInteger(p.idExpansion) ? p.idExpansion : 0]);
   }
   rows.sort((a, b) => b[7].localeCompare(a[7]) || b[0] - a[0]); // plus récents d'abord
   const out = JSON.stringify({ date, source: 'Cardmarket price guide', categories, products: rows });
