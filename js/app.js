@@ -7,6 +7,7 @@ import { initOnboarding } from './onboarding.js';
 import { initFeatures } from './features/index.js';
 import { cardHistory, peekHistory } from './history.js';
 import { ebaySoldUrl, ebayAffiliate } from './ebay.js';
+import { packHtml, packNote } from './pack.js';
 const PRICE_SOURCE = { pokemon: 'le relevé quotidien Cardmarket', magic: 'Scryfall', yugioh: 'YGOPRODeck', onepiece: 'le relevé quotidien Cardmarket', lorcana: 'le relevé quotidien Cardmarket', riftbound: 'le relevé quotidien Cardmarket' };
 /** Source affichée sous la fiche (les fiches enregistrées avant le lexique unique disent encore « price guide »). */
 const sourceLabel = (card) => String(card.kind === 'sealed' ? 'le relevé quotidien Cardmarket' : card.priceSource || PRICE_SOURCE[card.game] || 'Cardmarket').replace(/price guide/g, 'relevé quotidien');
@@ -107,8 +108,8 @@ function cardRow(card, { qty, delta, item } = {}) {
   const src = safeImage(card.image), large = src?.startsWith('data/') ? largeImage(card) : null;
   // miniature locale (100 px) : l'image nette sur les écrans denses, la miniature en secours
   const hd = large && large !== src ? ` srcset="${esc(src)} 1x, ${esc(large)} 2x" data-fallback="${esc(src)}"` : '';
-  const img = src ? `<img src="${esc(src)}"${hd} alt="" loading="lazy">`
-    : `<div class="noimg">${card.kind === 'sealed' ? GLYPH.sealed : ''}</div>`;
+  const img = packHtml(card) || (src ? `<img src="${esc(src)}"${hd} alt="" loading="lazy">`
+    : `<div class="noimg">${card.kind === 'sealed' ? GLYPH.sealed : ''}</div>`);
   const price = item ? unitValue(item) : card.mainPrice;
   const badges = item ? hooks.rowBadges.map((f) => { try { return f(item) || ''; } catch { return ''; } }).join('') : '';
   const dHtml = delta ? `<small class="${delta > 0 ? 'up' : 'down'}">${deltaHtml(delta)}</small>`
@@ -238,6 +239,8 @@ document.addEventListener('error', (e) => {
 }, true);
 /** Miniature de la collection : petite image, et la grande dès que l'écran est dense ou en grille. */
 function collThumb(card, big = false) {
+  const pack = packHtml(card, big ? 'tile' : 'sm');
+  if (pack) return pack;
   const small = safeImage(card.image), large = largeImage(card);
   const src = big ? (large || small) : small;
   const hd = !big && large && large !== small ? ` srcset="${esc(small)} 1x, ${esc(large)} 2x"` : '';
@@ -644,7 +647,9 @@ function detailHtml(card, item) {
   const period = pickPeriod(series);
   const src = largeImage(card) || safeImage(card.image);
   const small = safeImage(card.image);
-  const img = src ? `<img src="${esc(src)}"${small && small !== src ? ` data-fallback="${esc(small)}"` : ''} alt="${esc(mainName(card))}">`
+  const pack = packHtml(card, 'lg');
+  const img = pack ? `<div class="dt-pack">${pack}<p class="dt-pack__note">${packNote(card)}</p></div>`
+    : src ? `<img src="${esc(src)}"${small && small !== src ? ` data-fallback="${esc(small)}"` : ''} alt="${esc(mainName(card))}">`
     : `<div class="noimg big">${card.kind === 'sealed' ? GLYPH.sealed : ''}</div>`;
   const label = chosenF?.approx ? 'Cote de l\'édition' : card.priceFrom ? 'À partir de' : 'Cote Cardmarket';
   const hasPrice = !card.light && Number.isFinite(heroPrice);
