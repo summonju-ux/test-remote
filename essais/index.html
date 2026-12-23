@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="fr" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light">
+<title>Essais de design · CardScan</title>
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../fonts/archivo.css">
+<link rel="stylesheet" href="essais.css">
+<link rel="stylesheet" href="dir-a.css">
+<link rel="stylesheet" href="dir-b.css">
+<link rel="stylesheet" href="dir-c.css">
+<link rel="stylesheet" href="dir-d.css">
+<link rel="stylesheet" href="swatches.css">
+<script src="essais.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#directions">Aller aux directions</a>
+<header class="bar">
+  <div class="bar__in">
+    <p class="bar__brand"><span>CardScan</span> Essais de design</p>
+    <nav class="bar__nav" aria-label="Directions">
+      <a href="#dir-a"><b>A</b> Vitrine</a><a href="#dir-b"><b>B</b> Catalogue</a><a href="#dir-c"><b>C</b> Arène</a><a href="#dir-d"><b>D</b> Bourse</a><a href="#avis">Mon avis</a>
+    </nav>
+    <div class="bar__mode" role="group" aria-label="Affichage">
+      <button type="button" data-mode="rows" aria-pressed="true">Une direction</button>
+      <button type="button" data-mode="compare" aria-pressed="false">Comparer côte à côte</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="intro" aria-labelledby="h-intro">
+    <h1 id="h-intro">Quatre directions pour CardScan</h1>
+    <p class="intro__lead">Les mêmes trois écrans — scanner, fiche, collection — avec les mêmes cartes et les mêmes cotes, dessinés quatre fois. Seul le design change : compare, puis choisis une direction (ou un mélange).</p>
+    <p class="intro__note">Cotes réelles : prix tendance Cardmarket du 19/12/2026 (price guide servi avec l’appli ; L’Anneau Unique via Scryfall). Historique « −30 j / −7 j / −1 j » = moyennes Cardmarket. Versions et états : libellés d’exemple. Écrans en 390 × 844, réduits.</p>
+  </section>
+
+  <div class="directions" id="directions" data-mode="rows">
+    <p class="cmp-h cmp-h--1" aria-hidden="true">Scanner</p><p class="cmp-h cmp-h--2" aria-hidden="true">Fiche</p><p class="cmp-h cmp-h--3" aria-hidden="true">Collection</p>
+    
+  <section class="dir dir--a dir-a" id="dir-a" aria-labelledby="h-a">
+    <header class="dir__head">
+      <p class="dir__tag"><span class="dir__letter">A</span>Actuelle · référence</p>
+      <h2 id="h-a">Vitrine</h2>
+      <p class="dir__intent">L’appli telle qu’elle est en ligne. Un fond presque noir qui laisse parler les cartes, l’or réservé à l’action principale et au prix vedette, Archivo pour les titres et les chiffres, un filet à la couleur du jeu.</p>
+      <div class="dir__pc">
+        <div><h3>Points forts</h3><ul><li>Les visuels des cartes ressortent, en boutique comme le soir.</li><li>Une seule couleur d’action : on sait toujours où appuyer.</li><li>Déjà construite, accessible et cohérente sur tous les écrans.</li></ul></div>
+        <div><h3>Limites</h3><ul><li>Sage : l’instant du scan manque d’impact (le « hook »).</li><li>L’or porte seul l’identité ; les jeux se ressemblent tous.</li><li>Ressemble à beaucoup d’applis sombres.</li></ul></div>
+      </div>
+      <p class="dir__who"><b>Pour qui :</b> Tous les collectionneurs, usage rapide en salon ou en boutique.</p>
+    </header>
+    <div class="dir__phones" tabindex="0" role="group" aria-label="Trois écrans de la direction Vitrine">
+      <figure class="phone phone--scan" data-screen="1">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr a">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="a-top"><span class="a-logo">CardScan</span><span class="a-pick"><i class="a-dot a-dot--pokemon"></i>Pokémon<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+  <div class="a-cam">
+    <img class="a-cam__card" src="../landing/pokemon-base1-4.jpg" alt="Carte Dracaufeu (Set de Base) sous la caméra" width="400" height="550">
+    <span class="a-cam__box"></span>
+    <span class="a-hint">Carte reconnue · 0,9 s</span>
+  </div>
+  <div class="a-sheet">
+    <span class="a-handle"></span>
+    <div class="a-res">
+      <img class="a-thumb" src="../landing/pokemon-base1-4.jpg" alt="" width="400" height="550">
+      <div class="a-res__txt">
+        <p class="a-name">Charizard</p>
+        <p class="a-fr">Dracaufeu</p>
+        <p class="a-set">Set de Base · n° 4/102</p>
+      </div>
+      <span class="a-tag">Near Mint</span>
+    </div>
+    <div class="a-pricebox">
+      <span class="a-eyebrow">Prix tendance Cardmarket</span>
+      <span class="a-price a-price--hero">224,45 €</span>
+      <span class="a-tag a-tag--down">−43,6 % · 7 j</span>
+    </div>
+    <div class="a-btns"><span class="a-btn">Détails</span><span class="a-btn a-btn--primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter</span></div>
+  </div>
+  <div class="a-tabbar"><span class="a-tab is-on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>Scanner</b></span><span class="a-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><b>Collection</b></span><span class="a-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b>Alertes</b></span><span class="a-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg><b>Sets</b></span><span class="a-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><b>Plus</b></span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">A · Vitrine</span><span class="phone__label">Scanner, carte reconnue</span></figcaption>
+      </figure>
+      <figure class="phone phone--detail" data-screen="2">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr a">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="a-nav"><span class="a-ibtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><span class="a-nav__t">Fiche</span><span class="a-ibtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span class="a-ibtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/></svg></span></div>
+  <div class="a-scroll">
+    <div class="a-head">
+      <img class="a-head__img" src="../landing/pokemon-base1-4.jpg" alt="Carte Dracaufeu, Set de Base, n° 4/102" width="400" height="550">
+      <div class="a-head__txt">
+        <p class="a-name a-name--lg">Charizard</p>
+        <p class="a-fr">Dracaufeu</p>
+        <p class="a-set"><i class="a-dot a-dot--pokemon"></i>Set de Base (BS) · n° 4/102</p>
+        <span class="a-eyebrow a-eyebrow--tight">Prix tendance</span>
+        <span class="a-price a-price--lg">224,45 €</span>
+        <span class="a-tag a-tag--down">−173,65 € · −43,6 %</span>
+        <span class="a-meta">Cardmarket · 19/12/2026</span>
+      </div>
+    </div>
+    <p class="a-label">Version</p>
+    <div class="a-seg"><span class="is-on">Holo</span><span>1re édition</span><span>Shadowless</span></div>
+    <p class="a-label">État</p>
+    <div class="a-chips"><span class="a-chip is-on">Near Mint</span><span class="a-chip">Excellent</span><span class="a-chip">Good</span><span class="a-chip">Light Played</span></div>
+    <div class="a-panel">
+      <div class="a-panel__h"><span class="a-eyebrow a-eyebrow--tight">Évolution du prix</span><span class="a-meta">30 jours</span></div>
+      <svg class="a-chart" viewBox="0 0 326 110" aria-hidden="true"><path class="area" d="M8.0 29.8L111.3 24.9L214.7 14.0L318.0 96.0L318.0 110L8.0 110Z"/><path class="ln" d="M8.0 29.8L111.3 24.9L214.7 14.0L318.0 96.0"/><circle cx="8.0" cy="29.8" r="3"/><circle cx="111.3" cy="24.9" r="3"/><circle cx="214.7" cy="14.0" r="3"/><circle cx="318.0" cy="96.0" r="3"/></svg>
+      <div class="a-chart__x"><span>−30 j</span><span>−7 j</span><span>−1 j</span><span>Tendance</span></div>
+    </div>
+    <dl class="a-stats">
+      <div><dt>Prix de vente moyen</dt><dd>375,08 €</dd></div>
+      <div><dt>Prix le plus bas</dt><dd>80,00 €</dd></div>
+      <div><dt>Moyenne 7 jours</dt><dd>398,10 €</dd></div>
+    </dl>
+  </div>
+  <div class="a-actions"><span class="a-btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Alerte</span><span class="a-btn a-btn--primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter à la collection</span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">A · Vitrine</span><span class="phone__label">Fiche de la carte</span></figcaption>
+      </figure>
+      <figure class="phone phone--coll" data-screen="3">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr a">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="a-top"><span class="a-logo">CardScan</span><span class="a-ibtn a-ibtn--flat"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"/></svg></span></div>
+  <div class="a-pad">
+    <p class="a-title">Collection</p>
+    <p class="a-sub">5 cartes · 4 jeux</p>
+    <div class="a-panel a-panel--hero">
+      <span class="a-eyebrow a-eyebrow--tight">Valeur totale</span>
+      <div class="a-hero-row"><span class="a-price a-price--hero">343,55 €</span><svg class="a-spark a-spark--down" viewBox="0 0 96 40" aria-hidden="true"><path class="area" d="M0.0 9.1L32.0 7.2L64.0 3.0L96.0 37.0L96.0 40L0.0 40Z"/><path class="ln" d="M0.0 9.1L32.0 7.2L64.0 3.0L96.0 37.0"/><circle cx="96.0" cy="37.0" r="2.5"/></svg></div>
+      <span class="a-tag a-tag--down">−173,72 € · −33,6 % · 7 j</span>
+    </div>
+    <div class="a-toolbar"><div class="a-seg a-seg--sm"><span class="is-on">Tous</span><span>Pokémon</span><span>Magic</span><span>One Piece</span></div><span class="a-ibtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></svg></span></div>
+    <ul class="a-list">
+      <li class="a-row"><img src="../landing/pokemon-base1-4.jpg" alt="" width="400" height="558"><div class="a-row__t"><p><i class="a-dot a-dot--pokemon"></i>Dracaufeu</p><span>Charizard · Set de Base</span></div><div class="a-row__p"><b class="a-price">224,45 €</b><span class="a-delta a-delta--down">−43,6 %</span></div></li>
+      <li class="a-row"><img src="../landing/magic-ltr-246.jpg" alt="" width="400" height="558"><div class="a-row__t"><p><i class="a-dot a-dot--magic"></i>L’Anneau Unique</p><span>The One Ring · LTR</span></div><div class="a-row__p"><b class="a-price">108,01 €</b><span class="a-delta a-delta--flat">—</span></div></li>
+      <li class="a-row"><img src="../demo/onepiece-OP01-120.jpg" alt="" width="400" height="558"><div class="a-row__t"><p><i class="a-dot a-dot--onepiece"></i>Shanks</p><span>Super Rare · Romance Dawn</span></div><div class="a-row__p"><b class="a-price">4,34 €</b><span class="a-delta a-delta--up">+0,9 %</span></div></li>
+      <li class="a-row"><img src="../demo/onepiece-OP05-119.jpg" alt="" width="400" height="558"><div class="a-row__t"><p><i class="a-dot a-dot--onepiece"></i>Monkey.D.Luffy</p><span>Secret Rare · Awakening of the New Era</span></div><div class="a-row__p"><b class="a-price">4,02 €</b><span class="a-delta a-delta--up">+7,2 %</span></div></li>
+      <li class="a-row"><img src="../demo/lorcana-crd_04bca46a8e2d4e9ba0fbdbfc6c99e51e.jpg" alt="" width="400" height="558"><div class="a-row__t"><p><i class="a-dot a-dot--lorcana"></i>Elsa</p><span>Spirit of Winter · The First Chapter</span></div><div class="a-row__p"><b class="a-price">2,73 €</b><span class="a-delta a-delta--down">−12,2 %</span></div></li>
+    </ul>
+  </div>
+  <div class="a-tabbar"><span class="a-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>Scanner</b></span><span class="a-tab is-on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><b>Collection</b></span><span class="a-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b>Alertes</b></span><span class="a-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg><b>Sets</b></span><span class="a-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><b>Plus</b></span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">A · Vitrine</span><span class="phone__label">Collection</span></figcaption>
+      </figure>
+    </div>
+    <div class="dir__spec">
+      <div class="spec-pal"><h3>Palette <small>contraste sur le fond</small></h3><ul><li><span class="sw sw--a-fond"></span><b>Fond</b><code>#101114</code><small>fond</small></li><li><span class="sw sw--a-surface"></span><b>Surface</b><code>#20232b</code><small>1,2∶1</small></li><li><span class="sw sw--a-texte"></span><b>Texte</b><code>#f1f2f5</code><small>16,9∶1</small></li><li><span class="sw sw--a-texte2"></span><b>Texte 2</b><code>#b4b9c6</code><small>9,6∶1</small></li><li><span class="sw sw--a-oraction"></span><b>Or · action</b><code>#e8b04a</code><small>9,7∶1</small></li><li><span class="sw sw--a-hausse"></span><b>Hausse</b><code>#4fd1a1</code><small>9,9∶1</small></li><li><span class="sw sw--a-baisse"></span><b>Baisse</b><code>#ff7a72</code><small>7,4∶1</small></li><li><span class="sw sw--a-pokemon"></span><b>Pokémon</b><code>#f5d04c</code><small>12,6∶1</small></li></ul></div>
+      <div class="spec-type spec-type--a">
+        <h3>Typographie</h3>
+        <p class="spec-type__price">224,45 €</p>
+        <p class="spec-type__name">Dracaufeu <span>Charizard</span></p>
+        <dl><div><dt>Titres</dt><dd>Archivo 700, largeur 108–112 %</dd></div><div><dt>Texte</dt><dd>system-ui</dd></div><div><dt>Prix</dt><dd>Archivo, chiffres tabulaires</dd></div></dl>
+        <p class="spec-type__file">Jetons : <code>essais/dir-a.css</code> → <code>.dir-a { --bg … }</code></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="dir dir--b dir-b" id="dir-b" aria-labelledby="h-b">
+    <header class="dir__head">
+      <p class="dir__tag"><span class="dir__letter">B</span>Éditorial · papier</p>
+      <h2 id="h-b">Clair / Catalogue</h2>
+      <p class="dir__intent">Un argus imprimé, version luxe : papier crème, encre noire, filets fins, cotes en chiffres à empattements, une seule couleur forte (vermillon) pour agir. On lit un prix comme dans un catalogue de vente.</p>
+      <div class="dir__pc">
+        <div><h3>Points forts</h3><ul><li>Inspire confiance : les prix ont l’air « officiels ».</li><li>Parfait en plein jour et pour lire des listes longues.</li><li>Se démarque nettement des applis TCG, toutes sombres.</li></ul></div>
+        <div><h3>Limites</h3><ul><li>Moins spectaculaire au scan ; les cartes brillent moins sur fond clair.</li><li>La caméra reste noire : rupture entre scan et fiche.</li><li>Un mode sombre serait à dessiner à part.</li></ul></div>
+      </div>
+      <p class="dir__who"><b>Pour qui :</b> Collectionneurs « patrimoine », revendeurs, ceux qui suivent la valeur.</p>
+    </header>
+    <div class="dir__phones" tabindex="0" role="group" aria-label="Trois écrans de la direction Clair / Catalogue">
+      <figure class="phone phone--scan" data-screen="1">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr b b--scan">
+  <div class="sb sb--light"><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="b-cam">
+    <div class="b-cam__top"><span class="b-round"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="b-cam__mode">Pokémon</span><span class="b-round"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h8l-1 8 9-12h-8l1-8z"/></svg></span></div>
+    <img class="b-cam__card" src="../landing/pokemon-base1-4.jpg" alt="Carte Dracaufeu (Set de Base) sous la caméra" width="400" height="550">
+    <span class="b-crop b-crop--tl"></span><span class="b-crop b-crop--tr"></span><span class="b-crop b-crop--bl"></span><span class="b-crop b-crop--br"></span>
+  </div>
+  <div class="b-slip">
+    <p class="b-kicker"><span>Fiche n° 4/102</span><span>Identifiée · 0,9 s</span></p>
+    <p class="b-title">Dracaufeu</p>
+    <p class="b-italic">Charizard — Set de Base, 1999</p>
+    <div class="b-cote">
+      <span class="b-cote__l">Cote tendance<small>Cardmarket, 19 déc. 2026</small></span>
+      <span class="b-cote__v">224,45 €</span>
+    </div>
+    <p class="b-line"><span>État</span><b>Near Mint</b><span>Variation 7 jours</span><b class="b-down">−43,6 %</b></p>
+    <div class="b-btns"><span class="b-link">Voir la fiche</span><span class="b-btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter</span></div>
+  </div>
+</div></div></div>
+        <figcaption><span class="phone__dir">B · Clair / Catalogue</span><span class="phone__label">Scanner, carte reconnue</span></figcaption>
+      </figure>
+      <figure class="phone phone--detail" data-screen="2">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr b">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="b-nav"><span class="b-ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><span class="b-nav__t">Catalogue · Pokémon</span><span class="b-ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span></div>
+  <div class="b-scroll">
+    <p class="b-kicker b-kicker--rule"><span>Set de Base · 1999</span><span>N° 4/102</span></p>
+    <div class="b-head">
+      <figure class="b-plate"><img src="../landing/pokemon-base1-4.jpg" alt="Carte Dracaufeu, Set de Base, n° 4/102" width="400" height="550"><figcaption>Pl. 4</figcaption></figure>
+      <div class="b-head__t">
+        <p class="b-title b-title--md">Dracaufeu</p>
+        <p class="b-italic">Charizard</p>
+        <p class="b-cap">Cote tendance</p>
+        <p class="b-big">224,45<span> €</span></p>
+        <p class="b-var b-down">−173,65 € (−43,6 %)<small>sur 7 jours</small></p>
+      </div>
+    </div>
+    <div class="b-opts">
+      <p><span class="b-cap">Version</span><span class="b-tabs"><b>Holo</b><span>1re édition</span><span>Shadowless</span></span></p>
+      <p><span class="b-cap">État</span><span class="b-boxes"><b>NM</b><span>EX</span><span>GD</span><span>LP</span><span>PL</span></span></p>
+    </div>
+    <div class="b-chart">
+      <p class="b-cap">Relevé des cours</p>
+      <svg viewBox="0 0 334 120" aria-hidden="true"><path class="grid" d="M0 22H334M0 60H334M0 98H334"/><path class="ln" d="M14.0 36.7L116.0 32.1L218.0 22.0L320.0 98.0"/><circle cx="14.0" cy="36.7" r="3"/><text x="14.0" y="27.7">386,13</text><circle cx="116.0" cy="32.1" r="3"/><text x="116.0" y="23.1">398,10</text><circle cx="218.0" cy="22.0" r="3"/><text x="218.0" y="13.0">424,83</text><circle cx="320.0" cy="98.0" r="4"/><text x="320.0" y="89.0">224,45</text></svg>
+      <div class="b-chart__x"><span>−30 j</span><span>−7 j</span><span>−1 j</span><span>Tendance</span></div>
+    </div>
+    <dl class="b-table">
+      <div><dt>Prix de vente moyen</dt><dd>375,08 €</dd></div>
+      <div><dt>Prix le plus bas</dt><dd>80,00 €</dd></div>
+    </dl>
+  </div>
+  <div class="b-actions"><span class="b-link"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Alerte</span><span class="b-btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter à la collection</span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">B · Clair / Catalogue</span><span class="phone__label">Fiche de la carte</span></figcaption>
+      </figure>
+      <figure class="phone phone--coll" data-screen="3">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr b">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="b-pad">
+    <p class="b-mast"><span>CardScan</span><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"/></svg></span></p>
+    <p class="b-title b-title--xl">La Collection</p>
+    <p class="b-kicker b-kicker--rule"><span>Arrêtée au 19 décembre 2026</span><span>5 cartes</span></p>
+    <div class="b-total">
+      <div><p class="b-cap">Valeur totale</p><p class="b-big b-big--xl">343,55<span> €</span></p><p class="b-var b-down">−173,72 € (−33,6 %)<small>sur 7 jours</small></p></div>
+      <svg class="b-spark b-spark--down" viewBox="0 0 92 54" aria-hidden="true"><path class="area" d="M0.0 11.6L30.7 8.9L61.3 3.0L92.0 51.0L92.0 54L0.0 54Z"/><path class="ln" d="M0.0 11.6L30.7 8.9L61.3 3.0L92.0 51.0"/><circle cx="92.0" cy="51.0" r="2.5"/></svg>
+    </div>
+    <p class="b-filter"><b>Tous</b><span>Pokémon</span><span>Magic</span><span>One Piece</span><span>Lorcana</span></p>
+    <p class="b-sortline"><span>Trié par valeur, décroissante</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></svg></p>
+    <ol class="b-list">
+      <li><span class="b-list__n">01</span><img src="../landing/pokemon-base1-4.jpg" alt="" width="400" height="558"><div class="b-list__t"><p class="b-lead"><span>Dracaufeu</span><i></i><b>224,45 €</b></p><p class="b-list__m"><em>Charizard</em> · Pokémon · 4/102<span class="b-down">−43,6 %</span></p></div></li>
+      <li><span class="b-list__n">02</span><img src="../landing/magic-ltr-246.jpg" alt="" width="400" height="558"><div class="b-list__t"><p class="b-lead"><span>L’Anneau Unique</span><i></i><b>108,01 €</b></p><p class="b-list__m"><em>The One Ring</em> · Magic · 246<span class="b-flat">—</span></p></div></li>
+      <li><span class="b-list__n">03</span><img src="../demo/onepiece-OP01-120.jpg" alt="" width="400" height="558"><div class="b-list__t"><p class="b-lead"><span>Shanks</span><i></i><b>4,34 €</b></p><p class="b-list__m"><em>Super Rare</em> · One Piece · OP01-120<span class="b-up">+0,9 %</span></p></div></li>
+      <li><span class="b-list__n">04</span><img src="../demo/onepiece-OP05-119.jpg" alt="" width="400" height="558"><div class="b-list__t"><p class="b-lead"><span>Monkey.D.Luffy</span><i></i><b>4,02 €</b></p><p class="b-list__m"><em>Secret Rare</em> · One Piece · OP05-119<span class="b-up">+7,2 %</span></p></div></li>
+      <li><span class="b-list__n">05</span><img src="../demo/lorcana-crd_04bca46a8e2d4e9ba0fbdbfc6c99e51e.jpg" alt="" width="400" height="558"><div class="b-list__t"><p class="b-lead"><span>Elsa</span><i></i><b>2,73 €</b></p><p class="b-list__m"><em>Spirit of Winter</em> · Lorcana · 42<span class="b-down">−12,2 %</span></p></div></li>
+    </ol>
+  </div>
+  <div class="b-tabbar"><span class="">Scanner</span><span class="is-on">Collection</span><span class="">Alertes</span><span class="">Sets</span><span class="">Plus</span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">B · Clair / Catalogue</span><span class="phone__label">Collection</span></figcaption>
+      </figure>
+    </div>
+    <div class="dir__spec">
+      <div class="spec-pal"><h3>Palette <small>contraste sur le fond</small></h3><ul><li><span class="sw sw--b-papier"></span><b>Papier</b><code>#f4f0e6</code><small>fond</small></li><li><span class="sw sw--b-papier2"></span><b>Papier 2</b><code>#ebe5d6</code><small>1,1∶1</small></li><li><span class="sw sw--b-encre"></span><b>Encre</b><code>#17140f</code><small>16,1∶1</small></li><li><span class="sw sw--b-encre2"></span><b>Encre 2</b><code>#4f483d</code><small>7,9∶1</small></li><li><span class="sw sw--b-vermillon"></span><b>Vermillon</b><code>#b3301c</code><small>5,5∶1</small></li><li><span class="sw sw--b-hausse"></span><b>Hausse</b><code>#1d6a3a</code><small>5,8∶1</small></li><li><span class="sw sw--b-baisse"></span><b>Baisse</b><code>#a8261a</code><small>6,2∶1</small></li><li><span class="sw sw--b-filet"></span><b>Filet</b><code>#cfc6b3</code><small>1,5∶1</small></li></ul></div>
+      <div class="spec-type spec-type--b">
+        <h3>Typographie</h3>
+        <p class="spec-type__price">224,45 €</p>
+        <p class="spec-type__name">Dracaufeu <span>Charizard</span></p>
+        <dl><div><dt>Titres</dt><dd>Iowan Old Style / Georgia (système)</dd></div><div><dt>Texte</dt><dd>system-ui, petites capitales espacées</dd></div><div><dt>Prix</dt><dd>Serif, chiffres alignés</dd></div></dl>
+        <p class="spec-type__file">Jetons : <code>essais/dir-b.css</code> → <code>.dir-b { --bg … }</code></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="dir dir--c dir-c" id="dir-c" aria-labelledby="h-c">
+    <header class="dir__head">
+      <p class="dir__tag"><span class="dir__letter">C</span>Énergique · couleur du jeu</p>
+      <h2 id="h-c">Arène</h2>
+      <p class="dir__intent">La couleur du jeu prend tout l’écran : jaune Pokémon, orange Magic, rouge One Piece, bleu Lorcana, violet Yu-Gi-Oh!. Archivo très large et très grasse, grandes formes rondes, carte en héros, lignes de vitesse et ombres décalées pour suggérer le mouvement.</p>
+      <div class="dir__pc">
+        <div><h3>Points forts</h3><ul><li>Le moment du scan devient mémorable : c’est le hook.</li><li>Chaque jeu a sa personnalité, reconnaissable d’un coup d’œil.</li><li>Très « partageable » (captures, réseaux).</li></ul></div>
+        <div><h3>Limites</h3><ul><li>Cinq palettes à tenir, et la collection multi-jeux devient chargée.</li><li>Peut fatiguer sur une longue session.</li><li>Bien doser pour ne pas faire « jouet ».</li></ul></div>
+      </div>
+      <p class="dir__who"><b>Pour qui :</b> Joueurs, ouvertures de boosters, jeunes collectionneurs, contenu social.</p>
+    </header>
+    <div class="dir__phones" tabindex="0" role="group" aria-label="Trois écrans de la direction Arène">
+      <figure class="phone phone--scan" data-screen="1">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr c c--pokemon">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="c-top"><span class="c-rb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="c-pill">Pokémon<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="c-rb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h8l-1 8 9-12h-8l1-8z"/></svg></span></div>
+  <div class="c-cam">
+    <span class="c-lines"></span>
+    <img class="c-cam__card" src="../landing/pokemon-base1-4.jpg" alt="Carte Dracaufeu (Set de Base) sous la caméra" width="400" height="550">
+    <span class="c-sticker">Trouvée<b>0,9 s</b></span>
+  </div>
+  <div class="c-res">
+    <p class="c-name">Dracaufeu</p>
+    <p class="c-sub">Charizard · Set de Base · 4/102</p>
+    <div class="c-pricerow"><span class="c-price">224,45 €</span><span class="c-chip c-chip--down">−43,6 %</span></div>
+    <div class="c-btns"><span class="c-cta"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter</span><span class="c-more"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  </div>
+</div></div></div>
+        <figcaption><span class="phone__dir">C · Arène</span><span class="phone__label">Scanner, carte reconnue</span></figcaption>
+      </figure>
+      <figure class="phone phone--detail" data-screen="2">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr c c--pokemon">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="c-hero">
+    <div class="c-top"><span class="c-rb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><span class="c-num">N° 4/102</span><span class="c-rb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span></div>
+    <span class="c-lines c-lines--hero"></span>
+    <img class="c-hero__card" src="../landing/pokemon-base1-4.jpg" alt="Carte Dracaufeu, Set de Base, n° 4/102" width="400" height="550">
+  </div>
+  <div class="c-sheet">
+    <p class="c-name c-name--ink">Dracaufeu</p>
+    <p class="c-sub c-sub--ink">Charizard · Set de Base</p>
+    <div class="c-pricerow"><span class="c-price c-price--ink">224,45 €</span><span class="c-chip c-chip--down">−43,6 % · 7 j</span></div>
+    <div class="c-pills"><b>Holo</b><span>1re éd.</span><span>Shadowless</span></div>
+    <div class="c-cond"><b>NM</b><span>EX</span><span>GD</span><span>LP</span><span>PL</span></div>
+    <div class="c-chart"><svg viewBox="0 0 326 96" aria-hidden="true"><path class="area" d="M10.0 25.9L112.0 21.6L214.0 12.0L316.0 84.0L316.0 96L10.0 96Z"/><path class="ln" d="M10.0 25.9L112.0 21.6L214.0 12.0L316.0 84.0"/><circle cx="10.0" cy="25.9" r="6"/><circle cx="112.0" cy="21.6" r="6"/><circle cx="214.0" cy="12.0" r="6"/><circle cx="316.0" cy="84.0" r="6"/></svg><div class="c-chart__x"><span>−30 j</span><span>−7 j</span><span>−1 j</span><span>Tendance</span></div></div>
+  </div>
+  <div class="c-actions"><span class="c-rb c-rb--lg"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><span class="c-cta c-cta--wide"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter</span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">C · Arène</span><span class="phone__label">Fiche de la carte</span></figcaption>
+      </figure>
+      <figure class="phone phone--coll" data-screen="3">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr c c--ink">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="c-chead">
+    <p class="c-kick">Ma collection</p>
+    <p class="c-price c-price--xl">343,55 €</p>
+    <div class="c-pricerow c-pricerow--sm"><span class="c-chip c-chip--down">−173,72 € · −33,6 %</span><span class="c-kick c-kick--dim">sur 7 jours</span></div>
+    <svg class="c-split" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><rect class="g-pokemon" x="0.0" y="0" width="559.4" height="100"/><rect class="g-magic" x="599.4" y="0" width="269.2" height="100"/><rect class="g-onepiece" x="908.6" y="0" width="25.7" height="100"/><rect class="g-lorcana" x="974.3" y="0" width="25.7" height="100"/></svg>
+    <p class="c-legend"><span><i class="c-sw c-sw--pokemon"></i>Pokémon 65,3 %</span><span><i class="c-sw c-sw--magic"></i>Magic 31,4 %</span><span><i class="c-sw c-sw--onepiece"></i>One Piece 2,4 %</span><span><i class="c-sw c-sw--lorcana"></i>Lorcana 0,8 %</span></p>
+  </div>
+  <div class="c-filters"><b>Tout</b><span>Valeur ▾</span><span class="c-rb c-rb--sm"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"/></svg></span></div>
+  <ul class="c-tiles">
+    <li class="c-tile c-tile--pokemon"><img src="../landing/pokemon-base1-4.jpg" alt="" width="400" height="558"><div class="c-tile__t"><p>Dracaufeu</p><span>Pokémon · 4/102</span></div><div class="c-tile__p"><b>224,45 €</b><span>−43,6 %</span></div></li>
+    <li class="c-tile c-tile--magic"><img src="../landing/magic-ltr-246.jpg" alt="" width="400" height="558"><div class="c-tile__t"><p>L’Anneau Unique</p><span>Magic · 246</span></div><div class="c-tile__p"><b>108,01 €</b><span>stable</span></div></li>
+    <li class="c-tile c-tile--onepiece"><img src="../demo/onepiece-OP01-120.jpg" alt="" width="400" height="558"><div class="c-tile__t"><p>Shanks</p><span>One Piece · OP01-120</span></div><div class="c-tile__p"><b>4,34 €</b><span>+0,9 %</span></div></li>
+    <li class="c-tile c-tile--onepiece"><img src="../demo/onepiece-OP05-119.jpg" alt="" width="400" height="558"><div class="c-tile__t"><p>Monkey.D.Luffy</p><span>One Piece · OP05-119</span></div><div class="c-tile__p"><b>4,02 €</b><span>+7,2 %</span></div></li>
+    <li class="c-tile c-tile--lorcana"><img src="../demo/lorcana-crd_04bca46a8e2d4e9ba0fbdbfc6c99e51e.jpg" alt="" width="400" height="558"><div class="c-tile__t"><p>Elsa</p><span>Lorcana · 42</span></div><div class="c-tile__p"><b>2,73 €</b><span>−12,2 %</span></div></li>
+  </ul>
+  <div class="c-tabbar"><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>Scan</b></span><span class="is-on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><b>Collection</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b>Alertes</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><b>Plus</b></span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">C · Arène</span><span class="phone__label">Collection</span></figcaption>
+      </figure>
+    </div>
+    <div class="dir__spec">
+      <div class="spec-pal"><h3>Palette <small>contraste avec le texte posé dessus (encre ou crème)</small></h3><ul><li><span class="sw sw--c-encre"></span><b>Encre</b><code>#15110c</code><small>fond</small></li><li><span class="sw sw--c-creme"></span><b>Crème</b><code>#fff7e3</code><small>17,6∶1</small></li><li><span class="sw sw--c-pokemon"></span><b>Pokémon</b><code>#ffcb2e</code><small>12,4∶1</small></li><li><span class="sw sw--c-magic"></span><b>Magic</b><code>#f0913a</code><small>7,9∶1</small></li><li><span class="sw sw--c-onepiece"></span><b>One Piece</b><code>#c8321f</code><small>5,0∶1</small></li><li><span class="sw sw--c-lorcana"></span><b>Lorcana</b><code>#2363c4</code><small>5,4∶1</small></li><li><span class="sw sw--c-yugioh"></span><b>Yu-Gi-Oh!</b><code>#6a3fd0</code><small>6,1∶1</small></li><li><span class="sw sw--c-baisse"></span><b>Baisse</b><code>#c42a1c</code><small>5,7∶1</small></li></ul></div>
+      <div class="spec-type spec-type--c">
+        <h3>Typographie</h3>
+        <p class="spec-type__price">224,45 €</p>
+        <p class="spec-type__name">Dracaufeu <span>Charizard</span></p>
+        <dl><div><dt>Titres</dt><dd>Archivo 900, largeur 125 %, capitales</dd></div><div><dt>Texte</dt><dd>Archivo 600</dd></div><div><dt>Prix</dt><dd>Archivo 900, très large</dd></div></dl>
+        <p class="spec-type__file">Jetons : <code>essais/dir-c.css</code> → <code>.dir-c { --bg … }</code></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="dir dir--d dir-d" id="dir-d" aria-labelledby="h-d">
+    <header class="dir__head">
+      <p class="dir__tag"><span class="dir__letter">D</span>Terminal · dense</p>
+      <h2 id="h-d">Bourse</h2>
+      <p class="dir__intent">Chaque carte est un titre coté. Ardoise sombre, chiffres à chasse fixe, bandeau défilant, variations vertes et rouges, micro-courbes partout, tableaux serrés. L’ambre sert d’action pour ne pas se confondre avec la hausse.</p>
+      <div class="dir__pc">
+        <div><h3>Points forts</h3><ul><li>Le plus d’information par écran : cours, moyennes, écarts.</li><li>Parle aux revendeurs et aux investisseurs.</li><li>Les tendances sautent aux yeux.</li></ul></div>
+        <div><h3>Limites</h3><ul><li>Froid, intimidant pour un débutant.</li><li>Rouge partout quand le marché baisse : anxiogène (Dracaufeu −43,6 %).</li><li>La carte elle-même passe au second plan.</li></ul></div>
+      </div>
+      <p class="dir__who"><b>Pour qui :</b> Revendeurs, spéculateurs, gros volumes et suivi quotidien.</p>
+    </header>
+    <div class="dir__phones" tabindex="0" role="group" aria-label="Trois écrans de la direction Bourse">
+      <figure class="phone phone--scan" data-screen="1">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr d">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="d-tape"><span><b>DRACAUF</b> 224,45 <em class="d-down">▼43,6%</em><i>│</i><b>ANNEAU</b> 108,01 <em class="d-flat">–</em><i>│</i><b>SHANKS</b> 4,34 <em class="d-up">▲0,9%</em><i>│</i><b>LUFFY</b> 4,02 <em class="d-up">▲7,2%</em><i>│</i><b>ELSA</b> 2,73 <em class="d-down">▼12,2%</em></span></div>
+  <div class="d-cam">
+    <img class="d-cam__card" src="../landing/pokemon-base1-4.jpg" alt="Carte Dracaufeu (Set de Base) sous la caméra" width="400" height="550">
+    <span class="d-box"><i></i><i></i><i></i><i></i></span>
+    <span class="d-hud d-hud--tl">ID BS·4/102</span><span class="d-hud d-hud--tr">CONF 0,97</span><span class="d-hud d-hud--bl">LAT 0,9 s</span><span class="d-hud d-hud--br">POKÉMON</span>
+  </div>
+  <div class="d-panel">
+    <div class="d-row d-row--top"><span class="d-sym">BS·4/102</span><span class="d-mute">POKÉMON · NM · HOLO</span></div>
+    <div class="d-row"><div><p class="d-name">CHARIZARD</p><p class="d-mute">Dracaufeu · Set de Base</p></div><svg class="d-spark d-spark--down" viewBox="0 0 92 34" aria-hidden="true"><path class="area" d="M0.0 8.4L30.7 6.7L61.3 3.0L92.0 31.0L92.0 34L0.0 34Z"/><path class="ln" d="M0.0 8.4L30.7 6.7L61.3 3.0L92.0 31.0"/><circle cx="92.0" cy="31.0" r="2.5"/></svg></div>
+    <div class="d-row d-row--price"><span class="d-px">224,45</span><span class="d-cur">EUR</span><span class="d-chg d-down">▼ 173,65 (−43,6 %) 7J</span></div>
+    <dl class="d-grid">
+      <div><dt>BAS</dt><dd>80,00</dd></div><div><dt>MOY</dt><dd>375,08</dd></div>
+      <div><dt>MOY 7J</dt><dd>398,10</dd></div><div><dt>MOY 30J</dt><dd>386,13</dd></div>
+    </dl>
+    <div class="d-btns"><span class="d-btn">FICHE</span><span class="d-btn d-btn--buy"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>AJOUTER</span></div>
+  </div>
+  <div class="d-tabbar"><span class="is-on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>SCAN</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><b>PORTEF.</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b>ALERTES</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg><b>SETS</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><b>PLUS</b></span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">D · Bourse</span><span class="phone__label">Scanner, carte reconnue</span></figcaption>
+      </figure>
+      <figure class="phone phone--detail" data-screen="2">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr d">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="d-nav"><span class="d-ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><span class="d-sym">BS·4/102</span><span class="d-name d-name--sm">CHARIZARD</span><span class="d-ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span></div>
+  <div class="d-quote">
+    <div><span class="d-px d-px--lg">224,45</span><span class="d-cur">EUR</span></div>
+    <span class="d-chg d-down">▼ 173,65 · −43,6 % · 7J</span>
+    <span class="d-mute">Dracaufeu · Set de Base · NM · Holo · Cardmarket 19/12</span>
+  </div>
+  <div class="d-ranges"><span>1J</span><span>7J</span><span class="is-on">30J</span><span>3M</span><span>1A</span><span>MAX</span></div>
+  <div class="d-chart">
+    <svg viewBox="0 0 344 174" aria-hidden="true">
+      <path class="grid" d="M0 0.0H300"/><text class="ax" x="306" y="4.0">440</text><path class="grid" d="M0 42.5H300"/><text class="ax" x="306" y="46.5">380</text><path class="grid" d="M0 85.0H300"/><text class="ax" x="306" y="89.0">320</text><path class="grid" d="M0 127.5H300"/><text class="ax" x="306" y="131.5">260</text><path class="grid" d="M0 170.0H300"/><text class="ax" x="306" y="174.0">200</text>
+      <path class="area" d="M6.0 38.2L102.0 29.7L198.0 10.7L294.0 152.7L294.0 170L6.0 170Z"/><path class="ln" d="M6.0 38.2L102.0 29.7L198.0 10.7L294.0 152.7"/>
+      <path class="last" d="M0 152.7H300"/>
+      <rect class="lasttag" x="301" y="143.7" width="43" height="18" rx="2"/><text class="lastt" x="304" y="156.7">224,45</text>
+      <rect class="pt" x="3.5" y="35.7" width="5" height="5"/><rect class="pt" x="99.5" y="27.2" width="5" height="5"/><rect class="pt" x="195.5" y="8.2" width="5" height="5"/><rect class="pt" x="291.5" y="150.2" width="5" height="5"/>
+    </svg>
+    <div class="d-chart__x"><span>−30J</span><span>−7J</span><span>−1J</span><span>TEND.</span></div>
+  </div>
+  <table class="d-tbl"><thead><tr><th>MESURE</th><th>COURS</th><th>Δ/TEND.</th></tr></thead><tbody>
+    <tr><td>TENDANCE</td><td>224,45</td><td class="d-flat">—</td></tr><tr><td>MOY. VENTE</td><td>375,08</td><td class="d-down">−40,2 %</td></tr><tr><td>PLUS BAS</td><td>80,00</td><td class="d-up">+180,6 %</td></tr><tr><td>MOY. 1J</td><td>424,83</td><td class="d-down">−47,2 %</td></tr><tr><td>MOY. 7J</td><td>398,10</td><td class="d-down">−43,6 %</td></tr><tr><td>MOY. 30J</td><td>386,13</td><td class="d-down">−41,9 %</td></tr>
+  </tbody></table>
+  <div class="d-opts"><span class="d-mute">VERS.</span><b>HOLO</b><span>1RE ÉD.</span><span>SHADOWLESS</span><i class="d-br"></i><span class="d-mute">ÉTAT</span><b>NM</b><span>EX</span><span>GD</span><span>LP</span><span>PL</span></div>
+  <div class="d-actions"><span class="d-btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>ALERTE</span><span class="d-btn d-btn--buy"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>AJOUTER · 224,45</span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">D · Bourse</span><span class="phone__label">Fiche de la carte</span></figcaption>
+      </figure>
+      <figure class="phone phone--coll" data-screen="3">
+        <div class="phone__frame"><div class="phone__vp" aria-hidden="true">
+<div class="scr d">
+  <div class="sb "><span class="sb__t">9:41</span><span class="sb__r"><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2v2H1zM5 7h2v4H5zM9 4h2v7H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 7a6.3 6.3 0 0 1 9 0l-1.3 1.3a4.5 4.5 0 0 0-6.4 0zM1 4.4a9.9 9.9 0 0 1 14 0l-1.3 1.3a8 8 0 0 0-11.4 0z"/></svg><svg viewBox="0 0 27 12" aria-hidden="true"><path class="bat" d="M1.5 1.5h21v9h-21z"/><path d="M3 3h16v6H3zM24 4.5h1.5v3H24z"/></svg></span></div>
+  <div class="d-tape"><span><b>DRACAUF</b> 224,45 <em class="d-down">▼43,6%</em><i>│</i><b>ANNEAU</b> 108,01 <em class="d-flat">–</em><i>│</i><b>SHANKS</b> 4,34 <em class="d-up">▲0,9%</em><i>│</i><b>LUFFY</b> 4,02 <em class="d-up">▲7,2%</em><i>│</i><b>ELSA</b> 2,73 <em class="d-down">▼12,2%</em></span></div>
+  <div class="d-pf">
+    <div class="d-row d-row--top"><span class="d-mute">PORTEFEUILLE · 5 LIGNES</span><span class="d-mute">19/12 · EUR</span></div>
+    <div class="d-row"><span class="d-px d-px--lg">343,55</span><svg class="d-spark d-spark--down" viewBox="0 0 110 40" aria-hidden="true"><path class="area" d="M0.0 9.1L36.7 7.2L73.3 3.0L110.0 37.0L110.0 40L0.0 40Z"/><path class="ln" d="M0.0 9.1L36.7 7.2L73.3 3.0L110.0 37.0"/><circle cx="110.0" cy="37.0" r="2.5"/></svg></div>
+    <dl class="d-perf">
+      <div><dt>1J</dt><dd class="d-down">−36,6 %</dd></div><div><dt>7J</dt><dd class="d-down">−173,72 €</dd></div><div><dt>7J %</dt><dd class="d-down">−33,6 %</dd></div><div><dt>30J</dt><dd class="d-down">−32,1 %</dd></div>
+    </dl>
+    <svg class="d-alloc" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><rect class="g-pokemon" x="0.0" y="0" width="612.9" height="100"/><rect class="g-magic" x="632.9" y="0" width="294.9" height="100"/><rect class="g-onepiece" x="947.8" y="0" width="22.8" height="100"/><rect class="g-lorcana" x="990.6" y="0" width="9.4" height="100"/></svg>
+    <p class="d-legend"><span><i class="d-g--pokemon"></i>POKÉMON 65,3%</span><span><i class="d-g--magic"></i>MAGIC 31,4%</span><span><i class="d-g--onepiece"></i>ONE PIECE 2,4%</span><span><i class="d-g--lorcana"></i>LORCANA 0,8%</span></p>
+  </div>
+  <div class="d-bar"><span class="d-search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"/></svg>FILTRER…</span><span class="d-sort">VALEUR ▼</span></div>
+  <table class="d-tbl d-tbl--pf"><thead><tr><th>CARTE</th><th>30J</th><th>COURS</th><th>7J</th></tr></thead><tbody>
+    <tr><td><i class="d-g--pokemon"></i><b>DRACAUF</b><small>Set de Base · 4/102</small></td><td><svg class="d-spark d-spark--down" viewBox="0 0 52 20" aria-hidden="true"><path class="area" d="M0.0 5.7L17.3 4.9L34.7 3.0L52.0 17.0L52.0 20L0.0 20Z"/><path class="ln" d="M0.0 5.7L17.3 4.9L34.7 3.0L52.0 17.0"/><circle cx="52.0" cy="17.0" r="2.5"/></svg></td><td>224,45</td><td class="d-down">−43,6 %</td></tr><tr><td><i class="d-g--magic"></i><b>ANNEAU</b><small>LTR · 246</small></td><td><svg class="d-spark d-spark--none" viewBox="0 0 52 20" aria-hidden="true"><path d="M0 10H52"/></svg></td><td>108,01</td><td class="d-flat">n.c.</td></tr><tr><td><i class="d-g--onepiece"></i><b>SHANKS</b><small>Romance Dawn · OP01-120</small></td><td><svg class="d-spark d-spark--up" viewBox="0 0 52 20" aria-hidden="true"><path class="area" d="M0.0 3.0L17.3 9.2L34.7 17.0L52.0 8.6L52.0 20L0.0 20Z"/><path class="ln" d="M0.0 3.0L17.3 9.2L34.7 17.0L52.0 8.6"/><circle cx="52.0" cy="8.6" r="2.5"/></svg></td><td>4,34</td><td class="d-up">+0,9 %</td></tr><tr><td><i class="d-g--onepiece"></i><b>LUFFY</b><small>OP05-119</small></td><td><svg class="d-spark d-spark--up" viewBox="0 0 52 20" aria-hidden="true"><path class="area" d="M0.0 15.4L17.3 17.0L34.7 6.6L52.0 3.0L52.0 20L0.0 20Z"/><path class="ln" d="M0.0 15.4L17.3 17.0L34.7 6.6L52.0 3.0"/><circle cx="52.0" cy="3.0" r="2.5"/></svg></td><td>4,02</td><td class="d-up">+7,2 %</td></tr><tr><td><i class="d-g--lorcana"></i><b>ELSA</b><small>42</small></td><td><svg class="d-spark d-spark--down" viewBox="0 0 52 20" aria-hidden="true"><path class="area" d="M0.0 3.0L17.3 3.6L34.7 17.0L52.0 6.0L52.0 20L0.0 20Z"/><path class="ln" d="M0.0 3.0L17.3 3.6L34.7 17.0L52.0 6.0"/><circle cx="52.0" cy="6.0" r="2.5"/></svg></td><td>2,73</td><td class="d-down">−12,2 %</td></tr>
+  </tbody><tfoot><tr><td>TOTAL · 5</td><td></td><td>343,55</td><td class="d-down">−33,6 %</td></tr></tfoot></table>
+  <div class="d-alerts"><p class="d-mute">ALERTES · 2 ACTIVES</p>
+    <p><span class="d-sym">BS·4/102</span><span>COURS ≤ 250,00</span><b class="d-amber">DÉCLENCHÉE</b></p>
+    <p><span class="d-sym">OP05-119</span><span>COURS ≥ 5,00</span><span class="d-mute">EN ATTENTE</span></p>
+  </div>
+  <div class="d-tabbar"><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>SCAN</b></span><span class="is-on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><b>PORTEF.</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b>ALERTES</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg><b>SETS</b></span><span class=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><b>PLUS</b></span></div>
+</div></div></div>
+        <figcaption><span class="phone__dir">D · Bourse</span><span class="phone__label">Collection</span></figcaption>
+      </figure>
+    </div>
+    <div class="dir__spec">
+      <div class="spec-pal"><h3>Palette <small>contraste sur le fond</small></h3><ul><li><span class="sw sw--d-ardoise"></span><b>Ardoise</b><code>#0b1015</code><small>fond</small></li><li><span class="sw sw--d-panneau"></span><b>Panneau</b><code>#121a22</code><small>1,1∶1</small></li><li><span class="sw sw--d-texte"></span><b>Texte</b><code>#d6dee6</code><small>14,1∶1</small></li><li><span class="sw sw--d-texte2"></span><b>Texte 2</b><code>#8b9cad</code><small>6,8∶1</small></li><li><span class="sw sw--d-ambreaction"></span><b>Ambre · action</b><code>#ffb21e</code><small>10,6∶1</small></li><li><span class="sw sw--d-hausse"></span><b>Hausse</b><code>#32d17f</code><small>9,6∶1</small></li><li><span class="sw sw--d-baisse"></span><b>Baisse</b><code>#ff5d5d</code><small>6,3∶1</small></li><li><span class="sw sw--d-info"></span><b>Info</b><code>#5cc8ff</code><small>10,2∶1</small></li></ul></div>
+      <div class="spec-type spec-type--d">
+        <h3>Typographie</h3>
+        <p class="spec-type__price">224,45 €</p>
+        <p class="spec-type__name">Dracaufeu <span>Charizard</span></p>
+        <dl><div><dt>Titres</dt><dd>ui-monospace (SF Mono, Menlo, Consolas)</dd></div><div><dt>Texte</dt><dd>system-ui</dd></div><div><dt>Prix</dt><dd>Monospace, chasse fixe</dd></div></dl>
+        <p class="spec-type__file">Jetons : <code>essais/dir-d.css</code> → <code>.dir-d { --bg … }</code></p>
+      </div>
+    </div>
+  </section>
+  </div>
+
+  <section class="avis" id="avis" aria-labelledby="h-avis">
+    <p class="dir__tag"><span class="dir__letter">→</span>Recommandation</p>
+    <h2 id="h-avis">Mon avis</h2>
+    <div class="avis__grid">
+      <div class="avis__main">
+        <p class="avis__lead">Garder <b>A · Vitrine</b> comme socle, et lui greffer le <b>moment Arène</b> au scan et la <b>lecture Bourse</b> des chiffres. Ce n’est pas un compromis tiède : chaque emprunt répond à un problème précis.</p>
+        <ol class="avis__list">
+          <li><b>Le hook vient d’Arène (C).</b> Quand une carte est reconnue, la feuille de résultat se remplit de la couleur du jeu (jaune Pokémon, orange Magic…), le prix passe en Archivo 900 à 125 % de largeur, environ 56 px. C’est le seul instant « spectacle » de l’appli ; partout ailleurs on reste sobre.</li>
+          <li><b>Les chiffres viennent de Bourse (D).</b> Micro-courbe sur chaque ligne de la collection, variation 1 j / 7 j / 30 j sur la valeur totale, tableau des moyennes sur la fiche. Sans le monospace ni l’ardoise : les chiffres tabulaires d’Archivo suffisent.</li>
+          <li><b>Le fond et l’action restent A.</b> Le quasi-noir fait briller les cartes holo, l’or reste l’unique couleur d’action. C’est déjà en place et accessible : on améliore sans tout reconstruire.</li>
+          <li><b>Catalogue (B) en réserve.</b> C’est la plus élégante, mais elle va contre les visuels de cartes. Elle ferait un excellent <i>thème clair</i> plus tard (option dans Réglages), ou le style des exports PDF de collection.</li>
+        </ol>
+      </div>
+      <aside class="avis__tokens" aria-labelledby="h-tok">
+        <h3 id="h-tok">Concrètement, dans <code>css/base.css</code></h3>
+        <ul>
+          <li><code>--fs-hero</code> 40 → 56 px sur la feuille de scan, <code>font-stretch: 125%</code>, graisse 900.</li>
+          <li>Nouveau <code>--game-strong</code> par jeu (fond de la feuille de scan) + <code>--on-game</code> (texte encre, contraste ≥ 4,5).</li>
+          <li><code>.spark</code> réutilisable (courbe 4 points : −30 j, −7 j, −1 j, tendance) dans les lignes de collection.</li>
+          <li>Rien d’autre ne change : or, fond, rayons et espacements restent ceux de Vitrine.</li>
+        </ul>
+        <p>Dis-moi <b>A</b>, <b>B</b>, <b>C</b>, <b>D</b> ou <b>l’hybride</b>, et je l’applique aux jetons de l’appli.</p>
+      </aside>
+    </div>
+  </section>
+</main>
+<footer class="foot"><p>Page d’essai, non liée à l’appli · aucune requête externe · polices : Archivo (auto-hébergée) et polices système.</p>
+<nav class="foot__legal" aria-label="Informations légales"><a href="../mentions-legales.html">Mentions légales</a><a href="../confidentialite.html">Confidentialité</a><a href="../cgu.html">Conditions d’utilisation</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Confidentialité — CardScan</title>
+<meta name="description" content="Politique de confidentialité de CardScan : aucune donnée collectée, collection stockée sur l'appareil, caméra traitée localement, services tiers contactés.">
+<meta name="theme-color" content="#15110c">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/archivo.css">
+<link rel="stylesheet" href="css/landing.css">
+</head>
+<body>
+
+<a class="skip" href="#contenu">Aller au contenu</a>
+
+<header class="top s-ink">
+  <div class="wrap top__in">
+    <a class="brand" href="decouvrir.html" aria-label="CardScan, page de présentation"><span>CardScan</span></a>
+    <nav class="top__nav" aria-label="Site">
+      <a href="decouvrir.html">Découvrir</a>
+      <a href="decouvrir.html#faq">FAQ</a>
+    </nav>
+    <a class="btn btn--primary btn--sm" href="index.html">Ouvrir l'appli</a>
+  </div>
+</header>
+
+<main id="contenu" tabindex="-1">
+<section class="legal-hero s-game" data-game="lorcana" aria-labelledby="t-page">
+  <div class="wrap">
+    <p class="eyebrow">Informations légales</p>
+    <h1 id="t-page">Confidentialité</h1>
+    <p>Ce que CardScan garde sur votre téléphone, ce qu'il demande aux services de cartes, et rien d'autre.</p>
+    <ul class="legal-tabs" aria-label="Pages légales">
+      <li><a href="mentions-legales.html">Mentions légales</a></li>
+      <li><a href="confidentialite.html" aria-current="page">Confidentialité</a></li>
+      <li><a href="cgu.html">Conditions d'utilisation</a></li>
+    </ul>
+  </div>
+</section>
+
+<section class="legal lap s-cream" aria-label="Texte">
+  <div class="wrap">
+    <article class="prose">
+      <p class="updated">Dernière mise à jour : 21 décembre 2026</p>
+      <div class="box box--game">
+        <p><strong>En bref.</strong> Pas de compte, pas de cookie, pas de publicité, pas de mesure d'audience, aucun traceur. Votre collection reste dans le navigateur de votre téléphone. Les images de la caméra sont analysées sur le téléphone et ne sont jamais envoyées. L'éditeur ne reçoit aucune donnée vous concernant.</p>
+      </div>
+
+      <h2>Responsable et contact</h2>
+      <p>Le site est édité par un particulier (voir les <a href="mentions-legales.html">mentions légales</a>). Pour toute question sur cette page : <a href="https://github.com/summonju-ux/test-remote/issues" rel="noopener">la page de signalement du projet sur GitHub</a>.</p>
+      <p>L'éditeur n'exploite aucun serveur applicatif et ne collecte aucune donnée personnelle : il n'a donc accès ni à votre collection, ni à vos recherches, ni à vos photos.</p>
+
+      <h2>Ce qui est enregistré sur votre appareil</h2>
+      <p>Pour fonctionner sans compte, l'appli enregistre vos données dans le stockage local (<code>localStorage</code>) de votre navigateur, sur votre appareil uniquement. Rien de tout cela n'est transmis à l'éditeur.</p>
+      <table class="keys">
+        <caption>Clés du stockage local</caption>
+        <thead><tr><th scope="col">Clé</th><th scope="col">Contenu</th></tr></thead>
+        <tbody>
+          <tr><td><code>cardscan.collection.v1</code></td><td>Votre collection : cartes et produits scellés, quantité, version, état, langue, prix d'achat, notes, date d'ajout, dernière cote connue.</td></tr>
+          <tr><td><code>cardscan.portfolio.v1</code></td><td>Historique quotidien de la valeur de la collection (au plus deux ans).</td></tr>
+          <tr><td><code>cardscan.portfolio.view.v1</code></td><td>Affichage choisi pour la collection (tri, filtre, liste ou grille, période).</td></tr>
+          <tr><td><code>cardscan.alerts.v1</code></td><td>Vos alertes de prix : carte, seuil haut ou bas.</td></tr>
+          <tr><td><code>cardscan.alerts-check.v1</code></td><td>Date de la dernière vérification des alertes.</td></tr>
+          <tr><td><code>cardscan.lists.v1</code></td><td>Vos listes « Je cherche » et « J'échange », le pseudo que vous avez choisi pour les partager (facultatif) et les listes reçues d'autres collectionneurs, avec leur pseudo.</td></tr>
+          <tr><td><code>cardscan.decks.v1</code></td><td>Vos decks : nom, jeu, liste de cartes et quantités.</td></tr>
+          <tr><td><code>cardscan.sets.v1</code></td><td>Préférences de la vue « Séries » (présentation, tri, langue de vos séries par jeu).</td></tr>
+          <tr><td><code>cardscan.explore.v1</code></td><td>Préférence de la vue « Explorer ».</td></tr>
+          <tr><td><code>cardscan.market.v1</code></td><td>Préférences de la vue « Tendances » (hausses ou baisses, période, cartes ou produits scellés).</td></tr>
+          <tr><td><code>cardscan.usd.v1</code></td><td>Affichage ou non du prix américain (TCGplayer, en dollars) dans la fiche.</td></tr>
+          <tr><td><code>cardscan.batch.v1</code></td><td>Cartes de la rafale en cours (mode support).</td></tr>
+          <tr><td><code>cardscan.batch-opts.v1</code></td><td>Options appliquées à la rafale (état, langue, prix d'achat).</td></tr>
+          <tr><td><code>cardscan.session.v1</code></td><td>Session de scan en cours : cartes ajoutées depuis le scanner (version, état, langue, quantité, cote au moment du scan), réglages de l'offre de rachat, prix fixés à la main, et le nom ou la référence du client et la note si vous les avez saisis.</td></tr>
+          <tr><td><code>cardscan.sessions.v1</code></td><td>Historique des sessions closes (100 au plus), avec les mêmes informations, client et note compris.</td></tr>
+          <tr><td><code>cardscan.session-opts.v1</code></td><td>Réglages par défaut de l'offre de rachat (pourcentage de la cote, arrondi, minimum par carte).</td></tr>
+          <tr><td><code>cardscan.backup.v1</code></td><td>Date de votre dernière sauvegarde et rappel de sauvegarde masqué.</td></tr>
+          <tr><td><code>cardscan.names-fr.v1</code></td><td>Noms français des cartes Magic et Yu-Gi-Oh! déjà consultées (cache, pour ne pas les redemander).</td></tr>
+          <tr><td><code>cardscan.game</code></td><td>Dernier jeu choisi dans le scanner.</td></tr>
+          <tr><td><code>cardscan.support</code></td><td>Mode rafale (support ou caméra fixe) activé ou non.</td></tr>
+          <tr><td><code>cardscan.cam.v1</code></td><td>Caméra choisie sur ordinateur : identifiant technique attribué par le navigateur et nom de la caméra (ex. « HD Webcam »). Ne quitte pas l'appareil.</td></tr>
+          <tr><td><code>cardscan.printlang.v1</code></td><td>Illustration préférée par jeu sur la fiche : version française (VF) ou anglaise (VO).</td></tr>
+          <tr><td><code>cardscan.langadj.v1</code></td><td>Décote par langue que vous avez réglée, par jeu (ex. Pokémon, français : −20 %).</td></tr>
+          <tr><td><code>cardscan.frart.v1</code></td><td>Liens des illustrations françaises Magic déjà trouvées sur Scryfall (300 au plus), pour ne pas les redemander.</td></tr>
+          <tr><td><code>cardscan.pricesAt</code></td><td>Date de la dernière actualisation des cotes.</td></tr>
+          <tr><td><code>cardscan.onboarded.v1</code></td><td>Date à laquelle l'écran d'accueil a été vu (pour ne pas le remontrer).</td></tr>
+        </tbody>
+      </table>
+      <p>Le navigateur garde aussi en cache les fichiers de l'appli (pages, scripts, styles, polices, bases d'empreintes de cartes, module de lecture du nom) pour qu'elle s'ouvre hors ligne. Ces fichiers sont les mêmes pour tout le monde et ne contiennent aucune donnée vous concernant.</p>
+      <p>Ce stockage sert uniquement à fournir le service que vous demandez (garder votre collection) : il ne nécessite pas de consentement au sens de l'article 82 de la loi Informatique et Libertés. Il n'y a aucun cookie.</p>
+      <p><strong>Effacer vos données</strong> : dans les réglages de votre navigateur, supprimez les données du site (stockage et cache), ou désinstallez l'appli si vous l'avez ajoutée à l'écran d'accueil. Pensez à faire une sauvegarde avant si vous voulez garder votre collection.</p>
+
+      <h2>Caméra</h2>
+      <p>L'appli vous demande l'accès à la caméra pour reconnaître les cartes. Le flux vidéo est traité en direct dans le navigateur, sur votre téléphone : détection des bords, puis comparaison avec une base d'empreintes téléchargée avec l'appli. Quand l'image ne suffit pas, l'appli lit le nom imprimé sur la carte : cette lecture se fait elle aussi sur le téléphone, par un module de lecture de texte (Tesseract) hébergé avec l'appli et téléchargé depuis son propre site à la première utilisation. Aucune image n'est enregistrée ni envoyée, et le texte lu ne quitte pas le téléphone. Vous pouvez retirer l'autorisation à tout moment dans les réglages du navigateur ; la recherche par nom reste disponible.</p>
+      <p>Si vous l'autorisez, l'appli peut aussi faire vibrer le téléphone quand une carte est reconnue et afficher des notifications pour vos alertes de prix. Ces notifications sont créées par l'appli sur votre appareil : aucun service de notification externe n'est utilisé.</p>
+
+      <h2>Requêtes vers des services tiers</h2>
+      <p>Pour afficher la fiche, l'image et la cote d'une carte, votre navigateur interroge directement les services ci-dessous. Ce sont les seules adresses externes autorisées par l'appli.</p>
+      <table class="keys">
+        <caption>Services contactés par l'appli</caption>
+        <thead><tr><th scope="col">Adresse</th><th scope="col">Service</th><th scope="col">Usage</th></tr></thead>
+        <tbody>
+          <tr><td><code>api.scryfall.com</code></td><td>Scryfall</td><td>Fiche, recherche et prix des cartes Magic</td></tr>
+          <tr><td><code>cards.scryfall.io</code></td><td>Scryfall</td><td>Images des cartes Magic</td></tr>
+          <tr><td><code>api.pokemontcg.io</code></td><td>pokemontcg.io</td><td>Fiche et recherche des cartes Pokémon</td></tr>
+          <tr><td><code>images.pokemontcg.io</code></td><td>pokemontcg.io</td><td>Images des cartes Pokémon</td></tr>
+          <tr><td><code>images.scrydex.com</code></td><td>Scrydex</td><td>Images des cartes Pokémon</td></tr>
+          <tr><td><code>assets.tcgdex.net</code></td><td>TCGdex</td><td>Images des cartes Pokémon en français et en japonais</td></tr>
+          <tr><td><code>api.tcgdex.net</code></td><td>TCGdex</td><td>Liste des extensions et cartes Pokémon japonaises (onglet Séries, langue « Japonais »)</td></tr>
+          <tr><td><code>optcgapi.com</code></td><td>OPTCG API</td><td>Images des cartes One Piece</td></tr>
+          <tr><td><code>db.ygoprodeck.com</code></td><td>YGOPRODeck</td><td>Fiche, recherche et prix des cartes Yu-Gi-Oh!</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Ce que ces services voient</strong> : comme pour toute page web, votre adresse IP, le type de navigateur, et la requête elle-même, c'est-à-dire l'identifiant de la carte reconnue ou le nom que vous avez tapé dans la recherche. L'adresse de l'appli est réduite à son domaine (politique <code>strict-origin-when-cross-origin</code>). Aucune photo, aucune quantité, aucun prix d'achat, aucune note et aucun identifiant personnel ne leur est envoyé. Seule exception : quand vous ouvrez une liste partagée, l'appli leur demande la fiche de chaque carte de cette liste (voir « Partage de listes »).</p>
+      <p>Ces services agissent sous leur propre responsabilité et selon leur propre politique de confidentialité. Plusieurs sont établis hors de l'Union européenne, notamment aux États-Unis : votre adresse IP peut donc y être traitée.</p>
+      <p><strong>Hébergement.</strong> Le site est servi par GitHub Pages (GitHub, Inc.). Comme tout hébergeur, GitHub reçoit l'adresse IP des visiteurs pour délivrer les pages et assurer la sécurité du service ; voir la <a href="https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement">déclaration de confidentialité de GitHub</a>.</p>
+      <p><strong>Données relevées côté serveur.</strong> Les cotes Cardmarket de Pokémon, One Piece, Lorcana et Riftbound (relevé quotidien Cardmarket), certains prix américains (TCGplayer) et le taux de change de référence de la Banque centrale européenne (BCE) sont des données publiques. Elles sont relevées automatiquement chaque jour par GitHub Actions, puis publiées avec les fichiers de l'appli. Votre téléphone les télécharge depuis le site de l'appli, sans contacter Cardmarket, TCGplayer ni la BCE. Ces relevés ne contiennent aucune donnée vous concernant.</p>
+      <p><strong>Liens vers Cardmarket.</strong> Les liens « voir l'offre » ouvrent le site de Cardmarket uniquement quand vous les touchez ; Cardmarket applique alors sa propre politique (cookies compris).</p>
+      <p><strong>Liens vers eBay.</strong> Le lien « Ventes réussies sur eBay » d'une fiche ouvre une recherche sur eBay France (nom et numéro de la carte) uniquement quand vous le touchez. L'appli ne lit aucune donnée d'eBay et ne lui envoie rien d'autre. Ce lien peut être un lien affilié (programme eBay Partner Network)&nbsp;: il est alors marqué «&nbsp;lien affilié&nbsp;» et, si vous achetez sur eBay ensuite, l'éditeur de l'appli peut toucher une commission, sans surcoût pour vous. eBay applique sa propre politique (cookies de suivi compris).</p>
+
+      <h2>Sauvegarde et export</h2>
+      <p>Les boutons de sauvegarde et d'export créent un fichier sur votre appareil (<code>cardscan-sauvegarde-AAAA-MM-JJ.json</code> ou <code>cardscan-collection-AAAA-MM-JJ.csv</code>) : la sauvegarde contient votre collection, l'historique de sa valeur, vos alertes, vos decks et l'historique de vos sessions de scan (client et note compris) ; l'export CSV, la liste de la collection. Ce fichier n'est envoyé nulle part : vous choisissez où le ranger et avec qui le partager. Il peut contenir vos prix d'achat et vos notes ; gardez-le en lieu sûr. La restauration lit le fichier dans le navigateur, sans l'envoyer.</p>
+
+      <h2>Récapitulatif de session et nom du client</h2>
+      <p>Le récapitulatif d'une session de scan (par exemple quand un magasin rachète des cartes à un client) peut porter le nom ou la référence d'un client et une note. Ces champs sont facultatifs et restent sur votre téléphone (clés <code>cardscan.session.v1</code> et <code>cardscan.sessions.v1</code>) : ils ne sont envoyés à aucun service. Ils figurent dans les fichiers que vous créez vous-même (<code>rachat-AAAA-MM-JJ-client.csv</code>, impression ou PDF, texte copié ou partagé) et dans la sauvegarde de la collection. Si vous saisissez le nom d'une personne, c'est vous qui en êtes responsable : ne gardez que ce qui est utile et supprimez les sessions dont vous n'avez plus besoin (Historique des sessions, bouton Supprimer).</p>
+
+      <h2>Partage de listes</h2>
+      <p>Vous pouvez partager vos listes « Je cherche » et « J'échange » par un lien ou un QR code. Ce lien contient les cartes de la liste (jeu, numéro, quantité, version, état) et, si vous en avez choisi un, votre pseudo. Il ne contient ni prix ni autre donnée. L'appli ne l'envoie à personne : il ne va que là où vous le partagez, et la liste n'est stockée sur aucun serveur.</p>
+      <p>Quand vous ouvrez un lien reçu, l'appli demande aux services de cartes listés plus haut la fiche et l'image de chaque carte de la liste, pour les nommer et les afficher. Ces services voient donc les identifiants de ces cartes, comme pour une recherche. Si vous gardez la liste, elle est enregistrée sur votre appareil avec le pseudo de son auteur (clé <code>cardscan.lists.v1</code>).</p>
+
+      <h2>Durée de conservation</h2>
+      <p>Les données restent sur votre appareil tant que vous ne les effacez pas (ou que le navigateur ne vide pas le stockage du site). L'éditeur n'en conserve aucune copie.</p>
+
+      <h2>Vos droits</h2>
+      <p>Le Règlement général sur la protection des données (RGPD) et la loi Informatique et Libertés vous donnent un droit d'accès, de rectification, d'effacement, d'opposition, de limitation et de portabilité. Comme l'éditeur ne détient aucune donnée vous concernant, ces droits s'exercent directement sur votre appareil : vous consultez, modifiez, exportez et effacez votre collection dans l'appli ou dans les réglages du navigateur. Pour les données traitées par les services tiers (adresse IP notamment), adressez-vous à eux.</p>
+      <p>Pour toute question : <a href="https://github.com/summonju-ux/test-remote/issues" rel="noopener">la page de signalement du projet sur GitHub</a>. Vous pouvez aussi introduire une réclamation auprès de la CNIL : Commission nationale de l'informatique et des libertés, 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07 — <a href="https://www.cnil.fr">www.cnil.fr</a>.</p>
+
+      <h2>Évolutions</h2>
+      <p>Si l'appli change sa façon de traiter les données (par exemple avec la synchronisation prévue dans l'offre Pro, qui n'existe pas aujourd'hui), cette page sera mise à jour avant la mise en service, avec sa date de mise à jour.</p>
+    </article>
+  </div>
+</section>
+</main>
+
+<footer class="foot lap s-ink">
+  <div class="wrap foot__in">
+    <div class="foot__brand">
+      <a class="brand" href="decouvrir.html"><span>CardScan</span></a>
+      <nav aria-label="Liens du site">
+        <ul>
+          <li><a href="index.html">Ouvrir l'appli</a></li>
+          <li><a href="decouvrir.html">Découvrir l'appli</a></li>
+        </ul>
+      </nav>
+    </div>
+    <nav class="foot__legalnav" aria-label="Informations légales">
+      <ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="confidentialite.html" aria-current="page">Confidentialité</a></li>
+        <li><a href="cgu.html">Conditions d'utilisation</a></li>
+      </ul>
+    </nav>
+    <p class="foot__legal">Projet indépendant, non affilié à Cardmarket, à The Pokémon Company, Nintendo, Wizards of the Coast, Konami, Bandai, Ravensburger, Disney ou Riot Games. Pokémon, Magic: The Gathering, Yu-Gi-Oh!, One Piece Card Game, Disney Lorcana et Riftbound sont des marques de leurs propriétaires respectifs.</p>
+  </div>
+</footer>
+</body>
+</html>

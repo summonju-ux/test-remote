@@ -1,0 +1,53 @@
+/* Premier lancement (js/onboarding.js) : 3 écrans courts dans un <dialog> plein écran sur mobile.
+   Arène : tout l'écran prend la couleur du jeu choisi (jetons « sur couleur » : css/style.css), titres énormes,
+   choix du jeu = grosses pilules à la couleur de chaque jeu. */
+.onb { width: min(480px, 100vw); max-width: 100vw; height: auto; max-height: 100dvh; margin: auto; padding: 0; border: 0;
+  border-radius: var(--r-xl); background-image: var(--speed); box-shadow: var(--e-3); overscroll-behavior: contain;
+  transition: background-color var(--dur) var(--ease); }
+.onb::backdrop { background: var(--bg); }
+@media (max-width: 540px) {
+  .onb { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+}
+.onb__inner { display: flex; flex-direction: column; min-height: 100%; padding: calc(var(--sp-3) + var(--safe-t)) calc(var(--sp-5) + var(--safe-r)) calc(var(--sp-5) + var(--safe-b)) calc(var(--sp-5) + var(--safe-l)); }
+.onb__top { display: flex; align-items: center; gap: var(--sp-3); }
+.onb__step { margin: 0; white-space: nowrap; color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.onb__dots { display: inline-flex; gap: 6px; }
+.onb__dots span { width: 18px; height: 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--ink) 22%, transparent); }
+.onb__dots span.on { width: 28px; background: var(--on-game); }
+.onb__skip { margin-left: auto; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.onb__back { align-self: flex-start; min-height: var(--hit); margin-top: var(--sp-1); padding: 0; border: 0; background: none; color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-black); cursor: pointer; }
+.onb__back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.onb__body { display: flex; flex-direction: column; flex: 1; justify-content: center; padding-top: var(--sp-4); }
+.onb__art { display: grid; place-items: center; width: 104px; height: 104px; margin-bottom: var(--sp-6); border-radius: 50%;
+  background: var(--ink); transform: rotate(-8deg); box-shadow: 5px 5px 0 var(--cream); }
+.onb__art svg { width: 56px; height: 56px; fill: none; stroke: var(--game-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.onb__title { margin: 0; font-family: var(--font-display); font-size: clamp(1.5rem, 7.2vw, 2.5rem); font-weight: var(--fw-black); font-stretch: 115%;
+  line-height: .96; letter-spacing: -.025em; text-transform: uppercase; overflow-wrap: break-word; }
+.onb__title:focus { outline: none; }
+.onb__title:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.onb__text { margin: var(--sp-4) 0 0; color: var(--text); font-size: var(--fs-base); font-weight: var(--fw-semibold); line-height: var(--lh-body); max-width: 36ch; }
+.onb__list { margin: var(--sp-4) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sp-2); color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-bold); }
+.onb__list li { display: flex; gap: var(--sp-2); align-items: baseline; }
+.onb__list li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--ink); transform: rotate(45deg) translateY(-1px); }
+.onb__games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-5); }
+/* chaque jeu : pilule pleine de sa couleur ; choisi = bord encre épais + ombre décalée + coche */
+.onb__game { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-height: 60px; padding: 0 var(--sp-4);
+  border: 3px solid transparent; border-radius: var(--r-pill); background: var(--game); color: var(--on-game);
+  font-size: var(--fs-md); font-weight: var(--fw-black); font-stretch: 108%; text-align: left; cursor: pointer; --focus: var(--cream);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 30%, transparent); transition: transform var(--dur-fast) var(--ease); }
+.onb__game:hover { transform: translateY(-1px); }
+.onb__game .game-dot { display: none; }
+.onb__game[aria-checked="true"] { border-color: var(--ink); box-shadow: 4px 4px 0 var(--ink); transform: translate(-2px, -2px); }
+.onb__game[aria-checked="true"]::after { content: ""; flex: none; width: 22px; height: 22px; margin-left: auto; border-radius: 50%;
+  background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff7e3' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12 4 4 8-9'/%3E%3C/svg%3E") center / 16px no-repeat; }
+.onb__game:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; box-shadow: 0 0 0 9px var(--ink); }
+.onb__game:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.onb__actions { display: grid; gap: var(--sp-2); margin-top: var(--sp-6); }
+.onb__actions .btn { min-height: 56px; }
+.onb__actions .btn.primary { font-size: var(--fs-lg); text-transform: uppercase; box-shadow: 4px 4px 0 var(--cream); }
+.onb__actions .btn.primary:focus-visible { box-shadow: none; }
+.onb__actions .btn:not(.primary) { border-width: 3px; }
+.onb__actions .btn--ghost { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.onb__more { margin: var(--sp-3) 0 0; text-align: center; }
+.onb__more a { display: inline-flex; align-items: center; min-height: var(--hit); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-bold); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 340px) { .onb__games { grid-template-columns: minmax(0, 1fr); } }
