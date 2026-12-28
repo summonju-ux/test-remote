@@ -21,12 +21,17 @@ export function grayBlur(rgba, w, h, passes = 2) {
 
 function blur5(g, w, h, k) {
   const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  const [k0, k1, k2, k3, k4] = k;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const r = y * w;
+    if (x >= 2 && x < w - 2) { const i = r + x; tmp[i] = (k0 * g[i - 2] + k1 * g[i - 1] + k2 * g[i] + k3 * g[i + 1] + k4 * g[i + 2]) / 16; continue; }
     let s = 0;
-    for (let i = -2; i <= 2; i++) s += k[i + 2] * g[y * w + Math.min(w - 1, Math.max(0, x + i))];
-    tmp[y * w + x] = s / 16;
+    for (let i = -2; i <= 2; i++) s += k[i + 2] * g[r + Math.min(w - 1, Math.max(0, x + i))];
+    tmp[r + x] = s / 16;
   }
+  const w2 = 2 * w;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (y >= 2 && y < h - 2) { const i = y * w + x; out[i] = (k0 * tmp[i - w2] + k1 * tmp[i - w] + k2 * tmp[i] + k3 * tmp[i + w] + k4 * tmp[i + w2]) / 16; continue; }
     let s = 0;
     for (let i = -2; i <= 2; i++) s += k[i + 2] * tmp[Math.min(h - 1, Math.max(0, y + i)) * w + x];
     out[y * w + x] = s / 16;
@@ -127,24 +132,35 @@ function intersect(a, b) {
 const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const angDiff = (a, b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
 
-/** Part d'un segment qui longe un contour orienté comme lui (0..1). */
-function support(near, w, h, p, q, withMag = false) {
+/**
+ * Part d'un segment qui longe un contour orienté comme lui (0..1).
+ * min > 0 : arrêt dès que la part ne peut plus atteindre min (le résultat renvoyé est alors < min) ; c'est le
+ * calcul le plus répété de la détection (des centaines de rectangles candidats sur un fond texturé).
+ */
+function support(near, w, h, p, q, withMag = false, min = 0) {
   const { edge, ang, mag } = near;
-  const n = Math.max(8, Math.round(dist(p, q) / 2));
+  const p0 = p[0], p1 = p[1], dx = q[0] - p0, dy = q[1] - p1;
+  const L = Math.hypot(dx, dy);
+  const n = Math.max(8, Math.round(L / 2));
   // direction de la normale du segment
-  const normal = ((Math.round((Math.atan2(q[0] - p[0], -(q[1] - p[1])) * 180) / Math.PI) % 180) + 180) % 180;
+  const normal = ((Math.round((Math.atan2(dx, -dy) * 180) / Math.PI) % 180) + 180) % 180;
   // tolérance de ±2 px perpendiculairement au côté (l'angle des droites n'est connu qu'au degré près)
-  const L = dist(p, q) || 1, ux = -(q[1] - p[1]) / L, uy = (q[0] - p[0]) / L;
-  const offs = [0, -1, 1, -2, 2];
+  const Ld = L || 1, ux = -dy / Ld, uy = dx / Ld;
+  const xmax = w - 2, ymax = h - 2;
   let hit = 0, tot = 0, sum = 0;
   for (let k = 1; k < n; k++) {
-    const fx = p[0] + ((q[0] - p[0]) * k) / n, fy = p[1] + ((q[1] - p[1]) * k) / n;
-    if (fx < 2 || fy < 2 || fx >= w - 2 || fy >= h - 2) continue;
+    const fx = p0 + (dx * k) / n, fy = p1 + (dy * k) / n;
+    if (fx < 2 || fy < 2 || fx >= xmax || fy >= ymax) continue;
     tot++;
-    for (const o of offs) {
-      const i = Math.round(fy + uy * o) * w + Math.round(fx + ux * o);
-      if (edge[i] && angDiff(ang[i], normal) <= 20) { hit++; sum += mag[i]; break; }
+    // décalages 0, −1, +1, −2, +2 (coordonnées positives : arrondi = (v + 0,5) | 0)
+    for (let t = 0; t < 5; t++) {
+      const o = t === 0 ? 0 : t === 1 ? -1 : t === 2 ? 1 : t === 3 ? -2 : 2;
+      const i = ((fy + uy * o + 0.5) | 0) * w + ((fx + ux * o + 0.5) | 0);
+      if (!edge[i]) continue;
+      let d = ang[i] - normal; if (d < 0) d = -d; if (d > 90) d = 180 - d;
+      if (d <= 20) { hit++; sum += mag[i]; break; }
     }
+    if (min > 0) { const r = n - 1 - k; if ((hit + r) / (tot + r) < min) return withMag ? [(hit + r) / (tot + r), 0] : (hit + r) / (tot + r); }
   }
   const frac = tot ? hit / tot : 0;
   return withMag ? [frac, hit ? sum / hit : 0] : frac;
@@ -181,10 +197,14 @@ export function detectCard(rgba, w, h) {
     if (list.length > n) list.length = n;
   };
   const margin = 0.06 * minDim; // une carte peut dépasser un peu du bord de l'image
+  lines.forEach((l, i) => { l.i = i; });
+  const side = { memo: new Map(), id: (l, e1, e2) => (l.i * 64 + Math.min(e1.i, e2.i)) * 64 + Math.max(e1.i, e2.i) };
+  const X = new Map(); // croisements des droites, calculés une fois
+  const cross = (a, b) => { const id = a.i < b.i ? a.i * 64 + b.i : b.i * 64 + a.i; let p = X.get(id); if (p === undefined) X.set(id, (p = intersect(a, b))); return p; };
   for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
     const [a1, a2, ta] = pairs[i], [b1, b2, tb] = pairs[j];
     if (angDiff(ta, tb) < 65) continue; // les deux familles doivent être ~perpendiculaires
-    const c = [intersect(a1, b1), intersect(a1, b2), intersect(a2, b2), intersect(a2, b1)];
+    const c = [cross(a1, b1), cross(a1, b2), cross(a2, b2), cross(a2, b1)];
     if (c.some((p) => !p || p[0] < -margin || p[1] < -margin || p[0] > w + margin || p[1] > h + margin)) continue;
     const s = [dist(c[0], c[1]), dist(c[1], c[2]), dist(c[2], c[3]), dist(c[3], c[0])];
     // côtés opposés de longueurs proches (perspective modérée)
@@ -208,7 +228,11 @@ export function detectCard(rgba, w, h) {
     if (top.length >= ALTS && bound <= top[top.length - 1].score && loose.length >= ALTS && boundLoose <= loose[loose.length - 1].score) continue;
     const sup = [];
     for (let k = 0; k < 4; k++) {
-      sup.push(support(near, w, h, c[k], c[(k + 1) % 4]));
+      // un même côté (une droite, entre ses croisements avec deux autres) revient dans beaucoup de candidats : mesuré une fois
+      const id = k === 0 ? side.id(a1, b1, b2) : k === 1 ? side.id(b2, a1, a2) : k === 2 ? side.id(a2, b2, b1) : side.id(b1, a2, a1);
+      let v = side.memo.get(id);
+      if (v === undefined) side.memo.set(id, (v = support(near, w, h, c[k], c[(k + 1) % 4], false, 0.4)));
+      sup.push(v);
       if (sup[k] < 0.4) break;
     }
     if (sup.length < 4 || sup[3] < 0.4) continue;
@@ -288,7 +312,7 @@ function nested(pairs, containers, near, w, h, minDim) {
       if (area < 0.5 * areaC || area > 0.86 * areaC) continue;
       const sup = [];
       for (let k = 0; k < 4; k++) {
-        sup.push(support(near, w, h, c[k], c[(k + 1) % 4]));
+        sup.push(support(near, w, h, c[k], c[(k + 1) % 4], false, 0.45));
         if (sup[k] < 0.45) break;
       }
       if (sup.length < 4 || sup[3] < 0.45) continue;
@@ -435,6 +459,32 @@ export function warpCard(rgba, w, h, corners, W, H) {
       out[o + ch] = top * (1 - fy) + bot * fy;
     }
     out[o + 3] = 255;
+  }
+  return out;
+}
+
+/**
+ * Comme warpCard, sur une image en niveaux de gris (un canal) : renvoie la carte redressée W×H en gris.
+ * fill : valeur des pixels hors de l'image (sinon le bord le plus proche est répété, comme warpCard).
+ * Les numérateurs et le dénominateur de l'homographie avancent par pas constants le long d'une ligne.
+ */
+export function warpGray(gray, w, h, corners, W, H, fill) {
+  const m = homography(corners, W, H);
+  const out = new Float32Array(W * H);
+  const pad = fill !== undefined;
+  for (let v = 0, o = 0; v < H; v++) {
+    const vv = v + 0.5;
+    let nx = m[0] * 0.5 + m[1] * vv + m[2], ny = m[3] * 0.5 + m[4] * vv + m[5], z = m[6] * 0.5 + m[7] * vv + 1;
+    for (let u = 0; u < W; u++, o++, nx += m[0], ny += m[3], z += m[6]) {
+      const x = nx / z - 0.5, y = ny / z - 0.5;
+      if (pad && (x < -0.5 || y < -0.5 || x > w - 0.5 || y > h - 0.5)) { out[o] = fill; continue; }
+      const x0 = x < 0 ? 0 : x >= w - 2 ? w - 2 : x | 0, y0 = y < 0 ? 0 : y >= h - 2 ? h - 2 : y | 0;
+      let fx = x - x0, fy = y - y0;
+      fx = fx < 0 ? 0 : fx > 1 ? 1 : fx; fy = fy < 0 ? 0 : fy > 1 ? 1 : fy;
+      const p = y0 * w + x0, q = p + w;
+      const top = gray[p] + (gray[p + 1] - gray[p]) * fx, bot = gray[q] + (gray[q + 1] - gray[q]) * fx;
+      out[o] = top + (bot - top) * fy;
+    }
   }
   return out;
 }

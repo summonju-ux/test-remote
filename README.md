@@ -155,6 +155,8 @@ js/app.js             caméra, scan, affichage, collection
 js/hash.js            empreinte visuelle d'une carte (partagé avec l'outil de construction)
 js/detect.js          détection des bords de la carte et redressement (sans OpenCV)
 js/recognizer.js      chargement de la base et recherche de la carte filmée
+js/scan-core.js       analyse d'une image (bords, redressement, empreintes), sans DOM
+js/scan-worker.js     fil de calcul du scanner : analyse et recherche hors du fil de l'affichage
 js/ocr.js             lecture du nom imprimé (Tesseract, chargé à la demande) et reconnaissance par le nom
 js/names.js           correspondance texte lu → noms de cartes (tolérante aux erreurs de lecture)
 vendor/tesseract/     tesseract.js 7, moteur WebAssembly et données de langue anglaises (Apache 2.0)

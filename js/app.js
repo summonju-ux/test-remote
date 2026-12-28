@@ -1464,7 +1464,7 @@ function nameGap(matches) {
 /** Reconnue avec assurance : score franc, ou score moyen mais nettement devant toute autre carte (photo réelle : reflets, flou, angle). */
 const isConfident = (matches) => !!matches[0] && (matches[0].score <= SURE || (matches[0].score <= MAYBE && nameGap(matches) >= GAP_OK));
 
-const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: null, misses: 0,
+const scan = { timer: null, loop: 0, busy: false, lastId: null, paused: false, shownId: null, missAt: 0, blackAt: 0, blackSaid: false, noQuadAt: 0,
   // carte vue mais pas reconnue : aide après 3 s, feuille d'échec après 6 s (ux C1)
   unsureSince: 0, noQuad: 0, hinted: false, failShown: false,
   // autre jeu : une base étrangère testée par image, à tour de rôle ; proposition après 2 images concordantes
@@ -1474,9 +1474,15 @@ const scan = { timer: null, busy: false, lastId: null, paused: false, shownId: n
   nameBusy: false, nameAt: 0, nameLastId: null, nameErr: '',
 };
 const UNSURE_HINT_MS = 3000, UNSURE_FAIL_MS = 6000, PROBE_AFTER_MS = 1200;
+// scan continu : une analyse à peu près toutes les AUTO_PERIOD_MS (l'analyse se fait hors du fil de l'affichage,
+// js/scan-worker.js), et au moins AUTO_GAP_MS de répit entre deux. Les délais suivants sont en temps, pas en images.
+const AUTO_PERIOD_MS = 350, AUTO_GAP_MS = 60;
+const GONE_MS = 2000;    // carte affichée plus reconnue depuis 2 s : elle est sortie du cadre (une nouvelle vue la rouvre)
+const NO_CARD_MS = 2000; // plus de carte dans l'image depuis 2 s : l'aide repart de zéro
+const BLACK_MS = 3000;   // image noire depuis 3 s : message
 
 function resetUnsure() {
-  scan.unsureSince = 0; scan.noQuad = 0; scan.hinted = false; scan.failShown = false; scan.otherLast = null; scan.otherGame = null; scan.nameLastId = null;
+  scan.unsureSince = 0; scan.noQuadAt = 0; scan.hinted = false; scan.failShown = false; scan.otherLast = null; scan.otherGame = null; scan.nameLastId = null;
   $('#batch-hud-msg') && ($('#batch-hud-msg').hidden = true);
 }
 
@@ -1595,12 +1601,13 @@ on('game:change', ({ game }) => {
 
 /** Carte vue (bords détectés) mais pas reconnue, en continu : aide progressive et recherche dans les autres jeux. */
 function noteUnsure(quad, hashes, best) {
-  if (!quad) { // plus de carte dans l'image : on repart de zéro (un fond vide ne déclenche rien)
-    if (++scan.noQuad >= 3) resetUnsure();
+  const now = performance.now();
+  if (!quad) { // plus de carte dans l'image depuis 2 s : on repart de zéro (un fond vide ne déclenche rien)
+    scan.noQuadAt ||= now;
+    if (now - scan.noQuadAt >= NO_CARD_MS) resetUnsure();
     return;
   }
-  scan.noQuad = 0;
-  const now = performance.now();
+  scan.noQuadAt = 0;
   scan.unsureSince ||= now;
   const t = now - scan.unsureSince, cur = GAME_LABEL[state.game];
   if (t >= PROBE_AFTER_MS && GAMES.length > 1) {
@@ -1815,7 +1822,7 @@ function maybeReadName(src, a, game) {
       const best = n.matches[0];
       scan.nameAt = performance.now() + 2000; // carte lue : on attend plus longtemps avant de relire
       if (best.meta[0] === scan.nameLastId || best.meta[0] === scan.shownId) return; // déjà affichée
-      scan.nameLastId = best.meta[0]; scan.shownId = best.meta[0]; scan.misses = 0;
+      scan.nameLastId = best.meta[0]; scan.shownId = best.meta[0]; scan.missAt = 0;
       if (state.support) { state.zone = a.quad; addToBatch(best.meta, best.fr); return; }
       if ($('#detail').open || (peek.pinned && performance.now() - peek.touchedAt < PEEK_HOLD_MS)) return;
       drawQuad(a.quad, { ok: true });
@@ -1844,15 +1851,18 @@ async function scanOnce({ auto = false } = {}) {
     await loadBase(game, auto ? undefined : setStatus);
     const zone = auto && state.support ? state.zone : null;
     const t0 = performance.now();
-    const a = analyze(src.el, src.w, src.h, frameInVideo(src), zone, { debug: DEBUG });
+    const a = await analyze(src.el, src.w, src.h, frameInVideo(src), zone, { debug: DEBUG });
     const srcTxt = `${state.demo ? 'démo' : 'caméra'} ${src.w}×${src.h}`;
     if (a.black) {
       drawQuad(null);
       dbg({ src: srcTxt, luma: a.luma, black: true, quad: null, best: '', ms: performance.now() - t0 });
-      if (!auto || ++scan.blackFrames === 5) setStatus("L'image de la caméra est noire. Vérifiez que rien ne cache l'objectif, ou touchez « Activer la caméra » pour la relancer.");
+      scan.blackAt ||= performance.now();
+      const say = !auto || (!scan.blackSaid && performance.now() - scan.blackAt >= BLACK_MS);
+      if (auto && say) scan.blackSaid = true;
+      if (say) setStatus("L'image de la caméra est noire. Vérifiez que rien ne cache l'objectif, ou touchez « Activer la caméra » pour la relancer.");
       return;
     }
-    scan.blackFrames = 0;
+    scan.blackAt = 0; scan.blackSaid = false;
     const matches = await recognize(game, a.hashes);
     const ms = performance.now() - t0; // temps réel de reconnaissance de cette image
     if (game !== state.game) return; // jeu changé pendant l'analyse
@@ -1861,12 +1871,12 @@ async function scanOnce({ auto = false } = {}) {
     const confident = isConfident(matches);
     drawQuad(a.quad || zone, { zone: !a.quad, ok: confident });
     dbg({ src: srcTxt, luma: a.luma, black: false, quad: !!a.quad, best: dbgBest(matches), ms, view: a.view, error: '' });
-    if (DEBUG) console.log('[scan]', a.quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'écart:', gap, confident ? 'OK' : '', 'affichée:', scan.shownId, 'ratés:', scan.misses);
+    if (DEBUG) console.log('[scan]', a.quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'écart:', gap, confident ? 'OK' : '', 'affichée:', scan.shownId, 'ratée depuis:', scan.missAt ? Math.round(performance.now() - scan.missAt) : 0);
     if (auto) {
       if (confident) resetUnsure(); else { noteUnsure(a.quad, a.hashes, best); maybeReadName(src, a, game); }
       // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
-      if (!confident) { if (++scan.misses >= 3) scan.shownId = null; }
-      else scan.misses = 0;
+      if (!confident) { scan.missAt ||= performance.now(); if (performance.now() - scan.missAt >= GONE_MS) scan.shownId = null; }
+      else scan.missAt = 0;
       if (best && best.meta[0] === scan.shownId) return;
       // en continu : on n'ouvre que si la même carte est vue deux fois de suite (ou très sûre)
       const stable = confident && (best.meta[0] === scan.lastId || best.score <= SURE - 30);
@@ -2052,14 +2062,25 @@ function setSupport(on) {
 }
 
 function startAutoScan() {
-  clearInterval(scan.timer);
+  clearTimeout(scan.timer);
   scan.paused = false;
+  const loop = ++scan.loop;
   drawQuad(null);
   // en pause tant qu'une fiche est ouverte ou que l'utilisateur manipule la feuille de résultat
   // feuille touchée : pause le temps du geste, puis le scan reprend (la carte suivante remplace la feuille)
-  scan.timer = setInterval(() => { if (!$('#detail').open && (!peek.pinned || performance.now() - peek.touchedAt > PEEK_HOLD_MS) && document.visibilityState === 'visible' && $('#view-scan').classList.contains('active')) scanOnce({ auto: true }); }, 700);
+  const canScan = () => !$('#detail').open && (!peek.pinned || performance.now() - peek.touchedAt > PEEK_HOLD_MS)
+    && document.visibilityState === 'visible' && $('#view-scan').classList.contains('active');
+  // l'analyse suivante part dès que la précédente est finie (au plus une toutes les AUTO_PERIOD_MS)
+  const tick = async () => {
+    if (loop !== scan.loop) return;
+    const t0 = performance.now();
+    if (canScan()) await scanOnce({ auto: true }).catch((e) => console.warn(e));
+    if (loop !== scan.loop) return;
+    scan.timer = setTimeout(tick, Math.max(AUTO_GAP_MS, AUTO_PERIOD_MS - (performance.now() - t0)));
+  };
+  scan.timer = setTimeout(tick, AUTO_GAP_MS);
 }
-function pauseAutoScan() { clearInterval(scan.timer); scan.paused = true; }
+function pauseAutoScan() { clearTimeout(scan.timer); scan.loop++; scan.paused = true; }
 
 function scanVideo() {
   if (shutterOff()) { setStatus('Activez la caméra ou la démo pour scanner : le déclencheur analyse l\'image de la caméra.'); return; }
@@ -2129,7 +2150,7 @@ async function scanFile(file) {
     if (!alive()) return;
     const t0 = performance.now();
     // bords détectés automatiquement, plus toute la photo (scan, image du web : la carte remplit l'image)
-    const a = analyze(src.el, src.w, src.h, [0, 0, src.w, src.h], null, { debug: DEBUG });
+    const a = await analyze(src.el, src.w, src.h, [0, 0, src.w, src.h], null, { debug: DEBUG });
     const size = `photo ${src.origW}×${src.origH}${src.origW !== src.w ? ` → ${src.w}×${src.h}` : ''}`;
     if (a.black) {
       dbg({ src: size, luma: a.luma, black: true, quad: null, best: '', ms: performance.now() - t0 });

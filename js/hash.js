@@ -40,9 +40,35 @@ function grayBlock(rgba, w, h, r) {
   return out;
 }
 
-/** pHash 256 bits d'une zone -> écrit 8 mots dans out à partir de offset. */
-function phash(rgba, w, h, r, out, offset) {
-  const g = grayBlock(rgba, w, h, r);
+/** Comme grayBlock, sur une image déjà en niveaux de gris (un canal, Float32Array). */
+function grayBlock1(gray, w, h, r) {
+  const out = new Float64Array(N * N);
+  const X0 = r.x0 * w, Y0 = r.y0 * h, bw = ((r.x1 - r.x0) * w) / N, bh = ((r.y1 - r.y0) * h) / N;
+  for (let j = 0; j < N; j++) {
+    const ya = Math.floor(Y0 + j * bh), yb = Math.max(ya + 1, Math.floor(Y0 + (j + 1) * bh));
+    for (let i = 0; i < N; i++) {
+      const xa = Math.floor(X0 + i * bw), xb = Math.max(xa + 1, Math.floor(X0 + (i + 1) * bw));
+      let s = 0, c = 0;
+      for (let y = ya; y < yb && y < h; y++) {
+        let p = y * w + xa;
+        for (let x = xa; x < xb && x < w; x++, p++) { s += gray[p]; c++; }
+      }
+      out[j * N + i] = c ? s / c : 0;
+    }
+  }
+  return out;
+}
+
+/** Niveaux de gris d'une image RGBA (même formule que l'empreinte). */
+export function toGray(rgba, w, h) {
+  const g = new Float32Array(w * h);
+  for (let i = 0, p = 0; i < g.length; i++, p += 4) g[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+  return g;
+}
+
+/** pHash 256 bits d'une zone -> écrit 8 mots dans out à partir de offset (gray1 : image déjà en gris). */
+function phash(rgba, w, h, r, out, offset, gray1 = false) {
+  const g = gray1 ? grayBlock1(rgba, w, h, r) : grayBlock(rgba, w, h, r);
   const tmp = new Float64Array(N * K); // DCT sur les lignes
   for (let y = 0; y < N; y++) for (let u = 0; u < K; u++) {
     let s = 0; for (let x = 0; x < N; x++) s += g[y * N + x] * COS[u * N + x];
@@ -64,6 +90,14 @@ export function cardHash(rgba, w = CARD_W, h = CARD_H) {
   const out = new Uint32Array(WORDS);
   phash(rgba, w, h, ART, out, 0);
   phash(rgba, w, h, FULL, out, 8);
+  return out;
+}
+
+/** Même empreinte, depuis la carte redressée en niveaux de gris (detect.js warpGray) : 3 fois moins de calcul. */
+export function cardHashGray(gray, w = CARD_W, h = CARD_H) {
+  const out = new Uint32Array(WORDS);
+  phash(gray, w, h, ART, out, 0, true);
+  phash(gray, w, h, FULL, out, 8, true);
   return out;
 }
 

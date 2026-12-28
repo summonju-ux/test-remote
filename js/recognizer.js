@@ -1,6 +1,7 @@
 // Reconnaissance visuelle : charge la base d'empreintes d'un jeu et cherche la carte filmée.
-import { cardHash, bestMatches, scoreIndices, CARD_W, CARD_H, WORDS } from './hash.js';
-import { detectCard, warpCard, flip180 } from './detect.js';
+import { bestMatches, scoreIndices, CARD_W, CARD_H, WORDS } from './hash.js';
+import { warpCard } from './detect.js';
+import { analyzeFrame } from './scan-core.js';
 import { FR_BASE, FR_MARGIN, expandFr, mergeFr, frPrint, LangVote } from './fr-cards.js';
 
 const bases = {}; // jeu -> Promise<{ db, cards, built }>
@@ -143,67 +144,71 @@ function loadJaBase() {
 }
 
 /** Ajoute les cartes japonaises les plus ressemblantes aux résultats (score avec handicap). */
-function withJa(res, hashes, top) {
+async function withJa(res, hashes, top) {
   if (!ja.ready) return res;
-  const jm = bestMatches(ja.ready.db, hashes, top).filter((m) => ja.ready.cards[m.index][0])
+  const jm = (await match('pokemon-ja', ja.ready.db, hashes, top)).filter((m) => ja.ready.cards[m.index][0])
     .map((m) => ({ meta: ja.ready.cards[m.index], score: Math.max(0, m.score + ja.pen), lang: 'ja' }));
   return [...res, ...jm].sort((a, b) => a.score - b.score).slice(0, top);
 }
 
-const canvas = document.createElement('canvas');
-canvas.width = CARD_W; canvas.height = CARD_H;
+/* ---------- Fil de calcul du scanner (js/scan-worker.js) ---------- */
+// L'analyse d'une image et la recherche dans la base prennent 0,1 à 0,7 s selon le téléphone : faites dans
+// le fil de l'affichage, elles figeaient la vidéo et les boutons. Sans fil de calcul (navigateur trop ancien,
+// erreur), tout se fait comme avant dans le fil principal.
+const worker = { w: null, broken: typeof Worker !== 'function', seq: 0, wait: new Map(), sent: new Set() };
+function scanWorker() {
+  if (worker.broken) return null;
+  if (!worker.w) {
+    try {
+      worker.w = new Worker(new URL('./scan-worker.js', import.meta.url), { type: 'module' });
+      worker.w.onmessage = ({ data }) => {
+        const p = worker.wait.get(data.id);
+        if (!p) return;
+        worker.wait.delete(data.id);
+        if (data.error) p.ko(new Error(data.error)); else p.ok(data.result);
+      };
+      worker.w.onerror = (e) => { e.preventDefault?.(); stopWorker(); };
+    } catch { stopWorker(); return null; }
+  }
+  return worker.w;
+}
+/** Le fil de calcul ne marche pas ici : on le coupe, les demandes en cours seront refaites dans le fil principal. */
+function stopWorker() {
+  worker.broken = true;
+  try { worker.w?.terminate(); } catch { /* déjà arrêté */ }
+  worker.w = null;
+  for (const p of worker.wait.values()) p.ko(Object.assign(new Error('fil de calcul indisponible'), { retry: true }));
+  worker.wait.clear();
+}
+function ask(msg, transfer = []) {
+  const w = scanWorker();
+  if (!w) return Promise.reject(Object.assign(new Error('fil de calcul indisponible'), { retry: true }));
+  const id = ++worker.seq;
+  return new Promise((ok, ko) => { worker.wait.set(id, { ok, ko }); w.postMessage({ ...msg, id }, transfer); });
+}
+/** Meilleures cartes d'une base : dans le fil de calcul (la base y est copiée une fois), sinon ici. */
+async function match(key, db, hashes, top) {
+  if (!worker.broken) {
+    try {
+      if (!worker.sent.has(key)) { const copy = db.slice(); worker.sent.add(key); ask({ op: 'db', key, db: copy }, [copy.buffer]).catch(() => worker.sent.delete(key)); }
+      return await ask({ op: 'match', key, hashes, top });
+    } catch (e) { if (!e.retry) worker.sent.delete(key); }
+  }
+  return bestMatches(db, hashes, top);
+}
+
 const debugCanvas = document.createElement('canvas'); // carte redressée vue par l'analyse (?debug)
 debugCanvas.width = CARD_W; debugCanvas.height = CARD_H;
-const ctx = canvas.getContext('2d', { willReadFrequently: true });
-
-// Plusieurs cadrages autour de la zone visée, pour tolérer un cadrage approximatif
-// [échelle, décalage x, décalage y, rotation en degrés]
-const VARIANTS = [[1, 0, 0, 0], [0.95, 0, 0, 0], [1.05, 0, 0, 0], [1, 0.025, 0, 0], [1, -0.025, 0, 0],
-  [1, 0, 0.025, 0], [1, 0, -0.025, 0], [1, 0, 0, -3], [1, 0, 0, 3]];
-
-/** Empreintes d'une zone (sx, sy, sw, sh) d'une source dessinable (vidéo, image). */
-export function hashesOf(source, sx, sy, sw, sh) {
-  const out = [];
-  for (const [s, dx, dy, rot] of VARIANTS) {
-    const w = sw * s, h = sh * s;
-    const x = sx + (sw - w) / 2 + dx * sw, y = sy + (sh - h) / 2 + dy * sh;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#3a3a3a';
-    ctx.fillRect(0, 0, CARD_W, CARD_H);
-    if (rot) { // tourne la photo autour du centre de la carte
-      ctx.translate(CARD_W / 2, CARD_H / 2);
-      ctx.rotate((rot * Math.PI) / 180);
-      ctx.translate(-CARD_W / 2, -CARD_H / 2);
-    }
-    ctx.drawImage(source, x, y, w, h, 0, 0, CARD_W, CARD_H);
-    out.push(cardHash(ctx.getImageData(0, 0, CARD_W, CARD_H).data));
-  }
-  return out;
-}
 
 /* ---------- Détection automatique des bords ---------- */
 
+const WORK_MAX = 960, DETECT_MAX = 360;
 const work = document.createElement('canvas');      // image pleine (pour le redressement)
 const wctx = work.getContext('2d', { willReadFrequently: true });
 const small = document.createElement('canvas');     // image réduite (pour la détection)
 const sctx = small.getContext('2d', { willReadFrequently: true });
-const WORK_MAX = 960, DETECT_MAX = 360;
-
-/** Agrandit un quadrilatère autour de son centre. */
-const grow = (c, f) => {
-  const mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, my = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
-  return c.map(([x, y]) => [mx + (x - mx) * f, my + (y - my) * f]);
-};
-
-/**
- * Analyse une image (vidéo ou photo) de taille sw×sh :
- * cherche les bords de la carte n'importe où dans l'image, la redresse et calcule ses empreintes.
- * Sans carte détectée, on se rabat sur `zone` (coins mémorisés en mode support : la carte est
- * toujours au même endroit), sinon sur la zone `fallback` (cadre de visée).
- * Renvoie { hashes, quad, zone } — quad : coins détectés en coordonnées de la source, ou null ;
- * zone : vrai si les empreintes viennent de la zone mémorisée.
- */
-export function analyze(source, sw, sh, fallback, zone, { debug = false } = {}) {
+/** Pixels de l'image de travail (≤ 960 px) et de l'image réduite (détection) d'une source : copies neuves, envoyées au fil de calcul. */
+function frameOf(source, sw, sh) {
   if (!(sw > 0 && sh > 0)) throw new Error("L'image n'est pas encore prête : réessayez dans un instant.");
   const k = Math.min(1, WORK_MAX / Math.max(sw, sh));
   const W = Math.max(1, Math.round(sw * k)), H = Math.max(1, Math.round(sh * k));
@@ -213,48 +218,36 @@ export function analyze(source, sw, sh, fallback, zone, { debug = false } = {}) 
   const w = Math.max(1, Math.round(W * f)), h = Math.max(1, Math.round(H * f));
   if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
   sctx.drawImage(work, 0, 0, w, h);
-  const px = sctx.getImageData(0, 0, w, h).data;
-  // image noire : vidéo pas encore prête, ou photo trop grande que le navigateur n'a pas su dessiner
-  let luma = 0, peak = 0;
-  for (let i = 0; i < px.length; i += 16) { const v = px[i] + px[i + 1] + px[i + 2]; luma += v; if (v > peak) peak = v; }
-  luma /= (px.length / 16) * 3; // 0..255
-  if (peak < 30) return { hashes: [], quad: null, black: true, luma, size: [sw, sh] };
-  const det = detectCard(px, w, h);
-  const view = (q) => { // carte redressée, pour le panneau de diagnostic
-    if (!debug) return null;
-    const out = q ? warpCard(wctx.getImageData(0, 0, W, H).data, W, H, q, CARD_W, CARD_H) : null;
-    const dctx = debugCanvas.getContext('2d');
-    if (out) dctx.putImageData(new ImageData(out, CARD_W, CARD_H), 0, 0);
-    else if (fallback) { dctx.fillStyle = '#3a3a3a'; dctx.fillRect(0, 0, CARD_W, CARD_H); dctx.drawImage(source, ...fallback, 0, 0, CARD_W, CARD_H); }
-    return debugCanvas;
-  };
-  const extraInfo = { luma, size: [sw, sh] };
-  const full = det || zone ? wctx.getImageData(0, 0, W, H).data : null;
-  // Zone mémorisée (mode support) : la carte est toujours au même endroit, ses empreintes sont
-  // ajoutées à celles des bords détectés (le meilleur score l'emporte). Sur des scènes de support
-  // simulées, la zone seule reconnaît plus de cartes que les bords seuls.
-  const zoneHashes = zone
-    ? [1, 1.03, 0.97].map((g) => cardHash(warpCard(full, W, H, grow(zone.map(([x, y]) => [x * k, y * k]), g), CARD_W, CARD_H)))
-    : [];
-  if (det) {
-    const c = det.corners.map(([x, y]) => [x / f, y / f]);
-    const hashes = [];
-    for (const q of [c, grow(c, 1.03), grow(c, 0.97)]) {
-      hashes.push(cardHash(warpCard(full, W, H, q, CARD_W, CARD_H)));
-      hashes.push(cardHash(warpCard(full, W, H, flip180(q), CARD_W, CARD_H))); // carte à l'envers
-    }
-    // autres contours plausibles (un trait intérieur de la carte, le bandeau du nom, peut l'emporter sur le vrai bord)
-    for (const alt of det.alts || []) {
-      const q = alt.map(([x, y]) => [x / f, y / f]);
-      hashes.push(cardHash(warpCard(full, W, H, q, CARD_W, CARD_H)));
-      hashes.push(cardHash(warpCard(full, W, H, flip180(q), CARD_W, CARD_H)));
-    }
-    // et le cadre de visée, comme sans bords détectés
-    const extra = fallback && !zone ? hashesOf(source, ...fallback) : [];
-    return { hashes: hashes.concat(zoneHashes, extra), quad: c.map(([x, y]) => [x / k, y / k]), view: view(c), ...extraInfo };
-  }
-  if (zone) return { hashes: zoneHashes, quad: null, zone: true, view: view(null), ...extraInfo };
-  return { hashes: fallback ? hashesOf(source, ...fallback) : [], quad: null, view: view(null), ...extraInfo };
+  return { full: wctx.getImageData(0, 0, W, H).data, W, H, px: sctx.getImageData(0, 0, w, h).data, w, h, k };
+}
+
+/** Carte redressée, pour le panneau de diagnostic (?debug). */
+function debugView(fr, quad, source, fallback) {
+  const dctx = debugCanvas.getContext('2d');
+  const q = quad && quad.map(([x, y]) => [x * fr.k, y * fr.k]);
+  if (q) dctx.putImageData(new ImageData(warpCard(fr.full, fr.W, fr.H, q, CARD_W, CARD_H), CARD_W, CARD_H), 0, 0);
+  else if (fallback) { dctx.fillStyle = '#3a3a3a'; dctx.fillRect(0, 0, CARD_W, CARD_H); dctx.drawImage(source, ...fallback, 0, 0, CARD_W, CARD_H); }
+  return debugCanvas;
+}
+
+/**
+ * Analyse une image (vidéo ou photo) de taille sw×sh :
+ * cherche les bords de la carte n'importe où dans l'image, la redresse et calcule ses empreintes.
+ * Sans carte détectée, on se rabat sur `zone` (coins mémorisés en mode support : la carte est
+ * toujours au même endroit), sinon sur la zone `fallback` (cadre de visée).
+ * Renvoie (promesse) { hashes, quad, zone, black, luma, size } — quad : coins détectés en coordonnées
+ * de la source, ou null ; zone : vrai si les empreintes viennent de la zone mémorisée.
+ * Le calcul se fait dans le fil de calcul du scanner, sauf en diagnostic (?debug) ou s'il est indisponible.
+ */
+export async function analyze(source, sw, sh, fallback, zone, { debug = false } = {}) {
+  const fr = frameOf(source, sw, sh);
+  const args = { W: fr.W, H: fr.H, w: fr.w, h: fr.h, k: fr.k, fallback, zone };
+  let a = null;
+  if (!debug && !worker.broken) {
+    try { a = await ask({ op: 'analyze', ...args, full: fr.full, px: fr.px }, [fr.full.buffer, fr.px.buffer]); }
+    catch (e) { if (!e.retry) throw e; return analyze(source, sw, sh, fallback, zone, { debug }); } // pixels déjà envoyés : on refait l'image
+  } else a = analyzeFrame({ ...args, full: fr.full, px: fr.px });
+  return { ...a, size: [sw, sh], view: debug ? debugView(fr, a.quad, source, fallback) : null };
 }
 
 // Seuils de score (distance de Hamming sur 512 bits ; ~256 = aucun rapport).
@@ -275,11 +268,12 @@ export async function recognize(game, hashes, top = 6) {
   if (game === 'pokemon' && !ja.ready) await Promise.race([loadJaBase().catch(() => null), new Promise((r) => setTimeout(r, 4000))]);
   if (game === 'pokemon' && fr.wanted && fr.ready) {
     const f = fr.ready;
-    const res = mergeFr(bestMatches(db, hashes, top + 4), bestMatches(f.db, hashes, top + 4), cards, f.cards, f.enIndex, top, fr.margin);
+    const [en, fm] = await Promise.all([match(game, db, hashes, top + 4), match('pokemon-fr', f.db, hashes, top + 4)]);
+    const res = mergeFr(en, fm, cards, f.cards, f.enIndex, top, fr.margin);
     fr.vote.decide(res[0], fr.margin); // langue de la carte en tête : vote sur les dernières images de la même carte
     return withJa(res, hashes, top);
   }
-  const res = bestMatches(db, hashes, top).map((m) => ({ meta: cards[m.index], score: m.score }));
+  const res = (await match(game, db, hashes, top)).map((m) => ({ meta: cards[m.index], score: m.score }));
   return game === 'pokemon' ? withJa(res, hashes, top) : res;
 }
 
