@@ -238,14 +238,15 @@ function debugView(fr, quad, source, fallback) {
  * Renvoie (promesse) { hashes, quad, zone, black, luma, size } — quad : coins détectés en coordonnées
  * de la source, ou null ; zone : vrai si les empreintes viennent de la zone mémorisée.
  * Le calcul se fait dans le fil de calcul du scanner, sauf en diagnostic (?debug) ou s'il est indisponible.
+ * now : instant de l'image, pour une vidéo seulement (les vues successives de la carte sont superposées : reflets).
  */
-export async function analyze(source, sw, sh, fallback, zone, { debug = false } = {}) {
+export async function analyze(source, sw, sh, fallback, zone, { debug = false, now } = {}) {
   const fr = frameOf(source, sw, sh);
-  const args = { W: fr.W, H: fr.H, w: fr.w, h: fr.h, k: fr.k, fallback, zone };
+  const args = { W: fr.W, H: fr.H, w: fr.w, h: fr.h, k: fr.k, fallback, zone, now };
   let a = null;
   if (!debug && !worker.broken) {
     try { a = await ask({ op: 'analyze', ...args, full: fr.full, px: fr.px }, [fr.full.buffer, fr.px.buffer]); }
-    catch (e) { if (!e.retry) throw e; return analyze(source, sw, sh, fallback, zone, { debug }); } // pixels déjà envoyés : on refait l'image
+    catch (e) { if (!e.retry) throw e; return analyze(source, sw, sh, fallback, zone, { debug, now }); } // pixels déjà envoyés : on refait l'image
   } else a = analyzeFrame({ ...args, full: fr.full, px: fr.px });
   return { ...a, size: [sw, sh], view: debug ? debugView(fr, a.quad, source, fallback) : null };
 }

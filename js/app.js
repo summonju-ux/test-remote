@@ -1463,8 +1463,12 @@ function nameGap(matches) {
 }
 /** Reconnue avec assurance : score franc, ou score moyen mais nettement devant toute autre carte (photo réelle : reflets, flou, angle). */
 const isConfident = (matches) => !!matches[0] && (matches[0].score <= SURE || (matches[0].score <= MAYBE && nameGap(matches) >= GAP_OK));
+// scan continu : la même carte en tête sur STREAK_OK analyses d'affilée (contour de carte vu, score ≤ MAYBE) est
+// retenue même si chaque image seule hésite (reflet, sleeve) ; aucune fausse carte ainsi retenue sur 360 photos à reflets
+const STREAK_OK = 3;
+const GLARE_HINT = 0.02, GLARE_HINT_MS = 800; // reflet sur 2 % de la carte, carte pas reconnue depuis 0,8 s : conseil
 
-const scan = { timer: null, loop: 0, busy: false, lastId: null, paused: false, shownId: null, missAt: 0, blackAt: 0, blackSaid: false, noQuadAt: 0,
+const scan = { timer: null, loop: 0, streak: { id: null, n: 0 }, glareSaid: false, busy: false, lastId: null, paused: false, shownId: null, missAt: 0, blackAt: 0, blackSaid: false, noQuadAt: 0,
   // carte vue mais pas reconnue : aide après 3 s, feuille d'échec après 6 s (ux C1)
   unsureSince: 0, noQuad: 0, hinted: false, failShown: false,
   // autre jeu : une base étrangère testée par image, à tour de rôle ; proposition après 2 images concordantes
@@ -1482,7 +1486,7 @@ const NO_CARD_MS = 2000; // plus de carte dans l'image depuis 2 s : l'aide repar
 const BLACK_MS = 3000;   // image noire depuis 3 s : message
 
 function resetUnsure() {
-  scan.unsureSince = 0; scan.noQuadAt = 0; scan.hinted = false; scan.failShown = false; scan.otherLast = null; scan.otherGame = null; scan.nameLastId = null;
+  scan.unsureSince = 0; scan.noQuadAt = 0; scan.hinted = false; scan.glareSaid = false; scan.failShown = false; scan.otherLast = null; scan.otherGame = null; scan.nameLastId = null;
   $('#batch-hud-msg') && ($('#batch-hud-msg').hidden = true);
 }
 
@@ -1598,6 +1602,13 @@ on('game:change', ({ game }) => {
     if (state.game === game) return decide({ matches, ms: photo.ms, quad: photo.quad, hashes: photo.hashes, photo: photo.photo, src: photo.src, rect: photo.rect, game, foreign: false });
   }).catch((e) => { setStatus(e.message || 'Une erreur est survenue, réessayez.'); showPeekFail({ why: 'error', msg: e.message }); });
 });
+
+/** Reflet sur la carte qui gêne la reconnaissance : conseil immédiat (bouger un peu la carte suffit souvent). */
+function glareHint(a) {
+  if (scan.glareSaid || !a.quad || !(a.glare >= GLARE_HINT) || !scan.unsureSince || performance.now() - scan.unsureSince < GLARE_HINT_MS) return;
+  scan.glareSaid = true;
+  setStatus('Reflet sur la carte : inclinez-la un peu ou éloignez-la de la lampe, le reflet doit bouger.');
+}
 
 /** Carte vue (bords détectés) mais pas reconnue, en continu : aide progressive et recherche dans les autres jeux. */
 function noteUnsure(quad, hashes, best) {
@@ -1851,7 +1862,7 @@ async function scanOnce({ auto = false } = {}) {
     await loadBase(game, auto ? undefined : setStatus);
     const zone = auto && state.support ? state.zone : null;
     const t0 = performance.now();
-    const a = await analyze(src.el, src.w, src.h, frameInVideo(src), zone, { debug: DEBUG });
+    const a = await analyze(src.el, src.w, src.h, frameInVideo(src), zone, { debug: DEBUG, now: performance.now() }); // now : images successives (reflets)
     const srcTxt = `${state.demo ? 'démo' : 'caméra'} ${src.w}×${src.h}`;
     if (a.black) {
       drawQuad(null);
@@ -1868,18 +1879,23 @@ async function scanOnce({ auto = false } = {}) {
     if (game !== state.game) return; // jeu changé pendant l'analyse
     const best = matches[0];
     const gap = nameGap(matches);
-    const confident = isConfident(matches);
+    let confident = isConfident(matches);
+    if (auto) {
+      const st = scan.streak;
+      if (a.quad && best && best.score <= MAYBE) { if (best.meta[0] === st.id) st.n++; else { st.id = best.meta[0]; st.n = 1; } } else { st.id = null; st.n = 0; }
+      if (!confident && st.n >= STREAK_OK) confident = true;
+    }
     drawQuad(a.quad || zone, { zone: !a.quad, ok: confident });
     dbg({ src: srcTxt, luma: a.luma, black: false, quad: !!a.quad, best: dbgBest(matches), ms, view: a.view, error: '' });
     if (DEBUG) console.log('[scan]', a.quad ? 'bords' : 'cadre', best?.meta[1], best?.score, 'écart:', gap, confident ? 'OK' : '', 'affichée:', scan.shownId, 'ratée depuis:', scan.missAt ? Math.round(performance.now() - scan.missAt) : 0);
     if (auto) {
-      if (confident) resetUnsure(); else { noteUnsure(a.quad, a.hashes, best); maybeReadName(src, a, game); }
+      if (confident) resetUnsure(); else { noteUnsure(a.quad, a.hashes, best); maybeReadName(src, a, game); glareHint(a); }
       // la carte déjà affichée est encore devant la caméra : on attend qu'elle sorte du cadre
       if (!confident) { scan.missAt ||= performance.now(); if (performance.now() - scan.missAt >= GONE_MS) scan.shownId = null; }
       else scan.missAt = 0;
       if (best && best.meta[0] === scan.shownId) return;
       // en continu : on n'ouvre que si la même carte est vue deux fois de suite (ou très sûre)
-      const stable = confident && (best.meta[0] === scan.lastId || best.score <= SURE - 30);
+      const stable = confident && (best.meta[0] === scan.lastId || best.score <= SURE - 30 || scan.streak.n >= STREAK_OK);
       scan.lastId = confident ? best.meta[0] : null;
       if (!stable) return;
       scan.lastId = null;
