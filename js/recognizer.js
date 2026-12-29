@@ -1,5 +1,5 @@
 // Reconnaissance visuelle : charge la base d'empreintes d'un jeu et cherche la carte filmée.
-import { bestMatches, scoreIndices, CARD_W, CARD_H, WORDS } from './hash.js';
+import { bestMatches, scoreIndices, popcount, CARD_W, CARD_H, WORDS } from './hash.js';
 import { warpCard } from './detect.js';
 import { analyzeFrame } from './scan-core.js';
 import { FR_BASE, FR_MARGIN, expandFr, mergeFr, frPrint, LangVote } from './fr-cards.js';
@@ -276,6 +276,23 @@ export async function recognize(game, hashes, top = 6) {
   }
   const res = (await match(game, db, hashes, top)).map((m) => ({ meta: cards[m.index], score: m.score }));
   return game === 'pokemon' ? withJa(res, hashes, top) : res;
+}
+
+// distance d'empreinte de l'illustration (8 premiers mots, 256 bits) jusqu'à laquelle deux éditions ont la même illustration ;
+// base Pokémon : illustrations différentes d'un même nom presque toutes au-delà de 100, réimpressions en dessous de 90
+const SAME_ART = 92;
+/**
+ * Éditions d'une carte dans la base (même nom) : [{ meta: [id, nom, extension, numéro, image], same }], de la plus
+ * ressemblante à la carte `id` à la moins ressemblante ; same : même illustration (réimpression).
+ */
+export async function editionsOf(game, name, id) {
+  const { db, cards } = await loadBase(game);
+  const idx = [];
+  cards.forEach((c, i) => { if (c[1] === name) idx.push(i); });
+  const ref = idx.find((i) => cards[i][0] === id);
+  const dist = (i) => { if (ref === undefined) return 0; let s = 0; for (let k = 0; k < WORDS / 2; k++) s += popcount(db[i * WORDS + k] ^ db[ref * WORDS + k]); return s; };
+  return idx.map((i) => ({ meta: cards[i], d: dist(i) })).sort((a, b) => a.d - b.d)
+    .map(({ meta, d }) => ({ meta, same: ref !== undefined && d <= SAME_ART }));
 }
 
 /* ---------- Lecture du nom (js/ocr.js) : noms des cartes et classement des éditions d'un nom ---------- */
