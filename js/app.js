@@ -971,7 +971,7 @@ function focusSearch(prefill) {
 // Reconnaissance sûre : vignette, nom, extension/n°, prix vedette, versions, « + Ajouter » et « Détails ».
 // Reconnaissance incertaine : carrousel de 2 à 4 candidates (extension + n°) et « Chercher par nom ».
 // Le scan continue derrière ; dès que l'utilisateur touche la feuille, elle est « épinglée » (scan et démo en pause).
-const peek = { cards: [], card: null, sure: false, byName: false, numberRead: '', finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+const peek = { cards: [], card: null, sure: false, byName: false, numberRead: '', numberOther: '', numberOtherKey: '', finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
 // fail : false | { why: 'nocard' | 'unknown' | 'error', msg?, other?: { game, name } } (carte d'un autre jeu reconnue)
 const PEEK_HOLD_MS = 3000; // pause du scan après un geste sur la feuille de résultat
 // durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
@@ -1049,6 +1049,7 @@ function renderPeek() {
           ${origLine(c, 'alt-name')}
           <p class="peek__set">${setLine(c)}</p>
           ${peek.numberRead && keyOf(c) === peek.numberKey ? `<p class="peek__read">${ICON.check || ''}Édition confirmée : n° ${esc(peek.numberRead)} lu sur la carte</p>` : ''}
+          ${peek.numberOther && keyOf(c) === peek.numberOtherKey ? `<p class="peek__read peek__read--warn">Le numéro imprimé sur la carte n'est pas le n° ${esc(c.number || '')} : même illustration, mais autre édition (promo, McDonald's, série récente…) pas encore dans notre base. Série et prix à vérifier.</p>` : ''}
           <p class="peek__price price price--lg price--gold${punch ? ' is-punch' : ''}">${c.priceFail ? '<span class="peek__loading">Prix indisponible</span> <button type="button" class="peek__retry" data-peek-retry>Réessayer</button>' : c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small> ' : ''}${punch ? `<span class="peek__amount" data-v="${price}" aria-hidden="true">${eur(price)}</span><span class="visually-hidden">${eur(price)}</span>` : eur(price)}${staleTag(c)}`}</p>
           ${serieLine(c, item)}
         </div>
@@ -1121,7 +1122,7 @@ function focusKeyPeek(el) {
 function showPeek(cards, { sure, ms = null, byName = false, numberRead = '' }) {
   const prev = peek.card || peek.cards[0];
   peek.fresh = !(prev && cards[0] && keyOf(prev) === keyOf(cards[0]) && peek.sure === sure);
-  peek.cards = cards; peek.sure = sure; peek.byName = byName; peek.numberRead = numberRead; peek.fail = false; peek.finish = null; peek.ms = ms;
+  peek.cards = cards; peek.sure = sure; peek.byName = byName; peek.numberRead = numberRead; peek.numberOther = ''; peek.numberOtherKey = ''; peek.fail = false; peek.finish = null; peek.ms = ms;
   peek.card = sure || cards.length === 1 ? cards[0] : null; // une seule candidate : affichée, marquée « À confirmer »
   if (WIDE.matches) renderScanKpis(); // base du jeu chargée : la série la plus avancée peut s'afficher
   if (peek.fresh) peek.slamAt = performance.now();
@@ -1683,7 +1684,7 @@ async function showMatches(matches, { auto, ms, confident = isConfident(matches)
   // même illustration dans plusieurs éditions : le numéro imprimé en bas de la carte départage (en arrière-plan)
   const editions = byName ? good.slice(0, 12) : good.filter((m) => m.meta[1] === good[0].meta[1]).slice(0, 12);
   // Magic : une seule impression par illustration dans la base, le numéro désigne la réimpression exacte
-  if ((editions.length > 1 || game === 'magic') && src && Array.isArray(quad)) refineEdition({ editions, game, seq, src, quad, ms, byName: !!byName, sure, max: cands.length }).catch((e) => console.warn(e));
+  if ((editions.length > 1 || game === 'magic' || (game === 'pokemon' && !auto)) && src && Array.isArray(quad)) refineEdition({ editions, game, seq, src, quad, ms, byName: !!byName, sure, max: cands.length }).catch((e) => console.warn(e));
   // prix (en parallèle, 15 s au plus)
   await Promise.all(cands.map((c, i) => loadPrice(c, good[i].fr, game, seq)));
 }
@@ -1700,7 +1701,10 @@ async function refineEdition({ editions, game, seq, src, quad, ms, byName, sure,
   const metas = editions.map((m) => m.meta);
   // lectures successives jusqu'à un numéro qui désigne une édition (Magic : tout numéro sûr, cherché ensuite chez Scryfall)
   const done = (nums) => lib.pickByNumber(game, metas, nums).length > 0;
-  const r = await lib.readNumber({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]), game, done });
+  // Pokémon, une seule édition dans la base (photo ou scan manuel) : on lit quand même le numéro (2 lectures), pour repérer une
+  // réimpression absente de la base (promo McDonald's, série trop récente) qui reprend la même illustration
+  const single = editions.length === 1 && game === 'pokemon';
+  const r = await lib.readNumber({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]), game, done, ...(single ? { passes: 2 } : {}) });
   const hit = lib.pickByNumber(game, metas, r.numbers);
   dbg({ num: `Numéro lu : ${r.numbers.slice(0, 6).join(', ') || '—'} → ${hit.length ? hit.map((i) => `${editions[i].meta[2]} ${editions[i].meta[3]}`).join(' / ') : 'aucune édition'} · ${Math.round(r.ms)} ms` });
   if (DEBUG) console.log('[numéro]', r.numbers, `«${r.text}»`, hit);
@@ -1727,6 +1731,16 @@ async function refineEdition({ editions, game, seq, src, quad, ms, byName, sure,
     setStatus(`${was && was !== keyOf(card) ? 'Édition corrigée' : 'Édition confirmée'} par le numéro lu sur la carte : ${mainName(card)}, ${card.set} n° ${card.number}.`);
     return;
   }
+  if (!hit.length && game === 'pokemon') {
+    const other = foreignNumber(metas, r.numbers);
+    const first = peek.cards[0];
+    if (other && first && keyOf(first) === keyOf(applyFr(cardFromMeta(game, editions[0].meta), editions[0].fr))) {
+      peek.numberOther = other; peek.numberOtherKey = keyOf(first); peek.sure = false;
+      renderPeek();
+      setStatus(`Le numéro imprimé n'est pas celui de ${first.set} n° ${first.number} : cette édition n'est pas encore dans notre base, vérifiez la série et le prix avant d'ajouter.`);
+    }
+    return;
+  }
   if (!hit.length || hit.length === editions.length) return;
   const order = [...hit, ...editions.map((_, i) => i).filter((i) => !hit.includes(i))].map((i) => editions[i]);
   const have = new Map(peek.cards.map((c) => [keyOf(c), c]));
@@ -1744,6 +1758,23 @@ async function refineEdition({ editions, game, seq, src, quad, ms, byName, sure,
   showPeek(cands, { sure: hit.length === 1 || sure, ms, byName, numberRead: editions[hit[0]].meta[3] });
   if (hit.length === 1) setStatus(`${was && was !== keyOf(first) ? 'Édition corrigée' : 'Édition confirmée'} par le numéro lu sur la carte : ${mainName(first)}, ${first.set} n° ${first.number}.`);
   await Promise.all(fresh.map(([c, fr]) => loadPrice(c, fr, game, seq)));
+}
+
+/**
+ * Numéro moderne « 003/018 » lu sur la carte (barre lue ou non : « ~003015 ») qui ne ressemble à aucun des numéros
+ * des éditions candidates (au moins 3 chiffres sur 6 différents, pour ne pas prendre une erreur de lecture pour une
+ * autre édition). Renvoie « 003/018 » ou ''.
+ */
+function foreignNumber(metas, numbers) {
+  const six = (n) => { const m = String(n || '').replace(/\s*\(.*\)$/, '').match(/^(\d{1,3})\/(\d{2,3})$/); return m ? m[1].padStart(3, '0') + m[2].padStart(3, '0') : null; };
+  if (metas.some((m) => !six(m[3]))) return ''; // numéros spéciaux (TG12/TG30, SWSH046…) : on ne compare pas
+  // sans barre lue : seulement « 0xxxxx » (numéro < 100 complété de zéros) ; la barre lue 1 ou 7 donne aussi 6 chiffres
+  const read = numbers.map((n) => (n.startsWith('~') ? (/^~0\d{5}$/.test(n) ? n.slice(1) : null) : six(n))).filter(Boolean)
+    .filter((x) => Number(x.slice(0, 3)) > 0 && Number(x.slice(3)) >= 10);
+  const forms = metas.flatMap((m) => { const [a, t] = String(m[3]).replace(/\s*\(.*\)$/, '').split('/'); return [six(m[3]), ...['', '1', '7'].map((x) => `${a}${x}${t}`)]; });
+  const far = (a, b) => a.length !== b.length || [...a].filter((ch, i) => ch !== b[i]).length >= 3;
+  const hit = read.find((x) => forms.every((o) => far(x, o)));
+  return hit ? `${hit.slice(0, 3)}/${hit.slice(3)}` : '';
 }
 
 /* ---------- Lecture du nom imprimé (2e méthode de reconnaissance, js/ocr.js) ---------- */
