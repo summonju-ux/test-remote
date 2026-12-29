@@ -1,5 +1,5 @@
 import { searchCards, fetchCard, safeUrl, safeImage, largeImage, magicPrintByNumber } from './api.js';
-import { loadBase, analyze, recognize, photoSource, baseSize, baseError, setSize, SURE, MAYBE } from './recognizer.js';
+import { loadBase, analyze, recognize, photoSource, baseSize, baseError, setSize, editionsOf, SURE, MAYBE } from './recognizer.js';
 import { applyFr } from './fr-cards.js';
 import { startDemo } from './demo.js';
 import { $, esc, eur, today, withTimeout, GAME_LABEL, GAMES, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
@@ -971,7 +971,7 @@ function focusSearch(prefill) {
 // Reconnaissance sûre : vignette, nom, extension/n°, prix vedette, versions, « + Ajouter » et « Détails ».
 // Reconnaissance incertaine : carrousel de 2 à 4 candidates (extension + n°) et « Chercher par nom ».
 // Le scan continue derrière ; dès que l'utilisateur touche la feuille, elle est « épinglée » (scan et démo en pause).
-const peek = { cards: [], card: null, sure: false, byName: false, numberRead: '', numberOther: '', numberOtherKey: '', finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+const peek = { cards: [], card: null, sure: false, byName: false, numberRead: '', numberOther: '', numberOtherKey: '', editions: false, noOtherArt: '', finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
 // fail : false | { why: 'nocard' | 'unknown' | 'error', msg?, other?: { game, name } } (carte d'un autre jeu reconnue)
 const PEEK_HOLD_MS = 3000; // pause du scan après un geste sur la feuille de résultat
 // durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
@@ -1062,17 +1062,18 @@ function renderPeek() {
       ${!peek.sure && peek.cards.length > 1 ? '<button type="button" class="peek__link" data-peek-back>‹ Autres possibilités</button>' : ''}
       ${peek.sure && peek.byName && peek.cards.length > 1 ? `<button type="button" class="peek__link" data-peek-back>Autre édition ? ${peek.cards.length === 2 ? 'Voir l\'autre' : `Voir les ${peek.cards.length - 1} autres`}</button>` : ''}
       ${confirm ? '<button type="button" class="peek__link" data-peek-search>Ce n\'est pas elle ? Chercher par nom</button>' : ''}
+      ${c.game === 'yugioh' || peek.editions ? '' : peek.noOtherArt === keyOf(c) ? `<p class="peek__text">Aucune autre série avec cette illustration dans notre base. <a href="${esc(safeUrl(c.cardmarketUrl, c))}" target="_blank" rel="noopener noreferrer">Voir toutes les éditions sur Cardmarket</a></p>` : '<button type="button" class="peek__link" data-peek-editions>Même illustration, autre série ?</button>'}
     </div>`;
   } else {
     el.innerHTML = `<div class="peek peek--pick${slam ? ' is-new' : ''}">${close}
-      <p class="peek__q" id="peek-q">${peek.byName ? 'Quelle édition ?' : 'Laquelle est-ce ?'}</p>
+      <p class="peek__q" id="peek-q">${peek.editions ? 'Quelle série ?' : peek.byName ? 'Quelle édition ?' : 'Laquelle est-ce ?'}</p>${peek.editions ? '<p class="peek__text">Même illustration, imprimée dans plusieurs séries : touchez celle de votre carte (code et numéro en bas à gauche).</p>' : ''}
       <ul class="peek__carousel" aria-labelledby="peek-q">${peek.cards.map((c, i) => `<li><button type="button" class="cand" data-cand="${i}">
           ${peekThumb(c, 'cand__img')}
           <span class="cand__code">${esc(c.setCode || c.set || '')}${c.number ? ` · ${esc(c.number)}` : ''}</span>
-          <span class="cand__name">${esc(mainName(c))}</span>
+          <span class="cand__name">${esc(mainName(c))}</span>${peek.editions && i === 0 ? '<span class="cand__tag">Reconnue</span>' : ''}
           <span class="cand__price price price--sm">${c.priceFail ? '—' : c.light ? '…' : eur(c.mainPrice)}</span>
         </button></li>`).join('')}</ul>
-      <button type="button" class="peek__link" data-peek-search>Aucune de ces cartes ? Chercher par nom</button>
+      ${peek.editions && peek.cards[0] ? `<a class="peek__link" href="${esc(safeUrl(peek.cards[0].cardmarketUrl, peek.cards[0]))}" target="_blank" rel="noopener noreferrer">Série absente ? Voir sur Cardmarket</a>` : '<button type="button" class="peek__link" data-peek-search>Aucune de ces cartes ? Chercher par nom</button>'}
     </div>`;
   }
   const t = fk && el.querySelector(fk);
@@ -1113,7 +1114,7 @@ function flashCamera() {
   flashCamera.t = setTimeout(() => cam.classList.remove('hit'), 900);
 }
 function focusKeyPeek(el) {
-  for (const a of ['data-peek-add', 'data-peek-detail', 'data-peek-finish', 'data-cand', 'data-peek-close', 'data-peek-search', 'data-peek-back', 'data-peek-retry', 'data-peek-pickgame', 'data-peek-game', 'data-peek-stay']) {
+  for (const a of ['data-peek-add', 'data-peek-detail', 'data-peek-finish', 'data-cand', 'data-peek-close', 'data-peek-search', 'data-peek-back', 'data-peek-editions', 'data-peek-retry', 'data-peek-pickgame', 'data-peek-game', 'data-peek-stay']) {
     if (el.hasAttribute(a)) return `[${a}="${CSS.escape(el.getAttribute(a))}"]`;
   }
   return null;
@@ -1122,7 +1123,7 @@ function focusKeyPeek(el) {
 function showPeek(cards, { sure, ms = null, byName = false, numberRead = '' }) {
   const prev = peek.card || peek.cards[0];
   peek.fresh = !(prev && cards[0] && keyOf(prev) === keyOf(cards[0]) && peek.sure === sure);
-  peek.cards = cards; peek.sure = sure; peek.byName = byName; peek.numberRead = numberRead; peek.numberOther = ''; peek.numberOtherKey = ''; peek.fail = false; peek.finish = null; peek.ms = ms;
+  peek.cards = cards; peek.sure = sure; peek.byName = byName; peek.numberRead = numberRead; peek.numberOther = ''; peek.numberOtherKey = ''; peek.editions = false; peek.fail = false; peek.finish = null; peek.ms = ms;
   peek.card = sure || cards.length === 1 ? cards[0] : null; // une seule candidate : affichée, marquée « À confirmer »
   if (WIDE.matches) renderScanKpis(); // base du jeu chargée : la série la plus avancée peut s'afficher
   if (peek.fresh) peek.slamAt = performance.now();
@@ -1217,6 +1218,7 @@ $('#scan-sheet').addEventListener('click', (e) => {
     if (c) { const { _fr, ...rest } = c; const light = { ...rest, priceFail: false }; replaceCard(c, light); loadPrice(light, _fr); }
     return;
   }
+  if (t.hasAttribute('data-peek-editions')) { showEditions().catch((err) => console.warn(err)); return; }
   if (t.hasAttribute('data-peek-back')) { peek.card = null; peek.finish = null; renderPeek(); $('#scan-sheet [data-cand]')?.focus(); return; }
   if (t.dataset.peekFinish) { peek.finish = t.dataset.peekFinish; renderPeek(); $(`#scan-sheet [data-peek-finish="${CSS.escape(t.dataset.peekFinish)}"]`)?.focus(); return; }
   if (t.dataset.cand) {
@@ -1224,6 +1226,34 @@ $('#scan-sheet').addEventListener('click', (e) => {
     if (c) { peek.card = c; peek.finish = null; renderPeek(); $('#scan-sheet [data-peek-add]')?.focus(); }
   }
 });
+
+/**
+ * Séries qui reprennent la même illustration que la carte affichée (promos, collections McDonald's, rééditions) :
+ * choix de la bonne série, la carte affichée en tête. Aucune : on le dit, avec le lien Cardmarket.
+ */
+const EDITIONS_MAX = 24;
+async function showEditions() {
+  const c = peek.card;
+  if (!c) return;
+  const game = c.game || state.game;
+  const eds = (await editionsOf(game, c.name, c.id)).filter((e) => e.same && e.meta[0] !== c.id).slice(0, EDITIONS_MAX - 1);
+  if (peek.card !== c) return;
+  if (!eds.length) {
+    peek.noOtherArt = keyOf(c); renderPeek();
+    setStatus(`Aucune autre série avec cette illustration dans notre base : les éditions récentes ou promos sont sur Cardmarket.`);
+    return;
+  }
+  const seq = ++state.searchSeq;
+  const fr = c.printLang === 'fr' ? { printLang: 'fr', nameFr: c.nameFr } : {};
+  const others = eds.map((e) => Object.assign(cardFromMeta(game, e.meta), fr));
+  const list = [c, ...others];
+  state.results = list;
+  peek.cards = list; peek.card = null; peek.finish = null; peek.sure = false; peek.byName = true; peek.editions = true;
+  renderPeek();
+  $('#scan-sheet [data-cand]')?.focus();
+  setStatus(`${list.length} séries avec cette illustration : touchez celle de votre carte.`);
+  await Promise.all(others.map((e) => loadPrice(e, null, game, seq)));
+}
 
 /* ---------------- Caméra & scan ---------------- */
 
