@@ -323,14 +323,16 @@ body.has-peek #view-scan { padding-bottom: 300px; } /* le contenu du scanner res
 .peek__carousel { display: flex; gap: var(--sp-2); margin: var(--sp-2) calc(-1 * var(--sp-4)) 0; padding: 4px var(--sp-4) 10px;
   list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
 .peek__carousel li { flex: 0 0 auto; scroll-snap-align: start; }
-.cand { display: flex; flex-direction: column; gap: 2px; width: 108px; padding: var(--sp-2); border: 0;
+.cand { display: flex; flex-direction: column; gap: 2px; width: 124px; height: 100%; text-align: left; padding: var(--sp-2); border: 0;
   border-radius: var(--r-md); background: var(--ink); color: var(--on-ink); text-align: left; cursor: pointer; box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 40%, transparent); }
 .cand:hover { background: var(--ink-2); }
 .cand__img { margin-bottom: var(--sp-1); }
-@media (max-height: 700px) { .cand { width: 88px; } .peek__main { grid-template-columns: 54px minmax(0, 1fr); } }
-.cand__code { font-size: var(--fs-sm); font-weight: var(--fw-black); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 700px) { .cand { width: 108px; } .peek__main { grid-template-columns: 54px minmax(0, 1fr); } }
+.cand__code { font-size: var(--fs-xs); font-weight: var(--fw-black); line-height: 1.2; overflow-wrap: anywhere; }
+.cand__num { font-size: var(--fs-sm); font-weight: var(--fw-black); white-space: nowrap; }
 .cand__name { color: var(--on-ink-2); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cand__price { color: var(--game-ink); }
+
+.cand__price { margin-top: auto; color: var(--game-ink); }
 
 /* ---------- Rafale ---------- */
 .batch { margin: 0 0 var(--sp-5); scroll-margin-top: calc(var(--topbar-h) + var(--sp-2)); }

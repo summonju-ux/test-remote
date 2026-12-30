@@ -260,6 +260,101 @@ export function detectCard(rgba, w, h) {
   return { corners, score: best.score, support: best.support, alts };
 }
 
+/**
+ * Silhouette de la carte sur le fond, sans chercher de droites : les couleurs du pourtour de l'image sont celles du
+ * fond ; la plus grande tache d'autres couleurs, si elle a la forme d'une carte, donne ses quatre coins. Complète
+ * detectCard quand les traits intérieurs de la carte sont plus nets que ses bords (cartes sans bordure).
+ * Renvoie quatre coins orientés, ou null.
+ */
+export function silhouette(rgba, w, h) {
+  const N = w * h, bin = new Uint16Array(N);
+  // moyenne 3×3 (bruit de l'appareil photo) puis couleur sur 12 niveaux par canal
+  // photo sombre : éclaircie d'abord (le point le plus clair ramené vers 230), sinon fond et carte se confondent
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < N; i++) hist[Math.max(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2])]++;
+  let top = 255; for (let seen = 0; top > 0 && (seen += hist[top]) < 0.01 * N;) top--;
+  const gain = Math.min(5, Math.max(1, 230 / (top || 1)));
+  const q = (v) => Math.min(11, (v * gain * 12 / 256) | 0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) {
+      const i = (yy * w + xx) * 4; r += rgba[i]; g += rgba[i + 1]; b += rgba[i + 2]; n++;
+    }
+    bin[y * w + x] = q(r / n) * 144 + q(g / n) * 12 + q(b / n);
+  }
+  const band = Math.max(4, Math.round(0.05 * Math.min(w, h))), count = new Uint32Array(1728);
+  let tot = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < band || y < band || x >= w - band || y >= h - band) { count[bin[y * w + x]]++; tot++; }
+  const back = new Uint8Array(1728); // couleurs du fond, élargies aux nuances voisines
+  for (let c = 0; c < 1728; c++) if (count[c] > 0.004 * tot) {
+    const r = (c / 144) | 0, g = ((c / 12) | 0) % 12, b = c % 12;
+    for (const [dr, dg, db] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 1], [-1, -1, -1]]) {
+      const R = r + dr, G = g + dg, B = b + db;
+      if (R >= 0 && G >= 0 && B >= 0 && R < 12 && G < 12 && B < 12) back[R * 144 + G * 12 + B] = 1;
+    }
+  }
+  // fond = ces couleurs, reliées au bord de l'image ; le reste est de la carte (ses zones de même couleur comprises)
+  const lab = new Uint8Array(N), st = new Int32Array(N);
+  let n = 0;
+  const push = (i) => { if (!lab[i] && back[bin[i]]) { lab[i] = 1; st[n++] = i; } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (n) { const i = st[--n], x = i % w; if (x) push(i - 1); if (x < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < N - w) push(i + w); }
+  // retire les filets (2 px) puis garde la plus grande tache
+  const solid = new Uint8Array(N);
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+    const i = y * w + x;
+    if (!lab[i] && !lab[i - 2] && !lab[i + 2] && !lab[i - 2 * w] && !lab[i + 2 * w]) solid[i] = 1;
+  }
+  let big = null, bigN = 0;
+  for (let s = 0; s < N; s++) if (solid[s] === 1) {
+    n = 0; st[n++] = s; solid[s] = 2; let size = 0; const lo = new Int32Array(h).fill(w), hi = new Int32Array(h).fill(-1);
+    while (n) {
+      const i = st[--n], x = i % w, y = (i - x) / w; size++;
+      if (x < lo[y]) lo[y] = x; if (x > hi[y]) hi[y] = x;
+      for (const j of [i - 1, i + 1, i - w, i + w]) if (solid[j] === 1) { solid[j] = 2; st[n++] = j; }
+    }
+    if (size > bigN) { bigN = size; big = { lo, hi }; }
+  }
+  if (bigN < 0.03 * N || bigN > 0.85 * N) return null;
+  const pts = [];
+  for (let y = 0; y < h; y++) if (big.hi[y] >= 0) pts.push([big.lo[y] - 2, y], [big.hi[y] + 2, y]);
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); // enveloppe convexe
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => { const o = []; for (const p of list) { while (o.length > 1 && turn(o[o.length - 2], o[o.length - 1], p) <= 0) o.pop(); o.push(p); } o.pop(); return o; };
+  const hull = [...half(pts), ...half(pts.slice().reverse())];
+  if (hull.length < 4) return null;
+  // côtés de la carte : les quatre droites les plus longues de l'enveloppe (les coins arrondis sont ignorés)
+  const area2 = (c) => Math.abs(c.reduce((s, p, i) => { const r = c[(i + 1) % c.length]; return s + p[0] * r[1] - r[0] * p[1]; }, 0)) / 2;
+  const segs = hull.map((p, i) => { const r = hull[(i + 1) % hull.length]; return { a: Math.atan2(r[1] - p[1], r[0] - p[0]), L: dist(p, r), p, r }; });
+  const groups = []; // segments voisins presque alignés
+  for (const s of segs.slice().sort((x, y) => y.L - x.L)) {
+    const g = groups.find((t) => Math.abs(Math.atan2(Math.sin(t.a - s.a), Math.cos(t.a - s.a))) < 0.14);
+    if (g) { g.L += s.L; g.pts.push(s.p, s.r); } else groups.push({ a: s.a, L: s.L, pts: [s.p, s.r] });
+  }
+  const four = groups.sort((x, y) => y.L - x.L).slice(0, 4).sort((x, y) => x.a - y.a);
+  if (four.length < 4) return null;
+  const line = (g) => { // droite extérieure du côté : passe par ses deux points les plus éloignés
+    let u = g.pts[0], v = g.pts[1];
+    for (const s of g.pts) for (const t of g.pts) if (dist(s, t) > dist(u, v)) { u = s; v = t; }
+    return [u, v];
+  };
+  const L = four.map(line);
+  const meet = ([a, b], [c, d]) => {
+    const x1 = b[0] - a[0], y1 = b[1] - a[1], x2 = d[0] - c[0], y2 = d[1] - c[1], det = x1 * y2 - y1 * x2;
+    if (Math.abs(det) < 1e-6) return null;
+    const t = ((c[0] - a[0]) * y2 - (c[1] - a[1]) * x2) / det;
+    return [a[0] + t * x1, a[1] + t * y1];
+  };
+  const c = L.map((s, i) => meet(s, L[(i + 1) % 4]));
+  if (c.some((p) => !p || p[0] < -0.05 * w || p[1] < -0.05 * h || p[0] > 1.05 * w || p[1] > 1.05 * h)) return null;
+  const s = c.map((p, i) => dist(p, c[(i + 1) % 4]));
+  if (Math.min(s[0], s[2]) / Math.max(s[0], s[2]) < 0.55 || Math.min(s[1], s[3]) / Math.max(s[1], s[3]) < 0.55) return null; // forte perspective admise
+  const ratio = Math.max(s[0] + s[2], s[1] + s[3]) / Math.min(s[0] + s[2], s[1] + s[3]);
+  if (ratio < 1.12 || ratio > 1.75 || area2(hull) / area2(c) < 0.9) return null;
+  return orient(c);
+}
+
 /** Point à l'intérieur d'un quadrilatère convexe (marge m en pixels vers l'intérieur). */
 function insideQuad(q, p, m) {
   let sign = 0;

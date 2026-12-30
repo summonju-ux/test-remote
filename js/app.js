@@ -1,5 +1,5 @@
-import { searchCards, fetchCard, safeUrl, safeImage, largeImage, magicPrintByNumber } from './api.js';
-import { loadBase, analyze, recognize, photoSource, baseSize, baseError, setSize, editionsOf, SURE, MAYBE } from './recognizer.js';
+import { searchCards, fetchCard, safeUrl, safeImage, largeImage, magicSameArt } from './api.js';
+import { loadBase, analyze, recognize, photoSource, baseSize, baseError, setSize, editionsOf, fitQuad, SURE, MAYBE } from './recognizer.js';
 import { applyFr } from './fr-cards.js';
 import { startDemo } from './demo.js';
 import { $, esc, eur, today, withTimeout, GAME_LABEL, GAMES, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
@@ -164,9 +164,11 @@ const COLL_ICON = {
 const PRICES_AT_KEY = 'cardscan.pricesAt';
 let refreshing = false;
 function collPricesDate() {
+  // date du relevé le plus ancien parmi les cartes (pas celle de l'actualisation : le relevé peut dater de la veille)
+  let iso = '';
+  for (const it of state.collection) { const d = String(it.card.priceDate || '').slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!iso || d < iso)) iso = d; }
   const at = Number(localStorage.getItem(PRICES_AT_KEY)) || 0;
-  let iso = at ? new Date(at).toISOString().slice(0, 10) : '';
-  for (const it of state.collection) { const h = it.history?.[it.history.length - 1]; if (h?.d && h.d > iso) iso = h.d; }
+  if (!iso && at) iso = new Date(at).toISOString().slice(0, 10);
   if (!iso) return '';
   if (iso === today()) return 'cotes du jour';
   const [y, m, dd] = iso.split('-').map(Number);
@@ -971,7 +973,9 @@ function focusSearch(prefill) {
 // Reconnaissance sûre : vignette, nom, extension/n°, prix vedette, versions, « + Ajouter » et « Détails ».
 // Reconnaissance incertaine : carrousel de 2 à 4 candidates (extension + n°) et « Chercher par nom ».
 // Le scan continue derrière ; dès que l'utilisateur touche la feuille, elle est « épinglée » (scan et démo en pause).
-const peek = { cards: [], card: null, sure: false, byName: false, numberRead: '', numberOther: '', numberOtherKey: '', editions: false, noOtherArt: '', finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
+const peek = { cards: [], card: null, sure: false, byName: false, numberRead: '', numberOther: '', numberOtherKey: '', editions: false, noOtherArt: '',
+  pending: 0, doubt: false, replace: null, // pending : n° de recherche dont la série se lit encore ; doubt : série non confirmée ; replace : exemplaire à corriger
+  finish: null, pinned: false, touchedAt: 0, fail: false, ms: null, fresh: false, slamAt: 0, punch: false, punchAt: 0 };
 // fail : false | { why: 'nocard' | 'unknown' | 'error', msg?, other?: { game, name } } (carte d'un autre jeu reconnue)
 const PEEK_HOLD_MS = 3000; // pause du scan après un geste sur la feuille de résultat
 // durées des mouvements de la feuille (css/style.css : peek-slam, price-punch ; js : countUp)
@@ -1038,39 +1042,41 @@ function renderPeek() {
     const confirm = !peek.sure && peek.cards.length === 1; // une seule candidate, pas assez ressemblante pour être sûre
     const found = peek.sure && Number.isFinite(peek.ms)
       ? `<p class="peek__found${slam ? ' is-new' : ''}">Carte <b>trouvée</b></p>` : '';
-    if (peek.punch && !c.light && Number.isFinite(price)) { peek.punch = false; peek.punchAt = now; } // le prix frappe dès qu'il est connu
-    const punch = !c.light && Number.isFinite(price) && now - peek.punchAt < PUNCH_MS;
+    const wait = !!peek.pending; // série en cours de lecture : ni série ni prix provisoires affichés comme sûrs
+    if (peek.punch && !wait && !c.light && Number.isFinite(price)) { peek.punch = false; peek.punchAt = now; } // le prix frappe dès qu'il est connu
+    const punch = !wait && !c.light && Number.isFinite(price) && now - peek.punchAt < PUNCH_MS;
     el.innerHTML = `<div class="peek${slam ? ' is-new' : ''}">${close}${found}
       <div class="peek__main">
         <button type="button" class="peek__thumbbtn" data-peek-detail tabindex="-1" aria-hidden="true">${peekThumb(c, 'peek__thumb')}</button>
         <div class="peek__meta">
-          <p class="peek__eyebrow">${peek.sure ? (peek.byName ? 'Reconnue par son nom' : 'Carte reconnue') : confirm ? 'À confirmer' : 'Votre choix'}${item ? ` <span class="tag tag--up">×${item.qty} en collection</span>` : ''}</p>
+          <p class="peek__eyebrow">${wait ? 'Lecture de la série…' : peek.doubt ? 'Série à vérifier' : peek.sure ? (peek.byName ? 'Reconnue par son nom' : 'Carte reconnue') : confirm ? 'À confirmer' : 'Votre choix'}${item ? ` <span class="tag tag--up">×${item.qty} en collection</span>` : ''}</p>
           <h2 class="peek__name" id="peek-name">${esc(mainName(c)).replace(/([.\-/])(?=\S)/g, '$1<wbr>')}</h2>
           ${origLine(c, 'alt-name')}
-          <p class="peek__set">${setLine(c)}</p>
-          ${peek.numberRead && keyOf(c) === peek.numberKey ? `<p class="peek__read">${ICON.check || ''}Édition confirmée : n° ${esc(peek.numberRead)} lu sur la carte</p>` : ''}
+          <p class="peek__set">${wait ? 'Cette illustration existe dans plusieurs séries' : setLine(c)}</p>
+          ${peek.numberRead && keyOf(c) === peek.numberKey ? `<p class="peek__read">${ICON.check || ''}Série confirmée : n° ${esc(peek.numberRead)}</p>` : ''}
           ${peek.numberOther && keyOf(c) === peek.numberOtherKey ? `<p class="peek__read peek__read--warn">Le numéro imprimé sur la carte n'est pas le n° ${esc(c.number || '')} : même illustration, mais autre édition (promo, McDonald's, série récente…) pas encore dans notre base. Série et prix à vérifier.</p>` : ''}
-          <p class="peek__price price price--lg price--gold${punch ? ' is-punch' : ''}">${c.priceFail ? '<span class="peek__loading">Prix indisponible</span> <button type="button" class="peek__retry" data-peek-retry>Réessayer</button>' : c.light ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small> ' : ''}${punch ? `<span class="peek__amount" data-v="${price}" aria-hidden="true">${eur(price)}</span><span class="visually-hidden">${eur(price)}</span>` : eur(price)}${staleTag(c)}`}</p>
-          ${serieLine(c, item)}
+          <p class="peek__price price price--lg price--gold${punch ? ' is-punch' : ''}">${c.priceFail ? '<span class="peek__loading">Prix indisponible</span> <button type="button" class="peek__retry" data-peek-retry>Réessayer</button>' : c.light || wait ? '<span class="peek__loading">Prix…</span>' : `${c.priceFrom ? '<small class="from">dès</small> ' : ''}${punch ? `<span class="peek__amount" data-v="${price}" aria-hidden="true">${eur(price)}</span><span class="visually-hidden">${eur(price)}</span>` : eur(price)}${staleTag(c)}`}</p>
+          ${wait ? '' : serieLine(c, item)}
         </div>
       </div>
-      ${fins.length >= 2 ? `<p class="visually-hidden" id="peek-vlabel">Version de la carte</p>${versionPicker(fins, chosenFin, 'data-peek-finish', 'peek-vlabel')}` : ''}
+      ${fins.length >= 2 && !wait ? `<p class="visually-hidden" id="peek-vlabel">Version de la carte</p>${versionPicker(fins, chosenFin, 'data-peek-finish', 'peek-vlabel')}` : ''}
       <div class="peek__actions">
         <button type="button" class="btn" data-peek-detail aria-describedby="peek-name">Détails</button>
-        <button type="button" class="btn primary" data-peek-add aria-describedby="peek-name">${ICON.plus}Ajouter</button>
+        <button type="button" class="btn primary" data-peek-add aria-describedby="peek-name">${peek.replace ? 'Corriger' : `${ICON.plus}Ajouter`}</button>
       </div>
       ${!peek.sure && peek.cards.length > 1 ? '<button type="button" class="peek__link" data-peek-back>‹ Autres possibilités</button>' : ''}
       ${peek.sure && peek.byName && peek.cards.length > 1 ? `<button type="button" class="peek__link" data-peek-back>Autre édition ? ${peek.cards.length === 2 ? 'Voir l\'autre' : `Voir les ${peek.cards.length - 1} autres`}</button>` : ''}
       ${confirm ? '<button type="button" class="peek__link" data-peek-search>Ce n\'est pas elle ? Chercher par nom</button>' : ''}
-      ${c.game === 'yugioh' || peek.editions ? '' : peek.noOtherArt === keyOf(c) ? `<p class="peek__text">Aucune autre série avec cette illustration dans notre base. <a href="${esc(safeUrl(c.cardmarketUrl, c))}" target="_blank" rel="noopener noreferrer">Voir toutes les éditions sur Cardmarket</a></p>` : '<button type="button" class="peek__link" data-peek-editions>Même illustration, autre série ?</button>'}
+      ${c.game === 'yugioh' || peek.editions || wait ? '' : peek.noOtherArt === keyOf(c) ? `<p class="peek__text">Aucune autre série avec cette illustration dans notre base. <a href="${esc(safeUrl(c.cardmarketUrl, c))}" target="_blank" rel="noopener noreferrer">Voir toutes les éditions sur Cardmarket</a></p>` : '<button type="button" class="peek__link" data-peek-editions>Même illustration, autre série ?</button>'}
     </div>`;
   } else {
     el.innerHTML = `<div class="peek peek--pick${slam ? ' is-new' : ''}">${close}
-      <p class="peek__q" id="peek-q">${peek.editions ? 'Quelle série ?' : peek.byName ? 'Quelle édition ?' : 'Laquelle est-ce ?'}</p>${peek.editions ? '<p class="peek__text">Même illustration, imprimée dans plusieurs séries : touchez celle de votre carte (code et numéro en bas à gauche).</p>' : ''}
+      <p class="peek__q" id="peek-q">${peek.editions ? 'Quelle série ?' : peek.byName ? 'Quelle édition ?' : 'Laquelle est-ce ?'}</p>${peek.editions ? '<p class="peek__text">Même illustration, imprimée dans plusieurs séries : touchez celle de votre carte. Le numéro est imprimé en bas de la carte.</p>' : ''}
       <ul class="peek__carousel" aria-labelledby="peek-q">${peek.cards.map((c, i) => `<li><button type="button" class="cand" data-cand="${i}">
           ${peekThumb(c, 'cand__img')}
-          <span class="cand__code">${esc(c.setCode || c.set || '')}${c.number ? ` · ${esc(c.number)}` : ''}</span>
-          <span class="cand__name">${esc(mainName(c))}</span>${peek.editions && i === 0 ? '<span class="cand__tag">Reconnue</span>' : ''}
+          <span class="cand__code">${esc(c.set || c.setCode || '')}</span>
+          ${c.number ? `<span class="cand__num">${c.priceFrom ? '' : 'n° '}${esc(c.number)}</span>` : ''}
+          <span class="cand__name">${esc(mainName(c))}</span>${peek.editions && peek.manual && i === 0 ? '<span class="cand__tag">Affichée</span>' : ''}
           <span class="cand__price price price--sm">${c.priceFail ? '—' : c.light ? '…' : eur(c.mainPrice)}</span>
         </button></li>`).join('')}</ul>
       ${peek.editions && peek.cards[0] ? `<a class="peek__link" href="${esc(safeUrl(peek.cards[0].cardmarketUrl, peek.cards[0]))}" target="_blank" rel="noopener noreferrer">Série absente ? Voir sur Cardmarket</a>` : '<button type="button" class="peek__link" data-peek-search>Aucune de ces cartes ? Chercher par nom</button>'}
@@ -1123,7 +1129,7 @@ function focusKeyPeek(el) {
 function showPeek(cards, { sure, ms = null, byName = false, numberRead = '' }) {
   const prev = peek.card || peek.cards[0];
   peek.fresh = !(prev && cards[0] && keyOf(prev) === keyOf(cards[0]) && peek.sure === sure);
-  peek.cards = cards; peek.sure = sure; peek.byName = byName; peek.numberRead = numberRead; peek.numberOther = ''; peek.numberOtherKey = ''; peek.editions = false; peek.fail = false; peek.finish = null; peek.ms = ms;
+  peek.cards = cards; peek.sure = sure; peek.byName = byName; peek.numberRead = numberRead; peek.numberOther = ''; peek.numberOtherKey = ''; peek.editions = false; peek.pending = 0; peek.doubt = false; peek.replace = null; peek.fail = false; peek.finish = null; peek.ms = ms;
   peek.card = sure || cards.length === 1 ? cards[0] : null; // une seule candidate : affichée, marquée « À confirmer »
   if (WIDE.matches) renderScanKpis(); // base du jeu chargée : la série la plus avancée peut s'afficher
   if (peek.fresh) peek.slamAt = performance.now();
@@ -1133,7 +1139,7 @@ function showPeek(cards, { sure, ms = null, byName = false, numberRead = '' }) {
 }
 function showPeekFail(fail = { why: 'unknown' }) {
   const same = JSON.stringify(peek.fail) === JSON.stringify(fail);
-  peek.cards = []; peek.card = null; peek.fail = fail;
+  peek.cards = []; peek.card = null; peek.fail = fail; peek.pending = 0; peek.doubt = false; peek.replace = null;
   if (!same) peek.slamAt = performance.now();
   photoDone(false);
   renderPeek();
@@ -1143,7 +1149,7 @@ function showPeekFail(fail = { why: 'unknown' }) {
 function closePeek({ restoreFocus = false } = {}) {
   const had = !$('#scan-sheet').hidden;
   const inside = $('#scan-sheet').contains(document.activeElement);
-  peek.cards = []; peek.card = null; peek.fail = false; peek.finish = null;
+  peek.cards = []; peek.card = null; peek.fail = false; peek.finish = null; peek.pending = 0; peek.doubt = false; peek.replace = null;
   if (peek.pinned) { peek.pinned = false; if (!$('#detail').open) state.demoCtl?.resume(); }
   renderPeek();
   if (had && (inside || restoreFocus)) (shutterOff() ? $('#btn-find') : $('#btn-scan')).focus({ preventScroll: true });
@@ -1164,6 +1170,9 @@ function replaceCard(old, full) {
   const was = peek.cards.length;
   peek.cards = peek.cards.map((c) => (c === old || keyOf(c) === k ? full : c));
   if (peek.card && keyOf(peek.card) === k) peek.card = full;
+  // ajoutée avant l'arrivée de son prix : l'exemplaire de la collection est complété
+  const it = !full.light && !full.priceFail && findItem(full);
+  if (it && it.card.light) { it.card = full; pushHistory(it, full.mainPrice); saveCollection(); }
   if (was) renderPeek();
 }
 
@@ -1180,16 +1189,21 @@ async function loadPrice(c, fr, game = c.game, seq = state.searchSeq) {
   }
 }
 
+// recherche -> exemplaire ajouté avant que sa série soit lue (corrigé ensuite, voir settleEdition)
+const addedPending = new Map();
 function peekAdd() {
   const c = peek.card;
   if (!c) return;
+  const rep = peek.replace;
+  if (rep) undoAdd(rep.card, false); // série corrigée après l'ajout : l'exemplaire provisoire est remplacé
   const wasNew = !findItem(c);
   const fin = peek.finish ?? defaultFinish(c);
   const extra = { ...(fin ? { finish: fin } : {}), ...(c.printLang ? { lang: c.printLang } : {}) }; // impression reconnue (ex. française)
   addToCollection(c, extra);
   emit('card:added', { card: c, extra, source: 'scan' });
+  if (peek.pending) { addedPending.set(peek.pending, { card: c, extra: c.printLang ? { lang: c.printLang } : {} }); if (addedPending.size > 20) addedPending.delete(addedPending.keys().next().value); }
   if (!state.demo) navigator.vibrate?.(40);
-  toast(`Ajoutée : ${mainName(c)}`, { tone: 'success', action: 'Annuler', onAction: () => undoAdd(c, wasNew) });
+  toast(`${rep ? 'Série corrigée' : peek.pending ? 'Ajoutée, série en cours de lecture' : 'Ajoutée'} : ${mainName(c)}`, { tone: 'success', action: 'Annuler', onAction: () => undoAdd(c, wasNew) });
   setStatus(`Ajoutée${state.demo ? ' (démo, rien n\'est enregistré)' : ' à la collection'} : ${mainName(c)}. Montrez la carte suivante.`);
   closePeek({ restoreFocus: true });
 }
@@ -1231,28 +1245,41 @@ $('#scan-sheet').addEventListener('click', (e) => {
  * Séries qui reprennent la même illustration que la carte affichée (promos, collections McDonald's, rééditions) :
  * choix de la bonne série, la carte affichée en tête. Aucune : on le dit, avec le lien Cardmarket.
  */
-const EDITIONS_MAX = 24;
+const EDITIONS_MAX = 24, MAGIC_MAX = 60;
+/** Cartes de la base (ou de Scryfall pour Magic) qui ont la même illustration que `c`, sans `c`. */
+async function sameArtCards(c) {
+  const game = c.game || state.game;
+  const fr = c.printLang === 'fr' ? { printLang: 'fr', nameFr: c.nameFr } : {};
+  if (game === 'magic') return (await magicSameArt(c.name, c.id)).filter((x) => x.id !== c.id).slice(0, MAGIC_MAX);
+  return (await editionsOf(game, c.name, c.id)).filter((e) => e.same && e.meta[0] !== c.id).slice(0, EDITIONS_MAX - 1)
+    .map((e) => Object.assign(cardFromMeta(game, e.meta), fr));
+}
 async function showEditions() {
   const c = peek.card;
   if (!c) return;
-  const game = c.game || state.game;
-  const eds = (await editionsOf(game, c.name, c.id)).filter((e) => e.same && e.meta[0] !== c.id).slice(0, EDITIONS_MAX - 1);
-  if (peek.card !== c) return;
-  if (!eds.length) {
-    peek.noOtherArt = keyOf(c); renderPeek();
-    setStatus(`Aucune autre série avec cette illustration dans notre base : les éditions récentes ou promos sont sur Cardmarket.`);
+  let others;
+  try { others = await sameArtCards(c); } catch (e) {
+    console.warn(e);
+    setStatus('Les autres séries n\'ont pas pu être chargées. Réessayez dans un instant.');
     return;
   }
+  if (peek.card !== c) return;
+  if (!others.length) {
+    peek.noOtherArt = keyOf(c); renderPeek();
+    setStatus('Aucune autre série avec cette illustration dans notre base : les éditions récentes ou promos sont sur Cardmarket.');
+    return;
+  }
+  await chooseSeries([c, ...others], { manual: true });
+}
+/** « Quelle série ? » : choix de l'utilisateur parmi des cartes de même illustration ; va chercher les prix manquants. */
+async function chooseSeries(list, { manual = false, replace = null, say = '' } = {}) {
   const seq = ++state.searchSeq;
-  const fr = c.printLang === 'fr' ? { printLang: 'fr', nameFr: c.nameFr } : {};
-  const others = eds.map((e) => Object.assign(cardFromMeta(game, e.meta), fr));
-  const list = [c, ...others];
   state.results = list;
-  peek.cards = list; peek.card = null; peek.finish = null; peek.sure = false; peek.byName = true; peek.editions = true;
+  Object.assign(peek, { cards: list, card: null, finish: null, sure: false, byName: true, editions: true, manual, pending: 0, doubt: false, replace, fail: false, numberRead: '', numberOther: '', ms: null });
   renderPeek();
-  $('#scan-sheet [data-cand]')?.focus();
-  setStatus(`${list.length} séries avec cette illustration : touchez celle de votre carte.`);
-  await Promise.all(others.map((e) => loadPrice(e, null, game, seq)));
+  if (manual) $('#scan-sheet [data-cand]')?.focus();
+  setStatus(say || `${list.length} séries avec cette illustration : touchez celle de votre carte.`);
+  await Promise.all(list.filter((c) => c.light).map((c) => loadPrice(c, c.fr0 || null, c.game, seq)));
 }
 
 /* ---------------- Caméra & scan ---------------- */
@@ -1703,7 +1730,7 @@ async function showMatches(matches, { auto, ms, confident = isConfident(matches)
   state.results = cands; state.resultsNotice = '';
   // une seule annonce (lecteur d'écran) : la feuille n'est pas une région live, le message d'état dit tout
   const where = WIDE.matches ? 'à droite' : 'en bas';
-  setStatus(byName ? `Reconnue par son nom : ${mainName(cands[0])}.${cands.length > 1 ? ' Autre édition ? Voir la fiche ${where}.' : ' Ajouter ou Détails dans la fiche ${where}.'}`
+  setStatus(byName ? `Reconnue par son nom : ${mainName(cands[0])}.${cands.length > 1 ? ` Autre édition ? Voir la fiche ${where}.` : ` Ajouter ou Détails dans la fiche ${where}.`}`
     : sure ? `Reconnue : ${mainName(cands[0])}. Ajouter ou Détails dans la fiche ${where}.`
     : cands.length === 1 ? `À confirmer : ${mainName(cands[0])}. Vérifiez la carte dans la fiche ${where}.`
       : `${cands.length} cartes possibles : touchez la bonne dans la fiche ${where}.`);
@@ -1711,100 +1738,137 @@ async function showMatches(matches, { auto, ms, confident = isConfident(matches)
   $('#results').innerHTML = '';
   showPeek(cands, { sure, ms, byName: !!byName });
   if (sure && !state.demo) navigator.vibrate?.(60);
-  // même illustration dans plusieurs éditions : le numéro imprimé en bas de la carte départage (en arrière-plan)
-  const editions = byName ? good.slice(0, 12) : good.filter((m) => m.meta[1] === good[0].meta[1]).slice(0, 12);
-  // Magic : une seule impression par illustration dans la base, le numéro désigne la réimpression exacte
-  if ((editions.length > 1 || game === 'magic' || (game === 'pokemon' && !auto)) && src && Array.isArray(quad)) refineEdition({ editions, game, seq, src, quad, ms, byName: !!byName, sure, max: cands.length }).catch((e) => console.warn(e));
+  settleEdition({ good, cands, game, seq, src, quad, ms, byName: !!byName, sure, auto }).catch((e) => { console.warn(e); if (peek.pending === seq) { peek.pending = 0; peek.doubt = true; renderPeek(); } });
   // prix (en parallèle, 15 s au plus)
   await Promise.all(cands.map((c, i) => loadPrice(c, good[i].fr, game, seq)));
 }
 
+/** Magic : code d'extension (« C21 ») lu à côté du numéro, pour départager deux impressions de même numéro. */
+const codeRead = (c, text) => !!c.setCode && c.setCode.length >= 3 && new RegExp(`(^|[^A-Z0-9])${c.setCode}([^A-Z0-9]|EN|FR|$)`).test(text);
+
 /**
- * Lit le numéro imprimé sur la carte (« 215/193 », « 0160 », « OP01-001 ») et remet en tête l'édition qui porte
- * ce numéro. La fiche déjà affichée est mise à jour ; les prix déjà chargés sont gardés.
+ * Série exacte d'une carte reconnue. La même illustration est souvent réimprimée : tant que le numéro imprimé n'a
+ * pas désigné une seule édition, la fiche dit « Lecture de la série… » sans prix. Ensuite : série confirmée, ou
+ * choix « Quelle série ? » (jamais une série devinée présentée comme sûre). Une carte ajoutée entre-temps est corrigée.
  */
-async function refineEdition({ editions, game, seq, src, quad, ms, byName, sure, max }) {
-  let lib;
-  try { lib = await ocrLib(); } catch { return; }
-  if (!lib.readsNumber(game)) return;
-  const k = src.k || 1;
-  const metas = editions.map((m) => m.meta);
-  // lectures successives jusqu'à un numéro qui désigne une édition (Magic : tout numéro sûr, cherché ensuite chez Scryfall)
-  const done = (nums) => lib.pickByNumber(game, metas, nums).length > 0;
-  // Pokémon, une seule édition dans la base (photo ou scan manuel) : on lit quand même le numéro (2 lectures), pour repérer une
-  // réimpression absente de la base (promo McDonald's, série trop récente) qui reprend la même illustration
-  const single = editions.length === 1 && game === 'pokemon';
-  const r = await lib.readNumber({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]), game, done, ...(single ? { passes: 2 } : {}) });
-  const hit = lib.pickByNumber(game, metas, r.numbers);
-  dbg({ num: `Numéro lu : ${r.numbers.slice(0, 6).join(', ') || '—'} → ${hit.length ? hit.map((i) => `${editions[i].meta[2]} ${editions[i].meta[3]}`).join(' / ') : 'aucune édition'} · ${Math.round(r.ms)} ms` });
-  if (DEBUG) console.log('[numéro]', r.numbers, `«${r.text}»`, hit);
-  if (seq !== state.searchSeq || game !== state.game) return;
+async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, sure, auto }) {
+  if (state.demo || game === 'yugioh') return; // Yu-Gi-Oh! : une fiche par carte, l'édition se choisit dans la fiche
+  const best = good[0], first = cands[0], canRead = !!src && Array.isArray(quad);
+  const sameName = byName ? good.slice(0, 12) : good.filter((m) => m.meta[1] === best.meta[1]).slice(0, 12);
+  const sib = game === 'magic' || !sure ? [] : (await editionsOf(game, best.meta[1], best.meta[0])).filter((e) => e.same && e.meta[0] !== best.meta[0]);
+  const ids = new Set(sameName.map((m) => m.meta[0]));
+  const pool = [...sameName, ...sib.filter((e) => !ids.has(e.meta[0])).slice(0, EDITIONS_MAX).map((e) => ({ meta: e.meta, score: best.score }))];
+  // séries possibles : même illustration ; nom lu sur la carte : versions presque aussi ressemblantes
+  const sibIds = new Set(sib.map((e) => e.meta[0]));
+  const maybe = pool.filter((m) => m === best || sibIds.has(m.meta[0]) || (byName ? m.score <= best.score + GAP_OK : m.score <= best.score + 6));
+  const unclear = game === 'magic' ? sure : sure && maybe.length > 1;
+  const alive = () => seq === state.searchSeq && game === state.game && peek.cards.length > 0;
+  if (seq !== state.searchSeq) return;
+  if (unclear && peek.cards.length) { peek.pending = seq; renderPeek(); setStatus(`${mainName(first)} reconnue. Lecture de la série imprimée sur la carte…`); }
+  if (!unclear && pool.length < 2 && !(game === 'pokemon' && !auto)) return;
+
+  const prints = game === 'magic' && sure ? magicSameArt(best.meta[1], best.meta[0]).catch((e) => (console.warn(e), null)) : null;
+  const metas = pool.map((m) => m.meta);
+  let numbers = [], text = '', hit = [];
+  if (canRead) {
+    let lib = null;
+    try { lib = await ocrLib(); } catch { /* module de lecture indisponible : choix à la main */ }
+    if (lib?.readsNumber(game)) {
+      const k = src.k || 1;
+      const done = (nums) => (game === 'magic' ? nums.some((n) => !n.startsWith('~')) : lib.pickByNumber(game, metas, nums).length === 1);
+      const r = await lib.readNumber({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]), game, done, ...(pool.length === 1 && game === 'pokemon' ? { passes: 3 } : {}) })
+        .catch((e) => (console.warn(e), { numbers: [], text: '', ms: 0 }));
+      numbers = r.numbers; text = r.text;
+      hit = game === 'magic' ? [] : lib.pickByNumber(game, metas, numbers);
+      dbg({ num: `Numéro lu : ${numbers.slice(0, 6).join(', ') || '—'} → ${hit.length ? hit.map((i) => `${metas[i][2]} ${metas[i][3]}`).join(' / ') : 'aucune édition'} · ${Math.round(r.ms)} ms` });
+      if (DEBUG) console.log('[numéro]', numbers, `«${text}»`, hit);
+    }
+  }
   const label = (n) => String(n || '').replace(/\s*\(.*\)$/, '');
-  // le numéro lu est celui de la carte déjà en tête : édition confirmée
-  if (hit.length === 1 && hit[0] === 0) {
-    const first = peek.cards[0];
-    if (first && keyOf(first) === keyOf(applyFr(cardFromMeta(game, editions[0].meta), editions[0].fr))) {
-      peek.numberKey = keyOf(first); peek.numberRead = label(editions[0].meta[3]);
-      if (peek.cards.length === 1 || peek.sure) { peek.sure = true; peek.card = first; }
-      renderPeek();
-    }
-    return;
-  }
-  if (!hit.length && game === 'magic') { // réimpression absente de la base : impression exacte chez Scryfall
-    const card = await magicPrintByNumber(editions[0].meta[1], editions[0].meta[0], r.numbers).catch(() => null);
-    if (!card || seq !== state.searchSeq || game !== state.game) return;
-    const was = peek.card && keyOf(peek.card);
-    const cands = [card, ...peek.cards.filter((c) => keyOf(c) !== keyOf(card))].slice(0, Math.max(max, 1));
-    state.results = cands;
-    peek.numberKey = keyOf(card);
-    showPeek(cands, { sure: true, ms, byName, numberRead: card.number });
-    setStatus(`${was && was !== keyOf(card) ? 'Édition corrigée' : 'Édition confirmée'} par le numéro lu sur la carte : ${mainName(card)}, ${card.set} n° ${card.number}.`);
-    return;
-  }
-  if (!hit.length && game === 'pokemon') {
-    const other = foreignNumber(metas, r.numbers);
-    const first = peek.cards[0];
-    if (other && first && keyOf(first) === keyOf(applyFr(cardFromMeta(game, editions[0].meta), editions[0].fr))) {
-      peek.numberOther = other; peek.numberOtherKey = keyOf(first); peek.sure = false;
-      renderPeek();
-      setStatus(`Le numéro imprimé n'est pas celui de ${first.set} n° ${first.number} : cette édition n'est pas encore dans notre base, vérifiez la série et le prix avant d'ajouter.`);
-    }
-    return;
-  }
-  if (!hit.length || hit.length === editions.length) return;
-  const order = [...hit, ...editions.map((_, i) => i).filter((i) => !hit.includes(i))].map((i) => editions[i]);
-  const have = new Map(peek.cards.map((c) => [keyOf(c), c]));
-  const fresh = [];
-  const cands = order.slice(0, Math.max(max, hit.length)).map((m) => {
+  const cardOf = (m) => {
+    const had = cands.find((c) => c.id === m.meta[0]);
+    const now = had && peek.cards.find((c) => keyOf(c) === keyOf(had));
+    if (now || had) return now || had;
     const c = applyFr(cardFromMeta(game, m.meta), m.fr);
-    if (have.has(keyOf(c))) return have.get(keyOf(c));
-    fresh.push([c, m.fr]);
+    if (first.printLang === 'fr' && !m.fr) Object.assign(c, { printLang: 'fr', nameFr: first.nameFr });
     return c;
-  });
-  const first = cands[0];
-  const was = peek.card && keyOf(peek.card);
-  state.results = cands;
-  peek.numberKey = keyOf(first);
-  showPeek(cands, { sure: hit.length === 1 || sure, ms, byName, numberRead: editions[hit[0]].meta[3] });
-  if (hit.length === 1) setStatus(`${was && was !== keyOf(first) ? 'Édition corrigée' : 'Édition confirmée'} par le numéro lu sur la carte : ${mainName(first)}, ${first.set} n° ${first.number}.`);
-  await Promise.all(fresh.map(([c, fr]) => loadPrice(c, fr, game, seq)));
+  };
+
+  let list, one = null; // séries encore possibles, ou la seule qui convient
+  if (game === 'magic') {
+    const all = (await prints) || [];
+    const heads = new Set(numbers.filter((n) => !n.startsWith('~')).map((n) => n.split('/')[0]));
+    let m = all.filter((c) => heads.has(String(c.number || '').toUpperCase().replace(/^0+(?=\d)/, '')));
+    if (m.length > 1) { const w = m.filter((c) => codeRead(c, text)); if (w.length) m = w; }
+    if (m.length === 1) [one] = m;
+    else if (all.length === 1) [one] = all;
+    list = m.length ? m : all;
+  } else {
+    if (hit.length === 1) one = cardOf(pool[hit[0]]);
+    list = (hit.length ? hit.map((i) => pool[i]) : maybe).map(cardOf);
+  }
+
+  const added = addedPending.get(seq);
+  if (added) { // déjà dans la collection : l'exemplaire provisoire est corrigé, ou la série est demandée
+    addedPending.delete(seq);
+    if (!findItem(added.card)) return; // ajout annulé entre-temps
+    if (one) {
+      if (keyOf(one) === keyOf(added.card)) return;
+      const full = one.light ? await withTimeout(refreshCard(one), 15000).catch(() => null) : one;
+      const card = full || one;
+      undoAdd(added.card, false);
+      addToCollection(card, added.extra);
+      emit('card:added', { card, extra: added.extra, source: 'scan' });
+      toast(`Série corrigée : ${mainName(card)}, ${card.set}${card.number ? ` n° ${card.number}` : ''}`, { tone: 'success' });
+    } else if (list.length > 1) {
+      toast(`${mainName(added.card)} : série à vérifier`, { action: 'Choisir', onAction: () => chooseSeries([added.card, ...list.filter((c) => keyOf(c) !== keyOf(added.card))].slice(0, MAGIC_MAX), { replace: added }).catch((e) => console.warn(e)) });
+    }
+    return;
+  }
+  if (!alive()) return; // fiche fermée, ou carte suivante déjà affichée
+
+  if (one) {
+    const was = keyOf(first), same = keyOf(one) === was;
+    const cardsNow = [one, ...peek.cards.filter((c) => keyOf(c) !== keyOf(one))].slice(0, Math.max(cands.length, 1));
+    state.results = cardsNow;
+    showPeek(cardsNow, { sure: true, ms, byName, numberRead: numbers.length ? label(one.number) || ' ' : '' });
+    peek.numberKey = keyOf(one); renderPeek();
+    setStatus(`Série ${same ? 'confirmée' : 'corrigée'} : ${mainName(one)}, ${one.set}${one.number ? ` n° ${one.number}` : ''}.`);
+    if (one.light && !same) await loadPrice(one, null, game, seq);
+    return;
+  }
+  if (game === 'pokemon' && !hit.length) {
+    const other = foreignNumber(metas, text);
+    if (other && peek.cards[0] && keyOf(peek.cards[0]) === keyOf(first)) {
+      peek.numberOther = other; peek.numberOtherKey = keyOf(first); peek.sure = false; peek.doubt = true; peek.pending = 0;
+      peek.card = peek.cards[0]; renderPeek();
+      setStatus(`Le numéro imprimé n'est pas celui de ${first.set} n° ${first.number} : cette édition n'est pas encore dans notre base, vérifiez la série et le prix avant d'ajouter.`);
+      return;
+    }
+  }
+  if (!unclear) return;
+  if (list.length > 1) { await chooseSeries(list.slice(0, MAGIC_MAX), { say: `${mainName(first)} : ${list.length} séries possibles, le numéro n'a pas pu les départager. Touchez la vôtre.` }); return; }
+  peek.pending = 0; peek.doubt = true; renderPeek(); // impressions introuvables (hors ligne…) : dit clairement
+  setStatus(`${mainName(first)} reconnue, mais la série n'a pas pu être vérifiée.`);
 }
 
 /**
- * Numéro moderne « 003/018 » lu sur la carte (barre lue ou non : « ~003015 ») qui ne ressemble à aucun des numéros
- * des éditions candidates (au moins 3 chiffres sur 6 différents, pour ne pas prendre une erreur de lecture pour une
- * autre édition). Renvoie « 003/018 » ou ''.
+ * Numéro moderne complet « 003/018 » (ou « 003018 », barre non lue) lu sur la carte et qui ne ressemble à aucun des
+ * numéros des éditions candidates (au moins 3 chiffres sur 6 différents : une erreur de lecture n'est pas une autre
+ * édition). text : lectures séparées par « | ». Renvoie '' sinon.
  */
-function foreignNumber(metas, numbers) {
+function foreignNumber(metas, text) {
   const six = (n) => { const m = String(n || '').replace(/\s*\(.*\)$/, '').match(/^(\d{1,3})\/(\d{2,3})$/); return m ? m[1].padStart(3, '0') + m[2].padStart(3, '0') : null; };
   if (metas.some((m) => !six(m[3]))) return ''; // numéros spéciaux (TG12/TG30, SWSH046…) : on ne compare pas
-  // sans barre lue : seulement « 0xxxxx » (numéro < 100 complété de zéros) ; la barre lue 1 ou 7 donne aussi 6 chiffres
-  const read = numbers.map((n) => (n.startsWith('~') ? (/^~0\d{5}$/.test(n) ? n.slice(1) : null) : six(n))).filter(Boolean)
-    .filter((x) => Number(x.slice(0, 3)) > 0 && Number(x.slice(3)) >= 10);
-  const forms = metas.flatMap((m) => { const [a, t] = String(m[3]).replace(/\s*\(.*\)$/, '').split('/'); return [six(m[3]), ...['', '1', '7'].map((x) => `${a}${x}${t}`)]; });
-  const far = (a, b) => a.length !== b.length || [...a].filter((ch, i) => ch !== b[i]).length >= 3;
-  const hit = read.find((x) => forms.every((o) => far(x, o)));
-  return hit ? `${hit.slice(0, 3)}/${hit.slice(3)}` : '';
+  const own = metas.map((m) => six(m[3]));
+  const far = (a, b) => [...a].filter((ch, i) => ch !== b[i]).length >= 3;
+  const seen = new Map();
+  for (const pass of String(text || '').split(' | ')) {
+    const reads = [...pass.matchAll(/(?<!\d)(\d{3})\s?\/\s?(\d{3})(?!\d)/g)].map((m) => m[1] + m[2]).concat([...pass.matchAll(/(?<!\d)(0(?!20[0-2])\d{5})(?!\d)/g)].map((m) => m[1])); // « ©2021 » n'est pas un numéro
+    if (reads.some((x) => own.some((o) => !far(x, o)))) return '';
+    for (const x of new Set(reads.filter((r) => Number(r.slice(0, 3)) > 0 && Number(r.slice(3)) >= 10).map((r) => r.slice(0, 3)))) seen.set(x, (seen.get(x) || 0) + 1);
+  }
+  return [...seen].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
 
 /* ---------- Lecture du nom imprimé (2e méthode de reconnaissance, js/ocr.js) ---------- */
@@ -1937,6 +2001,7 @@ async function scanOnce({ auto = false } = {}) {
     scan.blackAt = 0; scan.blackSaid = false;
     const matches = await recognize(game, a.hashes);
     const ms = performance.now() - t0; // temps réel de reconnaissance de cette image
+    if (matches[0]?.score <= MAYBE && a.quad) a.quad = await fitQuad(game, a, matches[0].meta[0]);
     if (game !== state.game) return; // jeu changé pendant l'analyse
     const best = matches[0];
     const gap = nameGap(matches);
@@ -1972,6 +2037,7 @@ async function scanOnce({ auto = false } = {}) {
       return;
     }
     // déclencheur : empreinte, puis lecture du nom si besoin (image figée : la vidéo continue pendant la lecture)
+    state.searchSeq++; // déclencheur : une lecture en cours pour la carte précédente ne doit plus rien afficher
     const still = frozen(src), rect = frameInVideo(src);
     scan.lastPhoto = { hashes: a.hashes, quad: a.quad, ms, t: Date.now(), src: still, rect };
     await decide({ matches, confident, hashes: a.hashes, quad: a.quad, src: still, rect, game, ms });
@@ -2216,6 +2282,7 @@ async function scanFile(file) {
   if (!file) return;
   setStatus('Analyse de la photo…');
   closePeek();
+  state.searchSeq++; // une lecture en cours pour la photo précédente ne doit plus rien afficher
   const seq = ++photoSeq, alive = () => seq === photoSeq;
   try {
     // décodage sûr sur mobile : orientation EXIF, HEIC illisible signalé, photo réduite (limite des canvas iOS)
@@ -2234,6 +2301,7 @@ async function scanFile(file) {
       throw new Error('La photo semble entièrement noire : le téléphone ne l\'a pas transmise correctement. Réessayez, ou choisissez-la depuis la galerie.');
     }
     const matches = await recognize(state.game, a.hashes);
+    if (matches[0]?.score <= MAYBE) a.quad = await fitQuad(state.game, a, matches[0].meta[0]);
     if (!alive()) return;
     const ms = performance.now() - t0;
     dbg({ src: size, luma: a.luma, black: false, quad: !!a.quad, best: dbgBest(matches), ms, view: a.view, error: '' });

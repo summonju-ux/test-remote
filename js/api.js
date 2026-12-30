@@ -386,8 +386,8 @@ function guidePrices(row, alt) {
 }
 
 const isoDay = (d) => (typeof d === 'string' && /^\d{4}[-/]\d{2}[-/]\d{2}/.test(d) ? d.slice(0, 10).replace(/\//g, '-') : '');
-/** Cote de plus de 7 jours : affichée comme ancienne, jamais comme le prix du jour. */
-export const isStaleDate = (iso) => !!iso && Date.now() - Date.parse(`${iso}T00:00:00Z`) > 7 * 864e5;
+/** Cote de plus de 4 jours : affichée comme ancienne, jamais comme le prix du jour (relevé quotidien). */
+export const isStaleDate = (iso) => !!iso && Date.now() - Date.parse(`${iso}T00:00:00Z`) > 4 * 864e5;
 
 /* ---------------- Pokémon (recherche pokemontcg.io + price guide Cardmarket) ---------------- */
 
@@ -420,7 +420,7 @@ const PKM_ALT = { id: 'reverse', label: 'Reverse holo', priceLabel: 'Cote revers
 function pokemonGuideFields(guide, id) {
   const row = pokemonGuideRow(guide, id);
   if (row === undefined) return null;
-  return { ...guidePrices(row, PKM_ALT), priceDate: guide.date, priceSource: 'le relevé quotidien Cardmarket' };
+  return { ...guidePrices(row, PKM_ALT), priceDate: guide.date, priceStale: isStaleDate(guide.date) || undefined, priceSource: 'le relevé quotidien Cardmarket' };
 }
 
 const PKM_LABELS = [
@@ -722,7 +722,7 @@ function normalizeYugioh(c, imageId) {
 let ygoFx = null, ygoFxP = null;
 const loadYgoFx = () => (ygoFxP ||= fetch('data/fx.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((x) => {
   const day = isoDay(x?.date);
-  ygoFx = day && x.usdPerEur > 0.5 && x.usdPerEur < 3 && Date.now() - Date.parse(`${day}T00:00:00Z`) < 10 * 864e5 ? x.usdPerEur : null;
+  ygoFx = day && x.usdPerEur > 0.5 && x.usdPerEur < 3 && Date.now() - Date.parse(`${day}T00:00:00Z`) < 60 * 864e5 ? x.usdPerEur : null; // cote indicative : un taux de quelques semaines suffit
   if (!ygoFx) ygoFxP = null; // on retentera
 }));
 
@@ -824,6 +824,7 @@ function normalizeLocal(game, r, data) {
     cardmarketUrl: `https://www.cardmarket.com/fr/${LOCAL[game]}/Products/Search?searchString=${encodeURIComponent(q)}`,
     ...guidePrices(row, FOIL_ALT),
     priceDate: isoDay(data.date) || undefined,
+    priceStale: isStaleDate(isoDay(data.date)) || undefined,
     priceSource: 'le relevé quotidien Cardmarket',
     ...(don ? usdFields(r.usd, null, isoDay(r.usdDate)) : {}),
   };
@@ -948,20 +949,20 @@ export async function fetchCard(game, id, imageId) {
 }
 
 /**
- * Magic : la base de reconnaissance n'a qu'une impression par illustration. Le numéro lu sur la carte (« 149 »,
- * « 149/249 ») désigne l'impression exacte : on la cherche parmi les impressions de ce nom chez Scryfall, en
- * ne gardant que celles qui partagent l'illustration de la carte reconnue (sameAsId). null si ambigu.
+ * Magic : la base de reconnaissance n'a qu'une impression par illustration. Toutes les impressions papier de ce
+ * nom qui partagent l'illustration de la carte reconnue (sameAsId), chez Scryfall : courantes d'abord, puis de la
+ * moins chère à la plus chère (jamais Alpha ou une promo étrangère en tête), sans cote à la fin.
  */
-export async function magicPrintByNumber(name, sameAsId, numbers) {
-  const heads = new Set(numbers.filter((n) => !n.startsWith('~')).map((n) => n.split('/')[0]));
-  if (!heads.size || !name) return null;
-  const q = `!"${String(name).split(' // ')[0].replace(/"/g, '')}" include:extras`;
+export async function magicSameArt(name, sameAsId) {
+  if (!name) return [];
+  const q = `!"${String(name).split(' // ')[0].replace(/"/g, '')}" include:extras game:paper`;
   const res = await getJSON(`${SCRYFALL}/cards/search?q=${encodeURIComponent(q)}&unique=prints&order=released`, 1);
   const list = Array.isArray(res?.data) ? res.data : [];
   const ref = list.find((c) => c.id === sameAsId);
-  let hits = list.filter((c) => heads.has(String(c.collector_number || '').toUpperCase().replace(/^0+(?=\d)/, '')));
-  // même illustration que la carte reconnue, obligatoirement : un numéro mal lu ne doit pas changer de carte
-  if (!ref?.illustration_id) return null;
-  hits = hits.filter((c) => c.illustration_id === ref.illustration_id);
-  return hits.length === 1 ? normalizeMagic(hits[0]) : null;
+  const art = (c) => c.illustration_id || c.card_faces?.[0]?.illustration_id;
+  if (!ref || !art(ref)) return [];
+  const price = (c) => num(c.prices?.eur) ?? num(c.prices?.eur_foil) ?? Infinity;
+  const foreign = (c) => (c.lang && c.lang !== 'en' ? 1 : 0);
+  return list.filter((c) => art(c) === art(ref))
+    .sort((a, b) => foreign(a) - foreign(b) || (price(a) === price(b) ? 0 : price(a) - price(b))).map(normalizeMagic);
 }

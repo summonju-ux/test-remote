@@ -288,11 +288,29 @@ const SAME_ART = 92;
 export async function editionsOf(game, name, id) {
   const { db, cards } = await loadBase(game);
   const idx = [];
-  cards.forEach((c, i) => { if (c[1] === name) idx.push(i); });
+  // One Piece : une réimpression garde le numéro d'origine (OP01-120) ; son nom porte parfois ce numéro (« Sengoku - ST19-002 »)
+  const op = game === 'onepiece' ? (n) => String(n).split(' ')[0] : null;
+  const num = op && op(cards.find((c) => c[0] === id)?.[3] || '');
+  cards.forEach((c, i) => { if (op && num !== 'DON!!' ? op(c[3]) === num : c[1] === name) idx.push(i); });
   const ref = idx.find((i) => cards[i][0] === id);
   const dist = (i) => { if (ref === undefined) return 0; let s = 0; for (let k = 0; k < WORDS / 2; k++) s += popcount(db[i * WORDS + k] ^ db[ref * WORDS + k]); return s; };
   return idx.map((i) => ({ meta: cards[i], d: dist(i) })).sort((a, b) => a.d - b.d)
     .map(({ meta, d }) => ({ meta, same: ref !== undefined && d <= SAME_ART }));
+}
+
+/**
+ * Contour qui a permis de reconnaître la carte `id` : le bord principal, sauf si un autre contour essayé (silhouette,
+ * côté prolongé…) lui ressemble nettement plus. Sert à lire le numéro au bon endroit. a : résultat de analyze().
+ */
+export async function fitQuad(game, a, id) {
+  if (!a.quads?.length || !id) return a.quad;
+  const japanese = String(id).startsWith('ja-') && ja.ready;
+  const { db, cards } = japanese ? ja.ready : await loadBase(game);
+  const i = cards.findIndex((c) => c[0] === id);
+  if (i < 0) return a.quad;
+  const d = a.quads.map((_, n) => { let s = 0; for (let k = 0; k < WORDS; k++) s += popcount(db[i * WORDS + k] ^ a.hashes[n][k]); return s; });
+  const best = d.indexOf(Math.min(...d));
+  return d[best] < Math.min(d[0], d[1]) - 12 ? a.quads[best] : a.quad;
 }
 
 /* ---------- Lecture du nom (js/ocr.js) : noms des cartes et classement des éditions d'un nom ---------- */

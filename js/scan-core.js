@@ -1,7 +1,7 @@
 // Cœur de l'analyse d'une image, sans DOM : utilisé dans le fil principal (js/recognizer.js) et dans
 // le fil de calcul du scanner (js/scan-worker.js), pour que la caméra reste fluide pendant l'analyse.
 import { cardHashGray, toGray, CARD_W, CARD_H } from './hash.js';
-import { detectCard, warpGray, flip180 } from './detect.js';
+import { detectCard, silhouette, warpGray, flip180 } from './detect.js';
 
 // Plusieurs cadrages autour de la zone visée, pour tolérer un cadrage approximatif
 // [échelle, décalage x, décalage y, rotation en degrés]
@@ -86,7 +86,7 @@ function variantQuad([s, dx, dy, rot], x0, y0, sw, sh) {
  * Analyse une image : full = RGBA de l'image de travail W×H, px = RGBA réduite w×h (détection des bords),
  * k = échelle source -> travail. fallback [x, y, w, h] (cadre de visée) et zone (4 coins) en coordonnées source.
  * now : instant de l'image (ms) en scan continu, pour superposer les dernières vues de la carte (reflets).
- * Renvoie { hashes, quad (source), zone?, black?, luma }.
+ * Renvoie { hashes, quads, quad (source), zone?, black?, luma } ; quads : contour (source) de chaque empreinte, ou null.
  */
 export function analyzeFrame({ full, W, H, px, w, h, k, fallback, zone, now }) {
   // image noire : vidéo pas encore prête, ou photo trop grande que le navigateur n'a pas su dessiner
@@ -94,7 +94,10 @@ export function analyzeFrame({ full, W, H, px, w, h, k, fallback, zone, now }) {
   for (let i = 0; i < px.length; i += 16) { const v = px[i] + px[i + 1] + px[i + 2]; luma += v; if (v > peak) peak = v; }
   luma /= (px.length / 16) * 3; // 0..255
   if (peak < 30) return { hashes: [], quad: null, black: true, luma };
-  const det = detectCard(px, w, h);
+  const sil = silhouette(px, w, h);
+  let det = detectCard(px, w, h);
+  if (!det && sil) det = { corners: sil, alts: [] };
+  else if (det && sil) det.alts = [sil, ...(det.alts || [])];
   const f = w / W;
   const gray = toGray(full, W, H);
   // carte redressée à demi-résolution : l'empreinte ne garde que des moyennes par blocs (32×32), le résultat
@@ -107,21 +110,23 @@ export function analyzeFrame({ full, W, H, px, w, h, k, fallback, zone, now }) {
   const frameHashes = () => (fallback ? VARIANTS.map((v) => hashOf(variantQuad(v, ...fallback.map((n) => n * k)), FILL)) : []);
   if (det) {
     const c = det.corners.map(([x, y]) => [x / f, y / f]);
-    const hashes = [];
+    const hashes = [], quads = [];
+    const src = (q) => q.map(([x, y]) => [x / k, y / k]);
+    const both = (q) => { hashes.push(hashOf(q), hashOf(flip180(q))); quads.push(src(q), src(flip180(q))); };
     const card = warpGray(gray, W, H, c, HW, HH);
     hashes.push(cardHashGray(card, HW, HH), hashOf(flip180(c))); // et carte à l'envers
+    quads.push(src(c), src(flip180(c)));
     // reflets : la même carte vue sur les images précédentes, superposée (voir fused)
     const clean = now === undefined ? null : fused(card, c, now);
-    if (clean) hashes.push(cardHashGray(clean, HW, HH), cardHashGray(flipped(clean), HW, HH));
-    for (const q of [grow(c, 1.03), grow(c, 0.97)]) hashes.push(hashOf(q), hashOf(flip180(q)));
+    if (clean) { hashes.push(cardHashGray(clean, HW, HH), cardHashGray(flipped(clean), HW, HH)); quads.push(src(c), src(flip180(c))); }
+    for (const q of [grow(c, 1.03), grow(c, 0.97)]) both(q);
     // autres contours plausibles (un trait intérieur de la carte, le bandeau du nom, peut l'emporter sur le vrai bord)
     for (const alt of det.alts || []) {
-      const q = alt.map(([x, y]) => [x / f, y / f]);
-      hashes.push(hashOf(q), hashOf(flip180(q)));
+      both(alt.map(([x, y]) => [x / f, y / f]));
     }
     // et le cadre de visée, comme sans bords détectés
     // glare : part de la carte brûlée par un reflet (conseil « inclinez la carte » dans l'appli)
-    return { hashes: hashes.concat(zoneHashes, zone ? [] : frameHashes()), quad: c.map(([x, y]) => [x / k, y / k]), luma, glare: hotShare(card) };
+    return { hashes: hashes.concat(zoneHashes, zone ? [] : frameHashes()), quads, quad: src(c), luma, glare: hotShare(card) };
   }
   resetFusion(); // plus de carte en vue : la suivante repart de zéro
   if (zone) return { hashes: zoneHashes, quad: null, zone: true, luma };

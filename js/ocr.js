@@ -389,7 +389,7 @@ const unz = (s) => s.replace(/^0+(?=\d)/, '');
 export function numberKey(game, n) {
   const t = String(n || '').toUpperCase().replace(/\s+/g, '');
   if (game === 'onepiece') { const m = t.match(/([A-Z]{1,3}\d{0,2})-(\d{3})/); return m ? `${m[1]}-${m[2]}` : ''; }
-  if (game === 'riftbound') { const m = t.match(/([A-Z]{3})\W?(\d{3})([A*]?)/); return m ? `${m[1]}-${m[2]}${m[3]}` : ''; }
+  if (game === 'riftbound') { const m = t.match(/([A-Z]{3})\W?(\d{3}|SP\d|[RT]\d{2})(A?)/); return m ? `${m[1]}-${m[2]}${m[3]}` : ''; } // « * » (signée) illisible : non distinguée
   const m = t.match(/^([A-Z]*)(\d+)([A-Z]?)(?:\/([A-Z]*)(\d+))?/);
   if (!m) return t;
   return `${m[1]}${unz(m[2])}${m[3]}${m[5] ? `/${m[4]}${unz(m[5])}` : ''}`;
@@ -411,7 +411,17 @@ export function numbersIn(game, text) {
   }
   if (game === 'riftbound') { // « OGN • 001/298 », « SFD • 045a/221 »
     for (const m of T.matchAll(/([A-Z]{3})[^A-Z0-9]{0,4}([0-9OILSB]{3})(A?)\s?\//g)) out.add(`${m[1]}-${digits(m[2])}${m[3]}`);
+    // runes, cartes spéciales, jetons : « VEN • R05 », « RAD • SP4 », « UNL • T06 », souvent collés à la langue (« RADRO3EN »)
+    for (const m of T.matchAll(/([A-Z]{3})[^A-Z0-9]{0,4}(SP|[RT])([0-9OILSB]{1,2})(A?)(?![0-9])/g)) {
+      const n = digits(m[3]);
+      if (m[2] === 'SP' ? n.length === 1 : n.length === 2) out.add(`${m[1]}-${m[2]}${n}${m[4]}`);
+    }
     return [...out];
+  }
+  if (game === 'lorcana') { // « 84/204 · EN · 9 », « 15/P1 · EN · 1 » : total et chiffre de la série après la langue
+    for (const m of T.matchAll(/(?:EN|FR|DE|IT|JA|JP|ZH)[^A-Z0-9]{0,4}([0-9]{1,2})(?![0-9])/g)) out.add(`~#${Number(m[1])}`);
+    if (/\/\s?20[0-9]/.test(T)) out.add('~/20x');
+    for (const m of T.matchAll(/([0-9]{1,3})\s?\/\s?P([0-9])/g)) out.add(`~P${m[2]}:${Number(m[1])}`);
   }
   // « 215/193 », « SWSH046/307 », « TG12/TG30 »
   for (const m of T.matchAll(/(?:^|[^A-Z0-9])([A-Z]{0,4})([0-9OILSB]{1,4})\s?\/\s?([A-Z]{0,4})([0-9OILSB]{1,4})(?![0-9])/g)) {
@@ -471,6 +481,26 @@ export async function readNumber({ source, w, h, quad, game, passes = 6, done = 
   return res;
 }
 
+// séries principales Lorcana, dans l'ordre du chiffre imprimé après la langue (« EN · 9 » = Fabled)
+const LORCANA_SETS = ['The First Chapter', 'Rise of the Floodborn', 'Into the Inklands', 'Ursula\'s Return', 'Shimmering Skies', 'Azurite Sea',
+  'Archazia\'s Island', 'Reign of Jafar', 'Fabled', 'Whispers in the Well', 'Winterspell', 'Wilds Unknown'];
+/** Lorcana : le même numéro existe dans plusieurs séries ; le total (/204 ou /P1) et le chiffre de la série départagent. */
+function pickLorcana(metas, numbers, read, keyOf) {
+  const all = metas.map((_, i) => i);
+  const heads = new Set(numbers.filter((n) => !n.startsWith('~')).map((n) => n.split('/')[0]));
+  const promo = (i) => (metas[i][2].match(/^Promo Set (\d)$/) || [])[1];
+  const p = all.filter((i) => promo(i) && read.has(`~P${promo(i)}:${Number.parseInt(metas[i][3], 10)}`));
+  if (p.length) return p;
+  const main = (i) => LORCANA_SETS.indexOf(metas[i][2]) + 1;
+  let hit = all.filter((i) => heads.has(keyOf(metas[i])));
+  if (read.has('~/20x')) { // numérotée sur 20x : jamais une promo
+    const h = hit.filter(main);
+    hit = h.length ? h : all.filter(main);
+  }
+  if (hit.length > 1) { const d = hit.filter((i) => main(i) && read.has(`~#${main(i)}`)); if (d.length) return d; }
+  return hit;
+}
+
 /**
  * Parmi des candidates (meta [id, nom, extension, numéro, …]), celles dont le numéro est lu sur la carte.
  * Renvoie les indices concernés, ou [] si aucun numéro ne correspond.
@@ -480,6 +510,7 @@ export function pickByNumber(game, metas, numbers) {
   const read = new Set(numbers);
   const keyOf = (m) => numberKey(game, m[3]);
   const full = metas.map((m, i) => (read.has(keyOf(m)) ? i : -1)).filter((i) => i >= 0);
+  if (game === 'lorcana') return pickLorcana(metas, numbers, read, keyOf);
   if (full.length || game === 'onepiece' || game === 'riftbound') return full;
   // « 4102 » pour « 4/102 » : barre non lue
   // « 4102 » pour « 4/102 », « 2157193 » pour « 215/193 » (barre non lue, ou lue 7 / 1), au milieu d'autres chiffres
