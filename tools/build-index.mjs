@@ -101,12 +101,34 @@ const sleepy = () => sleep(120); // rester poli avec les API
 
 /**
  * Relie chaque carte (illustration) à son produit Cardmarket.
- * cards : [{ key, set, order }] — key : identifiant commun (code One Piece, « Nom - Version » Lorcana)
- * products : [{ idProduct, key, idExpansion }]
- * 1) chaque extension source est associée à l'extension Cardmarket qui partage le plus de cartes ;
- * 2) dans une extension, mêmes clés triées (variante / numéro) ↔ produits triés par ordre d'ajout.
- * Quand le nombre de versions diffère, on ne relie que la version de base (jamais un prix douteux).
+ * cards : [{ key, set, order, usd? }] — key : identifiant commun (code One Piece, « Nom - Version » Lorcana)
+ * products : [{ idProduct, key, idExpansion, price }]
+ * 1) chaque extension source est associée à une extension Cardmarket qui partage ses cartes. Cardmarket en a souvent
+ *    deux (anglaise et japonaise) avec les mêmes cartes : on garde celle dont les cotes suivent la cote US de la source ;
+ * 2) dans une extension, versions d'une même carte ↔ produits par rang de prix (voir align), sinon par ordre d'ajout.
+ * Mieux vaut pas de prix qu'un prix d'une autre version.
  */
+const MAX_GAP = Math.log(5); // écart de cote maximal entre la source (USD) et Cardmarket (€) pour une même version
+const gapOf = (usd, eur) => Math.abs(Math.log(Math.max(usd, 0.25)) - Math.log(Math.max(eur, 0.25))); // sous 0,25 : prix plancher
+/** Associe versions (triées par cote US) et produits (triés par cote €) sans croiser les rangs ; laisse de côté ce qui ne colle pas. */
+function align(g, prods) {
+  const a = [...g].sort((x, y) => x.usd - y.usd), b = [...prods].sort((x, y) => x.price - y.price);
+  const n = a.length, m = b.length, cost = Array.from({ length: n + 1 }, () => new Float64Array(m + 1)), how = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1));
+  for (let x = 1; x <= n; x++) { cost[x][0] = x * MAX_GAP; how[x][0] = 1; }
+  for (let x = 1; x <= n; x++) for (let y = 1; y <= m; y++) {
+    const pair = cost[x - 1][y - 1] + gapOf(a[x - 1].usd, b[y - 1].price), skipA = cost[x - 1][y] + MAX_GAP, skipB = cost[x][y - 1];
+    const best = Math.min(pair, skipA, skipB);
+    cost[x][y] = best; how[x][y] = best === pair ? 0 : best === skipA ? 1 : 2;
+  }
+  const out = [];
+  for (let x = n, y = m; x > 0;) {
+    if (y > 0 && how[x][y] === 0) { out.push([a[x - 1], b[y - 1]]); x--; y--; } else if (y === 0 || how[x][y] === 1) x--; else y--;
+  }
+  return out;
+}
+/** Nom comparable d'une source à l'autre : sans accents, tirets, apostrophes ni ponctuation (Cardmarket : « Fix‐It Felix », « Ursula's »). */
+const plain = (n) => String(n).split(' // ')[0].normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+const median = (l) => (l.length ? [...l].sort((a, b) => a - b)[l.length >> 1] : null);
 function linkProducts(cards, products) {
   const byExp = new Map();
   for (const p of products) {
@@ -122,38 +144,45 @@ function linkProducts(cards, products) {
     bySet.get(c.set).push(c);
   }
   const stats = { cartes: cards.length, reliees: 0, ambigues: 0, sansProduit: 0, retirees: 0 };
+  const used = new Set();
   for (const [set, list] of bySet) {
-    const keys = new Set(list.map((c) => c.key));
-    let bestExp = null, bestN = 0;
-    for (const [exp, m] of byExp) {
-      let n = 0;
-      for (const k of keys) if (m.has(k)) n++;
-      if (n > bestN) { bestN = n; bestExp = exp; }
-    }
-    if (!bestExp || bestN < Math.min(3, keys.size)) { stats.sansProduit += list.length; continue; }
-    const m = byExp.get(bestExp);
     const groups = new Map();
     for (const c of list) { if (!groups.has(c.key)) groups.set(c.key, []); groups.get(c.key).push(c); }
+    for (const g of groups.values()) g.sort((a, b) => a.order - b.order);
+    const cover = [...byExp].map(([exp, m]) => ({ exp, m, n: [...groups.keys()].filter((k) => m.has(k)).length })).sort((a, b) => b.n - a.n);
+    // moins de 40 % des cartes en commun : autre produit (sinon une réédition prendrait le prix d'une autre série)
+    if (!cover.length || cover[0].n < Math.max(Math.min(3, groups.size), 0.4 * groups.size)) { stats.sansProduit += list.length; continue; }
+    // écart médian des cotes de chaque extension candidate (au moins 85 % des cartes de la meilleure)
+    const cand = cover.filter((c) => c.n >= 0.85 * cover[0].n).map((c) => {
+      let gaps = [];
+      // petits decks : presque tout vaut moins de 0,50 $, on compare alors dès 0,10 $
+      for (const min of [0.5, 0.1]) if (gaps.length < 5) { gaps = []; for (const [k, g] of groups) {
+        const prods = (c.m.get(k) || []).filter((p) => p.price > 0), known = g.filter((x) => x.usd >= min);
+        if (prods.length && known.length) for (const [x, p] of align(known, prods)) gaps.push(Math.abs(Math.log(x.usd / p.price)));
+        if (known.length && !prods.length) gaps.push(MAX_GAP);
+      } }
+      return { ...c, gap: gaps.length >= 5 ? median(gaps) : null };
+    });
+    const priced = cand.filter((c) => c.gap !== null).sort((a, b) => a.gap - b.gap);
+    const pick = priced[0] || cand[0];
+    if (cand.length > 1) console.log(`  ${set} : ${cand.map((c) => `${c.exp}${c === pick ? '*' : ''} (${c.n}, écart ${c.gap === null ? '?' : `×${Math.exp(c.gap).toFixed(2)}`})`).join(' / ')}`);
     for (const [k, g] of groups) {
-      const prods = m.get(k);
+      const prods = pick.m.get(k);
       if (!prods) { stats.sansProduit += g.length; continue; }
-      g.sort((a, b) => a.order - b.order);
-      // Plusieurs versions (normale, Enchanted, parallèle…) : l'ordre des produits Cardmarket ne suit pas
-      // toujours le numéro de collection. Si chaque version a une cote (USD côté source, € côté Cardmarket),
-      // on les associe par rang de prix : la moins chère avec la moins chère, etc.
-      const byPrice = g.length > 1 && g.every((c) => c.usd > 0) && prods.every((p) => p.price > 0);
-      const gs = byPrice ? [...g].sort((a, b) => a.usd - b.usd) : g;
-      const ps = byPrice ? [...prods].sort((a, b) => a.price - b.price) : prods;
-      if (g.length === prods.length) gs.forEach((c, i) => { c.idProduct = ps[i].idProduct; stats.reliees++; });
-      else { g[0].idProduct = prods[0].idProduct; stats.reliees++; stats.ambigues += g.length - 1; }
+      const sold = prods.filter((p) => p.price > 0);
+      const link = (c, p) => { c.idProduct = p.idProduct; used.add(p.idProduct); stats.reliees++; };
+      if (g.every((c) => c.usd > 0) && sold.length) {
+        const pairs = align(g, sold);
+        for (const [c, p] of pairs) link(c, p);
+        stats.ambigues += g.length - pairs.length;
+      } else if (g.length === prods.length) g.forEach((c, i) => link(c, prods[i]));
+      else { link(g[0], prods[0]); stats.ambigues += g.length - 1; }
     }
-    // Contrôle avec la cote US de la source : mieux vaut pas de prix qu'un prix d'une autre version.
-    // Écart aberrant sur une carte -> lien retiré ; sur plus d'un tiers du set -> set entier retiré.
-    const priceOf = new Map(); for (const ps of m.values()) for (const p of ps) priceOf.set(p.idProduct, p.price);
+    // Contrôle avec la cote US de la source : trop d'écarts aberrants dans l'extension -> tout le lien est retiré.
+    const priceOf = new Map(); for (const ps of pick.m.values()) for (const p of ps) priceOf.set(p.idProduct, p.price);
     const bad = (c) => { const e = priceOf.get(c.idProduct); return e > 0 && (e / c.usd > 8 || c.usd / e > 8); };
     const checkable = list.filter((c) => c.idProduct && c.usd >= 1);
-    const nBad = checkable.filter(bad).length;
-    const dropSet = checkable.length >= 3 && nBad / checkable.length > 1 / 3;
+    const dropSet = checkable.length >= 3 && checkable.filter(bad).length / checkable.length > 1 / 3;
     for (const c of list) {
       if (c.idProduct && (dropSet || (c.usd >= 1 && bad(c)))) { delete c.idProduct; stats.reliees--; stats.retirees++; }
     }
@@ -169,26 +198,39 @@ async function cmProducts(game, keyOf) {
     .filter((p) => p.key);
 }
 
+// Une même série a parfois deux noms chez la source (« Kamis Island », « Kami's Island ») : un seul par code
+const OP_SETS = { 'OP14-EB04': 'The Azure Sea\'s Seven', 'OP15-EB04': 'Adventure on Kami\'s Island', 'OP-17': 'The World\'s Strongest Warriors' };
+// Version d'une carte, d'après le nom donné par la source ; la première qui correspond l'emporte
+const OP_VERSIONS = [[/manga/i, 'manga'], [/wanted poster/i, 'avis de recherche'], [/^SPR?$/, 'SP'], [/^TR$/, 'TR'], [/super.*alt|red super|heroine leader/i, 'super parallèle'],
+  [/^(gold|gem|silver)|gold.?stamped/i, 'spéciale'], [/alternate art|^parallel$|pandaman|kentaro/i, 'parallèle'], [/pirate foil/i, 'foil Pirate'], [/jolly roger/i, 'foil Jolly Roger'],
+  [/textured/i, 'foil texturé'], [/full art/i, 'full art'], [/dash pack/i, 'Dash Pack'], [/box topper/i, 'box topper']];
 export async function listOnePiece() {
   const all = [];
   for (const ep of ['allSetCards', 'allSTCards']) { all.push(...(await get(`https://optcgapi.com/api/${ep}/`)) || []); await sleepy(); }
   const seen = new Set();
   const cards = [];
+  const names = new Map(); // code de série -> nom le plus fréquent
+  for (const c of all) { const m = names.get(c.set_id) || names.set(c.set_id, new Map()).get(c.set_id); m.set(c.set_name, (m.get(c.set_name) || 0) + 1); }
+  const setName = (id) => OP_SETS[id] || [...names.get(id)].sort((a, b) => b[1] - a[1])[0][0];
   for (const c of all) {
     if (!c.card_image || seen.has(c.card_image_id)) continue;
     seen.add(c.card_image_id);
-    const v = /_p(\d+)$/.exec(c.card_image_id);
-    const name = c.card_name.replace(/\s*\([^)]*\)/g, '').trim();
+    // le code de l'image prime : la source se trompe parfois de code (OP09-051_p2, « Buggy (051) », rangé sous OP05-067)
+    const code = /^([A-Z]+\d*-\d{3})(?:[_-]|$)/.exec(c.card_image_id)?.[1] || c.card_set_id;
+    const v = /[_-][pP](\d+)$/.exec(c.card_image_id), r = /[_-]r(\d+)$/.exec(c.card_image_id);
+    const tags = [...String(c.card_name).matchAll(/\(([^)]*)\)/g)].map((m) => m[1].trim());
+    const version = OP_VERSIONS.find(([re]) => tags.some((t) => re.test(t)))?.[1] || (v && !tags.some((t) => /reprint/i.test(t)) ? 'parallèle' : '');
+    const name = c.card_name.replace(/\s*\([^)]*\)/g, '').replace(/\s+-\s+[A-Z]{1,4}\d{0,3}-\d{2,3}\s*$/, '').trim();
     cards.push({
-      id: c.card_image_id, key: c.card_set_id, set: c.set_id, order: v ? Number(v[1]) : 0,
-      name, setName: c.set_name, number: c.card_set_id + (v ? ' (parallèle)' : ''),
+      id: c.card_image_id, key: code, set: c.set_id, order: v ? Number(v[1]) : r ? 0.1 * Number(r[1]) : 0,
+      name, setName: setName(c.set_id), code: c.set_id.replace(/^([A-Z]+)-(\d)/, '$1$2'), number: code + (version ? ` (${version})` : ''),
       img: c.card_image, thumb: c.card_image_id, usd: c.market_price,
     });
   }
   // « Roronoa Zoro (OP01-001) » -> OP01-001
   linkProducts(cards, await cmProducts('onepiece', (n) => /\(([A-Z0-9]+-[A-Z0-9]+)\)\s*$/.exec(n)?.[1]));
-  const out = cards.map((c) => ({ ...c, meta: [c.id, c.name, c.setName, c.number, null, c.idProduct || null] }));
-  return out.concat(await listDon());
+  const out = cards.map((c) => ({ ...c, meta: Object.assign([c.id, c.name, c.setName, c.number, null, c.idProduct || null], { code: c.code }) }));
+  return out.concat((await listDon()).map((c) => { c.meta[2] = Object.values(OP_SETS).find((n) => n.replace(/'/g, '') === c.meta[2].replace(/'/g, '')) || c.meta[2].replace(/^[A-Z]+\d+: /, ''); return c; }));
 }
 
 /**
@@ -227,12 +269,12 @@ export async function listLorcana() {
       if (!img) continue;
       const full = c.version ? `${c.name} - ${c.version}` : c.name;
       cards.push({
-        id: c.id, key: full.toLowerCase(), set: s.code, order: parseInt(c.collector_number, 10) || 0,
+        id: c.id, key: plain(full).replace(/^russelfinding/, 'russellfinding'), set: s.code, order: parseInt(c.collector_number, 10) || 0,
         name: full, setName: s.name, number: c.collector_number, img, thumb: c.id, usd: Number(c.prices?.usd) || Number(c.prices?.usd_foil) || null,
       });
     }
   }
-  linkProducts(cards, await cmProducts('lorcana', (n) => n.toLowerCase()));
+  linkProducts(cards, await cmProducts('lorcana', plain));
   return cards.map((c) => ({ ...c, meta: [c.id, c.name, c.setName, c.number, null, c.idProduct || null] }));
 }
 
@@ -250,11 +292,12 @@ export async function listRiftbound() {
   const price = new Map(priceGuides.map((p) => [p.idProduct, p.trend || p.avg || p['trend-foil'] || 0]));
   const low = (x) => String(x || '').toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
   const cmNames = new Set(products.map((p) => low(p.name)));
+  const byPlain = new Map([...cmNames].map((n) => [plain(n), n])); // « Ziggs, Short-Fused » / « Ziggs, Short Fused »
   const byTitle = new Map(); // « daughter of the void » -> « kai'sa, daughter of the void » (si unique)
   for (const n of cmNames) { const i = n.indexOf(', '); if (i > 0) { const t = n.slice(i + 2); byTitle.set(t, byTitle.has(t) ? null : n); } }
   const keyOf = (c) => {
     for (const k of [c.name, c.baseName, String(c.name).replace(/\s*\([^)]*\)\s*$/, '')].map(low)) if (cmNames.has(k)) return k;
-    return byTitle.get(low(c.name)) || low(c.name);
+    return byTitle.get(low(c.name)) || byPlain.get(plain(c.name)) || byTitle.get(low(c.name).replace(/, starter$/, '')) || low(c.name);
   };
   const cards = [];
   for (const c of src) {
@@ -263,7 +306,7 @@ export async function listRiftbound() {
     const name = c.type === 'Legend' && key.endsWith(`, ${low(c.name)}`) ? products.find((p) => low(p.name) === key).name : c.name;
     const variant = c.isSigned ? ' (signée)' : c.isAltArt ? ' (alternative)' : '';
     cards.push({
-      id: c.id, key, set: c.set, order: (Number(c.collectorNumber) || 0) * 4 + (c.isAltArt ? 1 : 0) + (c.isSigned ? 2 : 0),
+      id: c.id, key, set: c.set, order: (/-SP\d/i.test(String(c.publicCode)) ? 1e5 : 0) + (Number(c.collectorNumber) || 0) * 4 + (c.isAltArt ? 1 : 0) + (c.isSigned ? 2 : 0),
       name, setName: c.setName, number: String(c.publicCode || '').replace(/\/\d+$/, '') + variant,
       img: c.imageUrl, thumb: c.id, landscape: c.orientation === 'landscape',
     });
@@ -328,9 +371,11 @@ async function hashImage(buf, landscape = false) {
  *   One Piece / Lorcana : [id, nom, ext, numéro, idProduit Cardmarket?] ; prix dans data/<jeu>-prices.json
  */
 function compact(metas) {
-  const sets = [], setIdx = new Map();
-  const cards = metas.map(([id, name, set, number, img, idProduct, extra]) => {
+  const sets = [], setIdx = new Map(), codes = [];
+  const cards = metas.map((meta) => {
+    const [id, name, set, number, img, idProduct, extra] = meta;
     if (!setIdx.has(set)) { setIdx.set(set, sets.length); sets.push(set); }
+    if (meta.code) codes[setIdx.get(set)] ||= meta.code; // One Piece : code de la série (« PRB01 »)
     const row = [id, name, setIdx.get(set), number];
     if (CM_GAME[game]) { // miniature : data/<jeu>/<id>.webp
       if (idProduct || extra) row.push(idProduct || 0);
@@ -345,7 +390,7 @@ function compact(metas) {
     if (img.split('?')[0] !== derived) row.push(img === `https://images.scrydex.com/pokemon/${id}/small` ? 1 : img);
     return row;
   });
-  return { game, built: new Date().toISOString().slice(0, 10), words: WORDS, count: cards.length, sets, cards };
+  return { game, built: new Date().toISOString().slice(0, 10), words: WORDS, count: cards.length, sets, ...(codes.length ? { codes: sets.map((_, i) => codes[i] || '') } : {}), cards };
 }
 
 async function main() {
@@ -397,7 +442,9 @@ async function main() {
       const hdPath = HD && c.thumb ? thumbPath(c).replace(THUMBS, HD).replace(/\.webp$/, '.avif') : null;
       if (hit && hit.img === c.img && (!c.thumb || fs.existsSync(thumbPath(c))) && (!hdPath || fs.existsSync(hdPath))) { c.hash = hit.h; done++; continue; }
       try {
-        const buf = await get(c.img, 'buffer');
+        let buf = await get(c.img, 'buffer');
+        // champ de bataille fourni debout par la source (Spiritforged) : remis à l'horizontale comme les autres
+        if (buf && c.landscape) { const m = await sharp(buf).metadata(); if (m.width < m.height) buf = await sharp(buf).rotate(90).png().toBuffer(); }
         if (buf) {
           c.hash = await hashImage(buf, c.landscape);
           out.write(JSON.stringify([c.id, c.img, c.hash]) + '\n');
