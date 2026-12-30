@@ -1,9 +1,11 @@
 # Met à jour chaque nuit les prix Cardmarket servis par CardScan (GitHub Pages, branche gh-pages).
-# Le price guide public de Cardmarket est publié vers 01:45 UTC ; on passe à 05:17 UTC.
+# Le price guide public de Cardmarket est publié vers 01:45 UTC ; on passe à 03:23 UTC
+# (GitHub lance souvent les tâches planifiées avec plusieurs heures de retard).
 # Rafraîchit : data/pokemon-prices.json, data/onepiece-prices.json, data/lorcana-prices.json,
 # data/sealed-<jeu>.json (5 jeux), data/landing-prices.json, l'historique des cotes data/history/
 # (un relevé par jour, voir tools/build-history.mjs), les tendances du marché data/movers-<jeu>.json
-# et le taux de change BCE data/fx.json (tools/build-movers.mjs), puis pousse sur gh-pages si quelque chose a changé.
+# et le taux de change BCE data/fx.json (tools/build-movers.mjs), puis pousse sur gh-pages si quelque chose a changé, recopie ces
+# données sur la branche publiée par GitHub Pages si c'en est une autre, et demande la mise en ligne.
 # Le lundi (ou à la demande), relie d'abord les nouvelles extensions Pokémon aux produits Cardmarket
 # (data/pokemon-cm.json, tools/build-pokemon-map.mjs) : les liens existants ne sont jamais remplacés et,
 # si la couverture baisse de plus de 1 %, le fichier n'est pas modifié et la tâche finit en échec
@@ -13,7 +15,7 @@ name: Prix Cardmarket quotidiens
 
 on:
   schedule:
-    - cron: '17 5 * * *'
+    - cron: '23 3 * * *'
   workflow_dispatch:
     inputs:
       pokemon_map:
@@ -34,6 +36,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pages: write # lire la branche publiée et demander la mise en ligne
     steps:
       # Actions épinglées par empreinte (tag v4). Le jeton n'est pas laissé dans .git/config :
       # le code des dépendances npm ne peut pas s'en servir ; il n'est fourni qu'à l'étape de publication.
@@ -120,6 +123,35 @@ jobs:
             sleep $((i * 5))
           done
           exit 1
+
+      # Un push fait avec le jeton d'Actions ne déclenche pas la mise en ligne de GitHub Pages : on la demande.
+      - name: Mettre en ligne sur la branche publiée
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          set -f # les motifs data/*.json sont lus par git, pas par le shell
+          PRIX="data/*-prices.json data/sealed-*.json data/landing-prices.json data/pokemon-cm.json data/history data/movers-*.json data/fx.json data/releases.json data/pokemon-ja-map.json data/pokemon-ja-prices.json"
+          URL="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          BRANCHE=$(gh api "repos/${REPO}/pages" --jq .source.branch)
+          echo "Branche publiée : ${BRANCHE}"
+          if [ "$BRANCHE" != "gh-pages" ]; then
+            git fetch -q "$URL" gh-pages
+            SOURCE=$(git rev-parse FETCH_HEAD)
+            OK=
+            for i in 1 2 3; do
+              git fetch -q "$URL" "refs/heads/${BRANCHE}"
+              git checkout -q -f --detach FETCH_HEAD
+              git checkout -q "$SOURCE" -- $PRIX
+              if git diff --cached --quiet; then echo "Prix déjà à jour sur cette branche."; OK=1; break; fi
+              git commit -q -m "Prix Cardmarket du $(date -u +%F)"
+              if git push -q "$URL" "HEAD:refs/heads/${BRANCHE}"; then OK=1; break; fi
+              sleep $((i * 5))
+            done
+            [ -n "$OK" ]
+          fi
+          gh api -X POST "repos/${REPO}/pages/builds" --jq .status
 
       - name: Signaler l'échec des liens Pokémon
         if: steps.map.outcome == 'failure'
