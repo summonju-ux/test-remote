@@ -345,7 +345,7 @@ export function parseTextList(text) {
     if (++total > MAX_ROWS) { truncated = true; break; }
     const raw = s;
     let qty = 1;
-    let m = s.match(/^(\d{1,5})\s*x?\s+(.+)$/i);
+    let m = s.match(/^(\d{1,5})\s*x?\s+(.+)$/i) || s.match(/^(\d{1,3})\s*x((?:OP|ST|EB|PRB|P)\d{0,2}-\d{3}.*)$/i); // « 4xOP03-122 »
     if (m) { qty = Number(m[1]); s = m[2]; }
     else if ((m = s.match(/^(.+?)\s+x\s?(\d{1,5})$/i))) { qty = Number(m[2]); s = m[1]; }
     if (!(qty >= 1 && qty <= QTY_MAX)) { issues.push({ line, raw, reason: 'quantité invalide' }); continue; }
@@ -353,6 +353,7 @@ export function parseTextList(text) {
     // finition : *F* (Moxfield, Archidekt), *E* (gravée), « (foil) », « foil » en fin de ligne, « reverse »
     if (/\s\*[FE]\*\s*$|\s\(?foil\)?\s*$|\s\(?etched\)?\s*$/i.test(s)) { row.finish = 'foil'; s = s.replace(/\s\*[FE]\*\s*$|\s\(?(foil|etched)\)?\s*$/i, ''); }
     if (/\s\(?reverse( holo)?\)?\s*$/i.test(s)) { row.finish = 'reverse'; s = s.replace(/\s\(?reverse( holo)?\)?\s*$/i, ''); }
+    s = s.replace(/\s*\(((?:OP|ST|EB|PRB)\d{2}-\d{3}|P-\d{3})\)\s*$/i, ' $1'); // « Nami (OP01-016) »
     // Magic : « Nom (SET) 146 » ou « Nom [SET] 146 »
     if ((m = s.match(/^(.+?)\s+[([]([A-Za-z0-9]{2,6})[)\]]\s*([\w★-]{1,10})?\s*$/))) {
       row.name = m[1]; row.setCode = m[2].toUpperCase(); if (m[3]) row.number = m[3];

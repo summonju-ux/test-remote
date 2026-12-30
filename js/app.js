@@ -1688,7 +1688,7 @@ function noteUnsure(quad, hashes, best) {
   }
   if (t >= UNSURE_HINT_MS && !scan.hinted && !scan.nameLastId && (!scan.otherLast || scan.otherLast !== scan.otherShown)) {
     scan.hinted = true;
-    setStatus(`Carte repérée, mais pas reconnue parmi les cartes ${cur}. Rapprochez-vous, inclinez un peu la carte pour chasser les reflets (sleeve, top loader), ou changez de jeu si ce n'est pas une carte ${cur}.`);
+    setStatus(`Carte repérée, mais pas reconnue parmi les cartes ${cur}. Cadrez-la en entier et bien droite, inclinez-la un peu pour chasser les reflets (sleeve, top loader), ou changez de jeu si ce n'est pas une carte ${cur}.`);
   }
   if (t >= UNSURE_FAIL_MS && !scan.failShown && !scan.otherShown && !scan.nameBusy && !scan.nameLastId) {
     scan.failShown = true;
@@ -2471,7 +2471,8 @@ function renderScanKpis() {
   box.innerHTML = `<h3 class="visually-hidden">Votre collection ${esc(GAME_LABEL[g])}</h3>
     ${kpi(`Collection ${esc(GAME_LABEL[g])}`, eur(value), copies ? pl(copies, 'exemplaire') : 'Aucune carte pour l\'instant')}
     ${kpi('Ajoutées cette semaine', String(fresh.length), today ? `dont ${today} aujourd'hui` : fresh.length ? 'aucune aujourd\'hui' : 'Scannez une carte pour commencer')}
-    ${kpi('Séries entamées', String(sets.size), best ? `la plus avancée : ${esc(best.set)}, ${best.have} / ${best.total}` : sets.size ? `la plus fournie : ${esc([...sets].sort((x, y) => y[1] - x[1])[0][0])}` : '—')}
+    ${g === 'yugioh' ? kpi('Cartes différentes', String(new Set(items.map((it) => it.card.id)).size), '') // pas de série connue : l'édition n'est pas lisible sur l'illustration
+    : kpi('Séries entamées', String(sets.size), best ? `la plus avancée : ${esc(best.set)}, ${best.have} / ${best.total}` : sets.size ? `la plus fournie : ${esc([...sets].sort((x, y) => y[1] - x[1])[0][0])}` : '—')}
     ${kpi('La plus chère', top ? eur(unitValue(top)) : '—', top ? esc(mainName(top.card)) : '')}`;
   box.hidden = false;
 }

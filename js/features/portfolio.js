@@ -653,7 +653,8 @@ function toCsv(items) {
     const u = unitValue(it);
     const g = gainOf(it);
     return [
-      textCell(GAME_LABEL[c.game]), textCell(c.name), textCell(c.set), textCell(c.number),
+      textCell(GAME_LABEL[c.game]), textCell(c.name), textCell(c.game === 'yugioh' && !isSealed(it) ? '' : c.set), // Yu-Gi-Oh! : ce champ porte le type de la carte, pas une extension
+      textCell(c.number),
       textCell(fin_?.label || (isSealed(it) ? 'Produit scellé' : '')),
       textCell(isSealed(it) ? '' : conditionOf(it.condition).name),
       textCell(LANGS.find(([k]) => k && k === it.lang)?.[1] || 'Non précisée'),

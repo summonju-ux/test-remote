@@ -96,7 +96,7 @@ function loadLocal(game) {
         bySet[row[2]].push(row);
         setOf.set(row[0], row[2]);
       }
-      return { sets: base.sets.map(String), bySet, setOf, prices: (prices && typeof prices.prices === 'object' && prices.prices) || {}, date: isoDate(prices?.date) };
+      return { sets: base.sets.map(String), codes: Array.isArray(base.codes) ? base.codes : null, bySet, setOf, prices: (prices && typeof prices.prices === 'object' && prices.prices) || {}, date: isoDate(prices?.date) };
     }).catch((e) => { delete localCache[game]; throw e instanceof NetError ? e : new NetError('Pas de connexion : la base de cartes n\'a pas pu être téléchargée.'); });
   }
   return localCache[game];
@@ -223,7 +223,7 @@ const SET_LOADERS = {
 async function localSets(game) {
   const loc = await loadLocal(game);
   // la base suit à peu près l'ordre de sortie : les plus récentes d'abord, decks de démarrage après les boosters
-  const list = loc.sets.map((name, i) => ({ id: String(i), name, code: game === 'onepiece' ? opCode(loc.bySet[i]) : game === 'riftbound' ? rbCode(loc.bySet[i]) : '', date: '', total: loc.bySet[i].length, main: true, idx: i }))
+  const list = loc.sets.map((name, i) => ({ id: String(i), name, code: game === 'onepiece' ? String(loc.codes?.[i] || opCode(loc.bySet[i])) : game === 'riftbound' ? rbCode(loc.bySet[i]) : '', date: '', total: loc.bySet[i].length, main: true, idx: i }))
     .filter((s) => s.total > 0).reverse();
   if (game === 'onepiece') {
     const deck = (s) => /^(Starter|Ultra) Deck/i.test(s.name);
@@ -513,7 +513,7 @@ function setRow(s, owned) {
   const meta = [s.code && s.code !== s.name ? s.code : '', ui.lang === 'fr' && s.nameFr && s.nameFr !== s.name ? s.name : '',
     s.date ? (future ? `sortie ${frMonth(s.date)}` : frMonth(s.date)) : '', s.total ? plural(s.total, 'carte') : ''].filter(Boolean).join(' · ');
   const sym = s.symbol ? `<img src="${esc(s.symbol)}" alt="" loading="lazy" decoding="async">`
-    : `<span>${esc((s.code || s.name).slice(0, 5))}</span>`;
+    : `<span>${esc((s.code || s.name).replace(/-.*/, "").slice(0, 5))}</span>`;
   const pct = s.total ? Math.min(100, Math.round((n / s.total) * 100)) : 0;
   return `<li><button type="button" class="sets-row${n ? ' has-owned' : ''}" data-set="${esc(s.id)}">
     <span class="sets-sym">${sym}</span>

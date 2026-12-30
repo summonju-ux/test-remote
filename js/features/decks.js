@@ -656,8 +656,10 @@ function parseList(text, game) {
     raw = raw.trim();
     if (!raw || raw.startsWith('//') || raw.startsWith('#') || HEADER.test(raw)) continue;
     let qty = 1, name = raw, setCode = '', num = '';
-    const m = raw.match(/^(\d{1,3})\s*[x×]?\s+(.+)$/i);
-    if (m) { qty = Number(m[1]); name = m[2]; }
+    const m = raw.match(/^(\d{1,3})\s*[x×]?\s+(.+)$/i) || raw.match(/^(\d{1,3})\s*[x×]([^\s].+)$/i); // « 4 Nami », « 4x Nami », « 4xOP03-122 »
+    const after = !m && raw.match(/^(.+?)\s+[x×]\s?(\d{1,3})$/i); // « OP01-016 x4 »
+    if (m) { qty = Number(m[1]); name = m[2]; } else if (after) { qty = Number(after[2]); name = after[1]; }
+    if (game === 'onepiece') name = name.match(/\b((?:OP|ST|EB|PRB)\d{2}-\d{3}|P-\d{3})\b/i)?.[1].toUpperCase() || name; // le code désigne la carte : « Nami (OP01-016) »
     name = name.replace(/\s+\*[A-Z]+\*\s*$/, '').trim(); // marqueurs « *F* » (foil)
     const arena = name.match(/^(.+?)\s+\(([A-Za-z0-9]{2,6})\)\s+([\w-]+)$/);
     const ptcgl = game === 'pokemon' && name.match(/^(.+?)\s+([A-Z][A-Z0-9]{1,4}(?:-[A-Z]{1,3})?)\s+(\d+[a-z]?)$/);
