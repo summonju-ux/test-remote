@@ -264,33 +264,63 @@ export function detectCard(rgba, w, h) {
  * Silhouette de la carte sur le fond, sans chercher de droites : les couleurs du pourtour de l'image sont celles du
  * fond ; la plus grande tache d'autres couleurs, si elle a la forme d'une carte, donne ses quatre coins. Complète
  * detectCard quand les traits intérieurs de la carte sont plus nets que ses bords (cartes sans bordure).
- * Renvoie quatre coins orientés, ou null.
+ * Renvoie { corners, guesses } : quatre coins orientés (ou null) et, à défaut, des hypothèses (voir guessSides).
  */
 export function silhouette(rgba, w, h) {
+  const a = outline(rgba, w, h, 1, 12);
+  if (a.corners) return a;
+  // fond à motif (bois, tissu, tapis) : ses couleurs se confondent avec celles de la carte ; fondu en une teinte
+  // presque unie par un flou plus large, il s'en détache, et la comparaison des couleurs peut être plus fine
+  const b = outline(rgba, w, h, SOFT, 24);
+  return { corners: b.corners, guesses: [...a.guesses, ...b.guesses].slice(0, 4) };
+}
+const SOFT = 4; // rayon du flou large, en pixels de l'image réduite
+
+/** Moyenne (2r+1)×(2r+1) d'un canal, bords compris. */
+function boxMean(rgba, ch, w, h, r) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let sum = 0, n = 0;
+    for (let x = 0; x < Math.min(r, w); x++) { sum += rgba[(y * w + x) * 4 + ch]; n++; }
+    for (let x = 0; x < w; x++) {
+      if (x + r < w) { sum += rgba[(y * w + x + r) * 4 + ch]; n++; }
+      if (x - r > 0) { sum -= rgba[(y * w + x - r - 1) * 4 + ch]; n--; }
+      tmp[y * w + x] = sum / n;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sum = 0, n = 0;
+    for (let y = 0; y < Math.min(r, h); y++) { sum += tmp[y * w + x]; n++; }
+    for (let y = 0; y < h; y++) {
+      if (y + r < h) { sum += tmp[(y + r) * w + x]; n++; }
+      if (y - r > 0) { sum -= tmp[(y - r - 1) * w + x]; n--; }
+      out[y * w + x] = sum / n;
+    }
+  }
+  return out;
+}
+
+/** Une recherche de silhouette : flou de rayon r, couleurs comparées sur Q niveaux par canal. */
+function outline(rgba, w, h, r, Q) {
+  const none = { corners: null, guesses: [] };
   const N = w * h, bin = new Uint16Array(N);
-  // moyenne 3×3 (bruit de l'appareil photo) puis couleur sur 12 niveaux par canal
   // photo sombre : éclaircie d'abord (le point le plus clair ramené vers 230), sinon fond et carte se confondent
   const hist = new Uint32Array(256);
   for (let i = 0; i < N; i++) hist[Math.max(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2])]++;
   let top = 255; for (let seen = 0; top > 0 && (seen += hist[top]) < 0.01 * N;) top--;
   const gain = Math.min(5, Math.max(1, 230 / (top || 1)));
-  const q = (v) => Math.min(11, (v * gain * 12 / 256) | 0);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) {
-      const i = (yy * w + xx) * 4; r += rgba[i]; g += rgba[i + 1]; b += rgba[i + 2]; n++;
-    }
-    bin[y * w + x] = q(r / n) * 144 + q(g / n) * 12 + q(b / n);
-  }
-  const band = Math.max(4, Math.round(0.05 * Math.min(w, h))), count = new Uint32Array(1728);
+  const q = (v) => Math.min(Q - 1, (v * gain * Q / 256) | 0);
+  const mr = boxMean(rgba, 0, w, h, r), mg = boxMean(rgba, 1, w, h, r), mb = boxMean(rgba, 2, w, h, r);
+  for (let i = 0; i < N; i++) bin[i] = q(mr[i]) * Q * Q + q(mg[i]) * Q + q(mb[i]);
+  const band = Math.max(4, Math.round(0.05 * Math.min(w, h))), count = new Uint32Array(Q ** 3);
   let tot = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < band || y < band || x >= w - band || y >= h - band) { count[bin[y * w + x]]++; tot++; }
-  const back = new Uint8Array(1728); // couleurs du fond, élargies aux nuances voisines
-  for (let c = 0; c < 1728; c++) if (count[c] > 0.004 * tot) {
-    const r = (c / 144) | 0, g = ((c / 12) | 0) % 12, b = c % 12;
+  const back = new Uint8Array(Q ** 3); // couleurs du fond, élargies aux nuances voisines
+  for (let c = 0; c < Q ** 3; c++) if (count[c] > 0.004 * tot) {
+    const r = (c / (Q * Q)) | 0, g = ((c / Q) | 0) % Q, b = c % Q;
     for (const [dr, dg, db] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 1], [-1, -1, -1]]) {
       const R = r + dr, G = g + dg, B = b + db;
-      if (R >= 0 && G >= 0 && B >= 0 && R < 12 && G < 12 && B < 12) back[R * 144 + G * 12 + B] = 1;
+      if (R >= 0 && G >= 0 && B >= 0 && R < Q && G < Q && B < Q) back[R * Q * Q + G * Q + B] = 1;
     }
   }
   // fond = ces couleurs, reliées au bord de l'image ; le reste est de la carte (ses zones de même couleur comprises)
@@ -316,14 +346,14 @@ export function silhouette(rgba, w, h) {
     }
     if (size > bigN) { bigN = size; big = { lo, hi }; }
   }
-  if (bigN < 0.03 * N || bigN > 0.85 * N) return null;
+  if (bigN < 0.03 * N || bigN > 0.85 * N) return none;
   const pts = [];
   for (let y = 0; y < h; y++) if (big.hi[y] >= 0) pts.push([big.lo[y] - 2, y], [big.hi[y] + 2, y]);
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); // enveloppe convexe
   const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const half = (list) => { const o = []; for (const p of list) { while (o.length > 1 && turn(o[o.length - 2], o[o.length - 1], p) <= 0) o.pop(); o.push(p); } o.pop(); return o; };
   const hull = [...half(pts), ...half(pts.slice().reverse())];
-  if (hull.length < 4) return null;
+  if (hull.length < 4) return none;
   // côtés de la carte : les quatre droites les plus longues de l'enveloppe (les coins arrondis sont ignorés)
   const area2 = (c) => Math.abs(c.reduce((s, p, i) => { const r = c[(i + 1) % c.length]; return s + p[0] * r[1] - r[0] * p[1]; }, 0)) / 2;
   const segs = hull.map((p, i) => { const r = hull[(i + 1) % hull.length]; return { a: Math.atan2(r[1] - p[1], r[0] - p[0]), L: dist(p, r), p, r }; });
@@ -332,27 +362,90 @@ export function silhouette(rgba, w, h) {
     const g = groups.find((t) => Math.abs(Math.atan2(Math.sin(t.a - s.a), Math.cos(t.a - s.a))) < 0.14);
     if (g) { g.L += s.L; g.pts.push(s.p, s.r); } else groups.push({ a: s.a, L: s.L, pts: [s.p, s.r] });
   }
-  const four = groups.sort((x, y) => y.L - x.L).slice(0, 4).sort((x, y) => x.a - y.a);
-  if (four.length < 4) return null;
   const line = (g) => { // droite extérieure du côté : passe par ses deux points les plus éloignés
     let u = g.pts[0], v = g.pts[1];
     for (const s of g.pts) for (const t of g.pts) if (dist(s, t) > dist(u, v)) { u = s; v = t; }
     return [u, v];
   };
-  const L = four.map(line);
   const meet = ([a, b], [c, d]) => {
     const x1 = b[0] - a[0], y1 = b[1] - a[1], x2 = d[0] - c[0], y2 = d[1] - c[1], det = x1 * y2 - y1 * x2;
     if (Math.abs(det) < 1e-6) return null;
     const t = ((c[0] - a[0]) * y2 - (c[1] - a[1]) * x2) / det;
     return [a[0] + t * x1, a[1] + t * y1];
   };
-  const c = L.map((s, i) => meet(s, L[(i + 1) % 4]));
-  if (c.some((p) => !p || p[0] < -0.05 * w || p[1] < -0.05 * h || p[0] > 1.05 * w || p[1] > 1.05 * h)) return null;
-  const s = c.map((p, i) => dist(p, c[(i + 1) % 4]));
-  if (Math.min(s[0], s[2]) / Math.max(s[0], s[2]) < 0.55 || Math.min(s[1], s[3]) / Math.max(s[1], s[3]) < 0.55) return null; // forte perspective admise
-  const ratio = Math.max(s[0] + s[2], s[1] + s[3]) / Math.min(s[0] + s[2], s[1] + s[3]);
-  if (ratio < 1.12 || ratio > 1.75 || area2(hull) / area2(c) < 0.9) return null;
-  return orient(c);
+  const whole = () => {
+    const four = groups.sort((x, y) => y.L - x.L).slice(0, 4).sort((x, y) => x.a - y.a);
+    if (four.length < 4) return null;
+    const L = four.map(line);
+    const c = L.map((s, i) => meet(s, L[(i + 1) % 4]));
+    if (c.some((p) => !p || p[0] < -0.05 * w || p[1] < -0.05 * h || p[0] > 1.05 * w || p[1] > 1.05 * h)) return null;
+    const s = c.map((p, i) => dist(p, c[(i + 1) % 4]));
+    if (Math.min(s[0], s[2]) / Math.max(s[0], s[2]) < 0.55 || Math.min(s[1], s[3]) / Math.max(s[1], s[3]) < 0.55) return null; // forte perspective admise
+    const ratio = Math.max(s[0] + s[2], s[1] + s[3]) / Math.min(s[0] + s[2], s[1] + s[3]);
+    if (ratio < 1.12 || ratio > 1.75 || area2(hull) / area2(c) < 0.9) return null;
+    return orient(c);
+  };
+  const corners = whole();
+  // le flou large étale la carte sur le fond : contour ramené d'autant vers l'intérieur
+  const fit = (c) => {
+    if (r < 2) return c;
+    const d = 0.7 * r, dl = (2 * d) / dist(c[0], c[1]), dh = (2 * d) / dist(c[1], c[2]); // c[0] → c[1] : largeur
+    const ax = [(c[1][0] - c[0][0] + c[2][0] - c[3][0]) / 4, (c[1][1] - c[0][1] + c[2][1] - c[3][1]) / 4];
+    const ay = [(c[3][0] - c[0][0] + c[2][0] - c[1][0]) / 4, (c[3][1] - c[0][1] + c[2][1] - c[1][1]) / 4];
+    return c.map((p, k) => { const sx = k === 0 || k === 3 ? 1 : -1, sy = k < 2 ? 1 : -1; return [p[0] + sx * dl * ax[0] + sy * dh * ay[0], p[1] + sx * dl * ax[1] + sy * dh * ay[1]]; });
+  };
+  return { corners: corners && fit(corners), guesses: corners ? [] : guessSides(groups, segs, line, meet, w, h).map(fit) };
+}
+
+/**
+ * Un côté de la carte se confond avec le fond (motif, même couleur) : deux côtés voisins nets et les proportions d'une
+ * carte donnent les autres. Chaque hypothèse est notée par la part de son pourtour qui suit vraiment l'enveloppe.
+ * Renvoie au plus 3 quadrilatères, du plus probable au moins probable.
+ */
+function guessSides(groups, segs, line, meet, w, h) {
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const G = groups.slice().sort((x, y) => y.L - x.L).slice(0, 6).map((g) => ({ a: g.a, l: line(g) }));
+  const minDim = Math.min(w, h), out = [];
+  // part du pourtour suivie par un segment de l'enveloppe, à 3 px et 8° près
+  const cover = (c) => {
+    let on = 0, per = 0;
+    for (let k = 0; k < 4; k++) {
+      const p = c[k], r = c[(k + 1) % 4], len = dist(p, r), dx = (r[0] - p[0]) / len, dy = (r[1] - p[1]) / len;
+      per += len;
+      for (const s of segs) {
+        if (Math.abs((s.r[0] - s.p[0]) * dy - (s.r[1] - s.p[1]) * dx) > 0.14 * s.L) continue;
+        const off = (q) => Math.abs((q[0] - p[0]) * dy - (q[1] - p[1]) * dx), at = (q) => (q[0] - p[0]) * dx + (q[1] - p[1]) * dy;
+        if (off(s.p) > 3 || off(s.r) > 3) continue;
+        const t0 = Math.max(0, Math.min(at(s.p), at(s.r))), t1 = Math.min(len, Math.max(at(s.p), at(s.r)));
+        if (t1 > t0) on += t1 - t0;
+      }
+    }
+    return on / per;
+  };
+  for (const i of G) for (const j of G) {
+    const turnA = wrap(j.a - i.a);
+    if (turnA < 1.3 || turnA > 1.85) continue; // j suit i sur le pourtour, à angle droit (75 à 106°)
+    const P = meet(i.l, j.l);
+    if (!P) continue;
+    const u = [-Math.cos(i.a), -Math.sin(i.a)], v = [Math.cos(j.a), Math.sin(j.a)]; // du coin vers le bout de chaque côté
+    const reach = (l, d) => Math.max(...l.map((q) => (q[0] - P[0]) * d[0] + (q[1] - P[1]) * d[1]));
+    const A = [reach(i.l, u)], B = [reach(j.l, v)];
+    for (const k of G) { // côté opposé visible : longueur exacte
+      if (Math.abs(wrap(k.a - j.a)) > 2.9) { const q = meet(i.l, k.l); if (q) A.push(reach([q], u)); }
+      if (Math.abs(wrap(k.a - i.a)) > 2.9) { const q = meet(j.l, k.l); if (q) B.push(reach([q], v)); }
+    }
+    const dims = [...A.flatMap((x) => [[x, x * CARD_RATIO], [x, x / CARD_RATIO]]), ...B.flatMap((y) => [[y * CARD_RATIO, y], [y / CARD_RATIO, y]])];
+    for (const [x, y] of dims) {
+      if (Math.min(x, y) < 0.2 * minDim) continue;
+      const c = [P, [P[0] + v[0] * y, P[1] + v[1] * y], [P[0] + v[0] * y + u[0] * x, P[1] + v[1] * y + u[1] * x], [P[0] + u[0] * x, P[1] + u[1] * x]];
+      if (c.some((p) => p[0] < -0.05 * w || p[1] < -0.05 * h || p[0] > 1.05 * w || p[1] > 1.05 * h)) continue;
+      const score = cover(c);
+      if (score < 0.4) continue;
+      const near = out.findIndex((t) => t.c.every((p) => c.some((q) => dist(p, q) < 0.04 * minDim)));
+      if (near < 0) out.push({ c, score }); else if (score > out[near].score) out[near] = { c, score };
+    }
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 3).map((t) => orient(t.c));
 }
 
 /** Point à l'intérieur d'un quadrilatère convexe (marge m en pixels vers l'intérieur). */

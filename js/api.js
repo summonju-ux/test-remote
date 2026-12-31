@@ -1050,7 +1050,8 @@ export async function fetchCard(game, id, imageId) {
 
 /**
  * Magic : la base de reconnaissance n'a qu'une impression par illustration. Toutes les impressions papier de ce
- * nom qui partagent l'illustration de la carte reconnue (sameAsId), chez Scryfall : courantes d'abord, puis de la
+ * nom qui partagent l'illustration de la carte reconnue (sameAsId, ou plusieurs quand deux illustrations sont
+ * presque identiques), chez Scryfall : courantes d'abord, puis de la
  * moins chère à la plus chère (jamais Alpha ou une promo étrangère en tête), sans cote à la fin.
  */
 export async function magicSameArt(name, sameAsId) {
@@ -1058,11 +1059,12 @@ export async function magicSameArt(name, sameAsId) {
   const q = `!"${String(name).split(' // ')[0].replace(/"/g, '')}" include:extras game:paper`;
   const res = await getJSON(`${SCRYFALL}/cards/search?q=${encodeURIComponent(q)}&unique=prints&order=released`, 1);
   const list = Array.isArray(res?.data) ? res.data : [];
-  const ref = list.find((c) => c.id === sameAsId);
+  const ids = [sameAsId].flat();
   const art = (c) => c.illustration_id || c.card_faces?.[0]?.illustration_id;
-  if (!ref || !art(ref)) return [];
+  const arts = new Set(list.filter((c) => ids.includes(c.id)).map(art).filter(Boolean));
+  if (!arts.size) return [];
   const price = (c) => num(c.prices?.eur) ?? num(c.prices?.eur_foil) ?? Infinity;
   const foreign = (c) => (c.lang && c.lang !== 'en' ? 1 : 0);
-  return list.filter((c) => art(c) === art(ref))
+  return list.filter((c) => arts.has(art(c)))
     .sort((a, b) => foreign(a) - foreign(b) || (price(a) === price(b) ? 0 : price(a) - price(b))).map(normalizeMagic);
 }

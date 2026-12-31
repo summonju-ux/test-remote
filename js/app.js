@@ -1767,7 +1767,10 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
   if (unclear && peek.cards.length) { peek.pending = seq; renderPeek(); setStatus(`${mainName(first)} reconnue. Lecture de la série imprimée sur la carte…`); }
   if (!unclear && pool.length < 2 && !(game === 'pokemon' && !auto)) return;
 
-  const prints = game === 'magic' && sure ? magicSameArt(best.meta[1], best.meta[0]).catch((e) => (console.warn(e), null)) : null;
+  const prints = game === 'magic' && sure ? magicSameArt(best.meta[1], sameName.filter((m) => m.score <= best.score + GAP_OK).map((m) => m.meta[0])).catch((e) => (console.warn(e), null)) : null;
+  let printed = null; // numéros des séries possibles, dès que Scryfall a répondu
+  const headOf = (c) => String(c.number || '').toUpperCase().replace(/^0+(?=\d)/, '');
+  prints?.then((l) => { if (l?.length) printed = new Set(l.map(headOf)); });
   const metas = pool.map((m) => m.meta);
   let numbers = [], text = '', hit = [];
   if (canRead) {
@@ -1775,7 +1778,8 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
     try { lib = await ocrLib(); } catch { /* module de lecture indisponible : choix à la main */ }
     if (lib?.readsNumber(game)) {
       const k = src.k || 1;
-      const done = (nums) => (game === 'magic' ? nums.some((n) => !n.startsWith('~')) : lib.pickByNumber(game, metas, nums).length === 1);
+      // Magic : un nombre qui n'est celui d'aucune série possible est du bruit, on relit
+      const done = (nums) => (game === 'magic' ? nums.some((n) => !n.startsWith('~') && (!printed || printed.has(n.split('/')[0]))) : lib.pickByNumber(game, metas, nums).length === 1);
       const r = await lib.readNumber({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]), game, done, ...(pool.length === 1 && game === 'pokemon' ? { passes: 3 } : {}) })
         .catch((e) => (console.warn(e), { numbers: [], text: '', ms: 0 }));
       numbers = r.numbers; text = r.text;
@@ -1794,12 +1798,14 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
     return c;
   };
 
+  let read = hit.length > 0; // le numéro imprimé désigne bien une des séries possibles
   let list, one = null; // séries encore possibles, ou la seule qui convient
   if (game === 'magic') {
     const all = (await prints) || [];
     const heads = new Set(numbers.filter((n) => !n.startsWith('~')).map((n) => n.split('/')[0]));
-    let m = all.filter((c) => heads.has(String(c.number || '').toUpperCase().replace(/^0+(?=\d)/, '')));
+    let m = all.filter((c) => heads.has(headOf(c)));
     if (m.length > 1) { const w = m.filter((c) => codeRead(c, text)); if (w.length) m = w; }
+    read = m.length > 0;
     if (m.length === 1) [one] = m;
     else if (all.length === 1) [one] = all;
     list = m.length ? m : all;
@@ -1831,9 +1837,9 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
     const was = keyOf(first), same = keyOf(one) === was;
     const cardsNow = [one, ...peek.cards.filter((c) => keyOf(c) !== keyOf(one))].slice(0, Math.max(cands.length, 1));
     state.results = cardsNow;
-    showPeek(cardsNow, { sure: true, ms, byName, numberRead: numbers.length ? label(one.number) || ' ' : '' });
+    showPeek(cardsNow, { sure: true, ms, byName, numberRead: read ? label(one.number) || ' ' : '' });
     peek.numberKey = keyOf(one); renderPeek();
-    setStatus(`Série ${same ? 'confirmée' : 'corrigée'} : ${mainName(one)}, ${one.set}${one.number ? ` n° ${one.number}` : ''}.`);
+    setStatus(`${same ? (read ? 'Série confirmée' : 'Reconnue') : 'Série corrigée'} : ${mainName(one)}, ${one.set}${one.number ? ` n° ${one.number}` : ''}.`);
     if (one.light && !same) await loadPrice(one, null, game, seq);
     return;
   }

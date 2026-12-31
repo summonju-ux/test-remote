@@ -96,8 +96,9 @@ export function analyzeFrame({ full, W, H, px, w, h, k, fallback, zone, now }) {
   if (peak < 30) return { hashes: [], quad: null, black: true, luma };
   const sil = silhouette(px, w, h);
   let det = detectCard(px, w, h);
-  if (!det && sil) det = { corners: sil, alts: [] };
-  else if (det && sil) det.alts = [sil, ...(det.alts || [])];
+  const cuts = sil.corners ? [sil.corners] : sil.guesses;
+  if (det) det.alts = [...cuts, ...(det.alts || [])];
+  else if (sil.corners) det = { corners: sil.corners, alts: [] };
   const f = w / W;
   const gray = toGray(full, W, H);
   // carte redressée à demi-résolution : l'empreinte ne garde que des moyennes par blocs (32×32), le résultat
@@ -129,6 +130,12 @@ export function analyzeFrame({ full, W, H, px, w, h, k, fallback, zone, now }) {
     return { hashes: hashes.concat(zoneHashes, zone ? [] : frameHashes()), quads, quad: src(c), luma, glare: hotShare(card) };
   }
   resetFusion(); // plus de carte en vue : la suivante repart de zéro
-  if (zone) return { hashes: zoneHashes, quad: null, zone: true, luma };
-  return { hashes: frameHashes(), quad: null, luma };
+  // hypothèses de contour (un côté confondu avec le fond) : essayées aussi, sans annoncer de carte à l'écran
+  const extra = [], quads = [];
+  for (const q of cuts) {
+    const c = q.map(([x, y]) => [x / f, y / f]);
+    for (const s of [c, flip180(c)]) { extra.push(hashOf(s)); quads.push(s.map(([x, y]) => [x / k, y / k])); }
+  }
+  if (zone) return { hashes: extra.concat(zoneHashes), quads, quad: null, zone: true, luma };
+  return { hashes: extra.concat(frameHashes()), quads, quad: null, luma };
 }
