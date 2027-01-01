@@ -1801,7 +1801,18 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
   const alive = () => seq === state.searchSeq && game === state.game && peek.cards.length > 0;
   if (seq !== state.searchSeq) return;
   if (unclear && peek.cards.length) { peek.pending = seq; renderPeek(); setStatus(`${mainName(first)} reconnue. Lecture de la série imprimée sur la carte…`); }
-  if (!unclear && pool.length < 2 && !(game === 'pokemon' && !auto)) return;
+  // langue imprimée : lue quand l'empreinte ne la donne pas nettement (Pokémon), toujours pour Magic (base anglaise)
+  const unsureLang = game === 'magic' || (game === 'pokemon' && !String(best.meta[0]).startsWith('ja-') && !(Math.abs(best.diff) >= FR_CLEAR));
+  const readLang = () => {
+    if (!canRead || !sure || !unsureLang) return;
+    const k = src.k || 1;
+    ocrLib().then((lib) => lib.readLanguage({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]) })).then((lang) => {
+      dbg({ num: `Langue lue : ${lang || '—'}` });
+      if (DEBUG) console.log('[langue]', lang, best.diff);
+      if (lang) return applyLanguage(lang, { game, name: best.meta[1], seq, since });
+    }).catch((e) => console.warn(e));
+  };
+  if (!unclear && pool.length < 2 && !(game === 'pokemon' && !auto)) { readLang(); return; }
 
   const prints = game === 'magic' && sure ? magicSameArt(best.meta[1], sameName.filter((m) => m.score <= best.score + GAP_OK).map((m) => m.meta[0])).catch((e) => (console.warn(e), null)) : null;
   let printed = null; // numéros des séries possibles, dès que Scryfall a répondu
@@ -1824,16 +1835,7 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
       if (DEBUG) console.log('[numéro]', numbers, `«${text}»`, hit);
     }
   }
-  // langue imprimée : lue quand l'empreinte ne la donne pas nettement (Pokémon), toujours pour Magic (base anglaise)
-  const unsureLang = game === 'magic' || (game === 'pokemon' && !String(best.meta[0]).startsWith('ja-') && !(Math.abs(best.diff) >= FR_CLEAR));
-  if (canRead && sure && unsureLang) {
-    const k = src.k || 1;
-    ocrLib().then((lib) => lib.readLanguage({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]) })).then((lang) => {
-      dbg({ num: `Langue lue : ${lang || '—'}` });
-      if (DEBUG) console.log('[langue]', lang, best.diff);
-      if (lang) return applyLanguage(lang, { game, name: best.meta[1], seq, since });
-    }).catch((e) => console.warn(e));
-  }
+  readLang();
   const label = (n) => String(n || '').replace(/\s*\(.*\)$/, '');
   const cardOf = (m) => {
     const had = cands.find((c) => c.id === m.meta[0]);
