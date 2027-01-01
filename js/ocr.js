@@ -172,10 +172,15 @@ const WHOLE_MAX = 1400;
 /* ---------- Lecture ---------- */
 
 /** Lignes lues dans une image : [{ text, h, conf }] (h : hauteur médiane des mots, conf : confiance 0..100). */
+let ocrTurn = Promise.resolve(); // une lecture à la fois : les réglages (lettres permises) ne se mélangent pas
 export async function ocrLines(canvas, psm, params = {}) {
   const w = await getEngine();
-  await w.setParameters({ tessedit_pageseg_mode: String(psm), tessedit_char_whitelist: '', ...params });
-  const { data } = await w.recognize(canvas, {}, { text: true, blocks: true });
+  const job = ocrTurn.then(async () => {
+    await w.setParameters({ tessedit_pageseg_mode: String(psm), tessedit_char_whitelist: '', ...params });
+    return w.recognize(canvas, {}, { text: true, blocks: true });
+  });
+  ocrTurn = job.catch(() => {});
+  const { data } = await job;
   const lines = [];
   for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
     const words = (l.words || []).filter((x) => x.text && x.text.trim());
@@ -479,6 +484,29 @@ export async function readNumber({ source, w, h, quad, game, passes = 6, done = 
   res.text = texts.join(' | ');
   res.ms = performance.now() - t0;
   return res;
+}
+
+/* ---------- Langue du texte imprimé (française ou anglaise) ---------- */
+
+// mots courants des textes de cartes, sans accents, propres à une seule des deux langues
+const WORDS_FR = new Set('votre vos vous adversaire adverse degats attaque attaques cette ces une des les est sont avec sans pour dans par sur faiblesse retraite energie energies carte cartes main joueur pokemons actif banc piochez lancez choisissez ajoutez pouvez tour jusqu talent dresseur creature creatures cible controle detruisez exilez inflige quand chaque lorsque mana rituel ephemere et du au'.split(' '));
+const WORDS_EN = new Set('your you yours opponent opponents damage attack attacks this these the with without for from weakness resistance retreat energy card cards hand player active bench draw flip choose may turn until ability trainer creature creatures target control destroy exile deals when whenever each and sorcery instant of is are has that it its'.split(' ').filter((w) => !['creature', 'creatures', 'target'].includes(w)));
+const LANG_ZONE = [0.04, 0.5, 0.96, 0.94]; // texte de règles, attaques, faiblesse / retraite
+/** Langue du texte de la carte : 'fr', 'en', ou '' si trop peu de mots sont lisibles. */
+export async function readLanguage({ source, w, h, quad }) {
+  if (!quad) return '';
+  const snap = snapshot(source, w, h, 1800), zones = {};
+  let f = 0, e = 0;
+  for (const [flip, pi] of [[false, 0], [false, 1], [true, 0], [false, 2]]) {
+    const z = zones[flip] ||= cardZone(snap, quad, LANG_ZONE, flip, 1.4);
+    const lines = await ocrLines(prepared(z.gray, z.w, z.h, PASSES[pi]), 11);
+    for (const t of lines.map((l) => l.text).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z]+/)) {
+      if (t.length > 1 && WORDS_FR.has(t)) f++;
+      if (t.length > 1 && WORDS_EN.has(t)) e++;
+    }
+    if (Math.max(f, e) >= 3 && Math.max(f, e) >= 3 * Math.min(f, e)) return f > e ? 'fr' : 'en';
+  }
+  return Math.max(f, e) >= 2 && Math.min(f, e) === 0 ? (f > e ? 'fr' : 'en') : '';
 }
 
 // séries principales Lorcana, dans l'ordre du chiffre imprimé après la langue (« EN · 9 » = Fabled)

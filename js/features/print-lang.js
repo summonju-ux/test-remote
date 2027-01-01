@@ -9,7 +9,7 @@ import { hooks, load, store } from '../core.js';
 import { applyFr, expandFr, frPrint } from '../fr-cards.js';
 
 const PREF_KEY = 'cardscan.printlang.v1';  // { pokemon: 'fr'|'en', magic: 'fr'|'en' }
-const CACHE_KEY = 'cardscan.frart.v1';     // Magic : { idScryfall: [petite, grande, nom] | 0 } (300 au plus)
+const CACHE_KEY = 'cardscan.frart.v2';     // Magic : { idScryfall: [petite, grande, nom] | 0 } (300 au plus)
 const GAMES = new Set(['pokemon', 'magic']);
 const SCRY_IMG = /^https:\/\/cards\.scryfall\.io\/[\w/.-]+\.(?:jpg|png)(?:\?\d+)?$/;
 const SET_RE = /^[a-z0-9]{2,6}$/, NUM_RE = /^[\w★†-]{1,10}$/u;
@@ -43,7 +43,8 @@ async function lookMagic(card) {
     const c = await r.json();
     const face = c.image_uris ? c : c.card_faces?.[0] || {};
     const small = face.image_uris?.small, large = face.image_uris?.large || face.image_uris?.normal;
-    if (c.lang === 'fr' && SCRY_IMG.test(small || '') && SCRY_IMG.test(large || '')) {
+    // « placeholder » : Scryfall connaît la carte mais n'a qu'une image d'attente
+    if (c.lang === 'fr' && !['placeholder', 'missing'].includes(c.image_status) && SCRY_IMG.test(small || '') && SCRY_IMG.test(large || '')) {
       out = { id: c.id, name: face.printed_name || c.printed_name || '', set: card.set, number: card.number, image: small, imageLarge: large };
     }
   } else if (r.status !== 404) throw new Error(r.status); // panne : on réessaiera plus tard

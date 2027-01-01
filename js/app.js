@@ -1,6 +1,6 @@
-import { searchCards, fetchCard, safeUrl, safeImage, largeImage, magicSameArt } from './api.js';
-import { loadBase, analyze, recognize, photoSource, baseSize, baseError, setSize, editionsOf, fitQuad, SURE, MAYBE } from './recognizer.js';
-import { applyFr } from './fr-cards.js';
+import { searchCards, fetchCard, safeUrl, safeImage, largeImage, magicSameArt, magicFrPrints } from './api.js';
+import { loadBase, analyze, recognize, photoSource, baseSize, baseError, setSize, editionsOf, fitQuad, frenchPrint, SURE, MAYBE } from './recognizer.js';
+import { applyFr, applyEn, FR_CLEAR } from './fr-cards.js';
 import { startDemo } from './demo.js';
 import { $, esc, eur, today, withTimeout, GAME_LABEL, GAMES, CM_GAME, isGame, keyOf, unitValue, itemValue, hooks, emit, on, app, toast, initGamePicker, CONDITIONS, conditionOf, conditionOptions, CONDITION_HINT, LANGS } from './core.js';
 import { initOnboarding } from './onboarding.js';
@@ -1164,8 +1164,42 @@ function pinPeek(e) {
 }
 
 /** Une carte complète (prix) remplace sa version légère partout où elle est affichée. */
+// langue lue sur la carte scannée : clé -> impression française, ou null (anglaise). Les fiches rechargées (prix,
+// série corrigée) gardent ainsi la bonne image. Vidé à chaque nouvelle carte.
+const frChoice = new Map();
+function withLang(card) {
+  const k = keyOf(card);
+  if (!frChoice.has(k)) return card;
+  const fr = frChoice.get(k);
+  return fr ? applyFr(card, fr) : applyEn(card);
+}
+/** Note l'impression française de ces cartes (clé -> image française ; { none } : pas d'image connue). */
+async function chooseFr(game, cards) {
+  const magic = game === 'magic' && cards.length ? await magicFrPrints(cards[0].name) : null;
+  for (const c of cards) {
+    const fr = magic ? magic.get(`${String(c.setCode || '').toLowerCase()}/${c.number}`) : game === 'pokemon' && !c.ja ? frenchPrint(c.id) : null;
+    frChoice.set(keyOf(c), fr?.imageLarge ? fr : { none: true });
+  }
+}
+/** Langue lue sur la carte : la fiche affichée, et l'exemplaire ajouté entre-temps, prennent la bonne image. */
+async function applyLanguage(lang, { game, name, seq, since }) {
+  const shown = () => (state.searchSeq - seq <= 1 ? peek.cards.filter((c) => c.game === game && c.name === name) : []); // +1 : « Quelle série ? »
+  const mine = state.collection.filter((it) => it.card.game === game && it.card.name === name && it.qty === 1 && it.addedAt >= since);
+  const cards = [...shown(), ...mine.map((it) => it.card)];
+  if (!cards.length) return;
+  if (lang === 'fr') await chooseFr(game, cards); else for (const c of cards) frChoice.set(keyOf(c), null);
+  for (const c of shown()) replaceCard(c, { ...c });
+  if (lang === 'fr' && peek.editions && !peek.card && shown().length > 1) { // « Quelle série ? » : séries imprimées en français d'abord
+    const rank = (c) => (frChoice.get(keyOf(c))?.none ? 1 : 0);
+    peek.cards = peek.cards.slice().sort((a, b) => rank(a) - rank(b)); state.results = peek.cards; renderPeek();
+  }
+  for (const it of mine) { it.card = withLang({ ...it.card }); it.lang = lang; }
+  if (mine.length) { saveCollection(); renderCollection(); }
+}
+
 function replaceCard(old, full) {
   const k = keyOf(old);
+  full = withLang(full);
   state.results = state.results.map((c) => (c === old || keyOf(c) === k ? full : c));
   const was = peek.cards.length;
   peek.cards = peek.cards.map((c) => (c === old || keyOf(c) === k ? full : c));
@@ -1250,9 +1284,10 @@ const EDITIONS_MAX = 24, MAGIC_MAX = 60;
 async function sameArtCards(c) {
   const game = c.game || state.game;
   const fr = c.printLang === 'fr' ? { printLang: 'fr', nameFr: c.nameFr } : {};
-  if (game === 'magic') return (await magicSameArt(c.name, c.id)).filter((x) => x.id !== c.id).slice(0, MAGIC_MAX);
-  return (await editionsOf(game, c.name, c.id)).filter((e) => e.same && e.meta[0] !== c.id).slice(0, EDITIONS_MAX - 1)
-    .map((e) => Object.assign(cardFromMeta(game, e.meta), fr));
+  const list = game === 'magic' ? (await magicSameArt(c.name, c.id)).filter((x) => x.id !== c.id).slice(0, MAGIC_MAX)
+    : (await editionsOf(game, c.name, c.id)).filter((e) => e.same && e.meta[0] !== c.id).slice(0, EDITIONS_MAX - 1).map((e) => Object.assign(cardFromMeta(game, e.meta), fr));
+  if (c.printLang === 'fr') await chooseFr(game, list).catch((e) => console.warn(e));
+  return list.map(withLang);
 }
 async function showEditions() {
   const c = peek.card;
@@ -1726,6 +1761,7 @@ async function showMatches(matches, { auto, ms, confident = isConfident(matches)
   }
   // une même illustration peut exister dans plusieurs extensions : on garde l'ordre des scores
   const seq = ++state.searchSeq;
+  frChoice.clear();
   const cands = good.slice(0, byName ? 6 : 4).map((m) => applyFr(cardFromMeta(game, m.meta), m.fr)); // m.fr : impression française reconnue
   state.results = cands; state.resultsNotice = '';
   // une seule annonce (lecteur d'écran) : la feuille n'est pas une région live, le message d'état dit tout
@@ -1753,7 +1789,7 @@ const codeRead = (c, text) => !!c.setCode && c.setCode.length >= 3 && new RegExp
  */
 async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, sure, auto }) {
   if (state.demo || game === 'yugioh') return; // Yu-Gi-Oh! : une fiche par carte, l'édition se choisit dans la fiche
-  const best = good[0], first = cands[0], canRead = !!src && Array.isArray(quad);
+  const since = Date.now(), best = good[0], first = cands[0], canRead = !!src && Array.isArray(quad);
   const sameName = byName ? good.slice(0, 12) : good.filter((m) => m.meta[1] === best.meta[1]).slice(0, 12);
   const sib = game === 'magic' || !sure ? [] : (await editionsOf(game, best.meta[1], best.meta[0])).filter((e) => e.same && e.meta[0] !== best.meta[0]);
   const ids = new Set(sameName.map((m) => m.meta[0]));
@@ -1779,7 +1815,7 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
     if (lib?.readsNumber(game)) {
       const k = src.k || 1;
       // Magic : un nombre qui n'est celui d'aucune série possible est du bruit, on relit
-      const done = (nums) => (game === 'magic' ? nums.some((n) => !n.startsWith('~') && (!printed || printed.has(n.split('/')[0]))) : lib.pickByNumber(game, metas, nums).length === 1);
+      const done = (nums) => (game === 'magic' ? nums.some((n) => !n.startsWith('~') && printed?.has(n.split('/')[0])) : lib.pickByNumber(game, metas, nums).length === 1);
       const r = await lib.readNumber({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]), game, done, ...(pool.length === 1 && game === 'pokemon' ? { passes: 3 } : {}) })
         .catch((e) => (console.warn(e), { numbers: [], text: '', ms: 0 }));
       numbers = r.numbers; text = r.text;
@@ -1788,13 +1824,25 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
       if (DEBUG) console.log('[numéro]', numbers, `«${text}»`, hit);
     }
   }
+  // langue imprimée : lue quand l'empreinte ne la donne pas nettement (Pokémon), toujours pour Magic (base anglaise)
+  const unsureLang = game === 'magic' || (game === 'pokemon' && !String(best.meta[0]).startsWith('ja-') && !(Math.abs(best.diff) >= FR_CLEAR));
+  if (canRead && sure && unsureLang) {
+    const k = src.k || 1;
+    ocrLib().then((lib) => lib.readLanguage({ source: src.el, w: src.w, h: src.h, quad: quad.map(([x, y]) => [x * k, y * k]) })).then((lang) => {
+      dbg({ num: `Langue lue : ${lang || '—'}` });
+      if (DEBUG) console.log('[langue]', lang, best.diff);
+      if (lang) return applyLanguage(lang, { game, name: best.meta[1], seq, since });
+    }).catch((e) => console.warn(e));
+  }
   const label = (n) => String(n || '').replace(/\s*\(.*\)$/, '');
   const cardOf = (m) => {
     const had = cands.find((c) => c.id === m.meta[0]);
     const now = had && peek.cards.find((c) => keyOf(c) === keyOf(had));
     if (now || had) return now || had;
-    const c = applyFr(cardFromMeta(game, m.meta), m.fr);
-    if (first.printLang === 'fr' && !m.fr) Object.assign(c, { printLang: 'fr', nameFr: first.nameFr });
+    const fr = m.fr || (first.printLang === 'fr' && game === 'pokemon' ? frenchPrint(m.meta[0]) : null); // autre série : son image française aussi
+    const c = applyFr(cardFromMeta(game, m.meta), fr);
+    if (fr) frChoice.set(keyOf(c), fr);
+    else if (first.printLang === 'fr') Object.assign(c, { printLang: 'fr', nameFr: first.nameFr });
     return c;
   };
 
@@ -1821,7 +1869,7 @@ async function settleEdition({ good, cands, game, seq, src, quad, ms, byName, su
     if (one) {
       if (keyOf(one) === keyOf(added.card)) return;
       const full = one.light ? await withTimeout(refreshCard(one), 15000).catch(() => null) : one;
-      const card = full || one;
+      const card = withLang(full || one);
       undoAdd(added.card, false);
       addToCollection(card, added.extra);
       emit('card:added', { card, extra: added.extra, source: 'scan' });

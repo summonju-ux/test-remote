@@ -14,12 +14,14 @@ export const FR_LABEL = 'Carte française reconnue';
  * Seuil de décision « impression française » : écart moyen (score anglais - score français, distance de Hamming
  * sur 512 bits) exigé. Les illustrations sont identiques, seuls les textes diffèrent : sur une photo nette l'écart
  * vaut 12 à 100, sur une photo floue il tombe à quelques points et devient bruité. D'où un vote sur les dernières
- * images de la même carte (scan en continu) : seuil FR_MARGIN sur une seule image, FR_MARGIN - 2 à partir de
- * 3 images. Dans le doute on dit « anglaise » : le prix est le même, seul l'habillage change.
- * Calibré sur photos simulées (tools : mesures du lot cartes-fr) : 1 image -> 58 % des FR reconnues FR, 95 % des
- * EN gardées EN ; 5 images -> 73 % / 98 %.
+ * images de la même carte (scan en continu), et la lecture du texte imprimé quand l'écart est faible (FR_CLEAR,
+ * js/app.js settleEdition). À égalité, on dit « française » : l'appli s'adresse à des collectionneurs français.
+ * Mesuré sur 48 photos simulées : cartes françaises de 0 à +92, anglaises de -76 à -2 (avec un seuil de 4, une
+ * française sur quatre s'affichait avec l'image anglaise).
  */
-export const FR_MARGIN = 4;
+export const FR_MARGIN = 0;
+/** Écart à partir duquel la langue est certaine sans lire le texte. */
+export const FR_CLEAR = 8;
 
 const SAFE = /^[A-Za-z0-9._-]{1,40}$/;
 
@@ -92,7 +94,7 @@ export class LangVote {
     const n = this.d.length;
     if (!n || !r.frPrint) return r;
     const mean = this.d.reduce((a, b) => a + b, 0) / n;
-    const isFr = mean >= margin - (n >= 3 ? 2 : 0);
+    const isFr = mean >= margin;
     r.lang = isFr ? 'fr' : 'en';
     if (isFr) r.fr = r.frPrint; else delete r.fr;
     return r;
@@ -105,7 +107,20 @@ export class LangVote {
  * (assets.tcgdex.net doit figurer dans la CSP img-src pour l'afficher).
  */
 export function applyFr(card, fr) {
+  if (fr?.none) { card.printLang = 'fr'; return card; } // carte française dont aucune source n'a l'image
+  if (fr?.magic) { const { nameFr } = card; dress(card, fr); card.nameFr = fr.name || nameFr; card.setFr = ''; card.numberFr = ''; return card; }
+  return dress(card, fr);
+}
+/** Remet l'impression anglaise (texte anglais lu sur la carte). */
+export function applyEn(card) {
+  if (card.printLang === 'fr' && (card.imageEn || card.imageEnLarge)) { card.image = card.imageEn || card.image; card.imageLarge = card.imageEnLarge || card.imageLarge; }
+  for (const k of ['setFr', 'numberFr', 'imageFr', 'imageFrLarge', 'tcgdexId', 'priceNote']) delete card[k];
+  card.printLang = 'en';
+  return card;
+}
+function dress(card, fr) {
   if (!card || !fr) return card;
+  if (card.printLang === 'fr' && card.imageFrLarge && card.imageFrLarge === fr.imageLarge) return card; // déjà fait
   card.printLang = 'fr'; // langue d'impression reconnue (à reporter dans item.lang à l'ajout en collection)
   card.nameFr = fr.name;
   card.setFr = fr.set;

@@ -88,6 +88,15 @@ export function setFrenchCards(on, { prefer = false } = {}) {
 /** Vrai quand la base française est chargée et utilisée par recognize(). */
 export const frenchCardsReady = () => fr.wanted && !!fr.ready;
 
+/** Impression française (avec image si possible) de la carte anglaise `id`, ou null. */
+export function frenchPrint(id) {
+  const f = fr.ready;
+  if (!f) return null;
+  if (!f.byEn) { f.byEn = new Map(); for (const c of f.cards) if (!f.byEn.has(c.enId) || (!f.byEn.get(c.enId).imageLarge && c.imageLarge)) f.byEn.set(c.enId, c); }
+  const row = f.byEn.get(id);
+  return row ? frPrint(row) : null;
+}
+
 /** Charge (une seule fois) la base des cartes françaises : data/pokemon-fr-cards.bin + .json (~1,2 Mo). */
 export function loadFrBase(onProgress) {
   if (!fr.base) {

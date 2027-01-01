@@ -1048,6 +1048,29 @@ export async function fetchCard(game, id, imageId) {
   return res?.data ? (await withFrNames([normalizePokemon(res.data, guide)]))[0] : null;
 }
 
+const frPrints = new Map(); // nom -> Promise<Map « extension/numéro » -> impression française>
+/** Magic : impressions françaises d'un nom qui ont une vraie image chez Scryfall, par « extension/numéro ». */
+export function magicFrPrints(name) {
+  const n = String(name || '').split(' // ')[0].replace(/"/g, '');
+  if (!frPrints.has(n)) {
+    const q = `!"${n}" lang:fr game:paper`;
+    const p = getJSON(`${SCRYFALL}/cards/search?q=${encodeURIComponent(q)}&unique=prints&include_multilingual=true`, 1).then((d) => {
+      learnMagicFr(d?.data);
+      const out = new Map();
+      for (const c of d?.data || []) {
+        const face = c.image_uris ? c : c.card_faces?.[0] || {};
+        const image = safeImage(face.image_uris?.small), imageLarge = safeImage(face.image_uris?.large || face.image_uris?.normal);
+        if (c.lang !== 'fr' || ['placeholder', 'missing'].includes(c.image_status) || !image || !imageLarge) continue;
+        out.set(`${c.set}/${c.collector_number}`, { magic: true, id: c.id, name: frPrinted(c), image, imageLarge });
+      }
+      return out;
+    });
+    p.catch(() => frPrints.delete(n));
+    frPrints.set(n, p);
+  }
+  return frPrints.get(n);
+}
+
 /**
  * Magic : la base de reconnaissance n'a qu'une impression par illustration. Toutes les impressions papier de ce
  * nom qui partagent l'illustration de la carte reconnue (sameAsId, ou plusieurs quand deux illustrations sont
