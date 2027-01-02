@@ -1,0 +1,478 @@
+/* Grand écran (ordinateur, comptoir de boutique) : chargé avec media="(min-width: 1100px)" (index.html).
+   Rien ne change sur téléphone ni sur tablette en portrait.
+   - barre d'onglets → barre latérale à gauche, libellés à côté des icônes ;
+   - Scanner : caméra (et rafale) à gauche, recherche et résultats à droite ;
+   - Collection : liste en tableau (carte, édition, qté, cote, total), en-têtes de colonnes triables ;
+   - fiche d'une carte : panneau ancré à droite, sur toute la hauteur. */
+
+:root {
+  --rail-w: 232px;                     /* barre latérale */
+  --main-max: 1320px;                  /* largeur utile maximale du contenu */
+  --main-pad: var(--sp-8);             /* marge intérieure du contenu */
+  --scan-col: minmax(420px, 520px);    /* colonne caméra du Scanner */
+  --scan-col-w: 520px;                 /* sa largeur maximale (fiche courte du scan) */
+  /* bord gauche du contenu : collé à la barre, puis centré dans l'espace restant au-delà de --main-max */
+  --main-x: max(var(--rail-w), calc(var(--rail-w) + (100vw - var(--rail-w) - var(--main-max)) / 2));
+}
+/* portable 13" (1100–1279 px) : barre et colonne caméra plus étroites, la recherche garde ≥ 400 px */
+@media (max-width: 1279px) {
+  :root { --rail-w: 196px; --main-pad: var(--sp-6); --scan-col: minmax(320px, 360px); --scan-col-w: 360px; }
+}
+
+/* ---------- Barre latérale ---------- */
+.tabbar { top: calc(var(--topbar-h) + var(--safe-t)); bottom: 0; left: 0; right: auto; width: var(--rail-w); max-width: none; height: auto;
+  margin: 0; padding: var(--sp-4) var(--sp-3); flex-direction: column; justify-content: flex-start; gap: var(--sp-1);
+  border-radius: 0; border-right: 1px solid var(--line); box-shadow: none; }
+.tabbar button { flex: none; flex-direction: row; justify-content: flex-start; gap: var(--sp-3); min-height: 48px; padding: 0 var(--sp-4);
+  border-radius: var(--r-lg); font-size: var(--fs-sm); }
+.tabbar .badge { top: 50%; left: auto; right: var(--sp-3); transform: translateY(-50%); }
+
+/* ---------- Contenu ---------- */
+main { max-width: var(--main-max); margin-left: var(--main-x); margin-right: 0; padding: var(--sp-5) var(--main-pad) var(--main-pad); }
+.topbar { padding-left: var(--sp-6); padding-right: var(--sp-6); }
+
+/* ---------- Scanner : deux colonnes ---------- */
+#view-scan.active { display: grid; grid-template-columns: var(--scan-col) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+  column-gap: var(--sp-8); align-items: start; }
+#view-scan > * { grid-column: 2; }
+#view-scan > .scan-stage { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: calc(var(--topbar-h) + var(--sp-4));
+  margin: 0; padding: var(--sp-4); border-radius: var(--r-xl); }
+#view-scan > .batch { grid-column: 1; grid-row: 3; }
+#view-scan > .search { grid-row: 1; margin-top: 0; }
+#view-scan > #results { grid-row: 2; }
+#view-scan > .batch-note:last-child { grid-row: 3; }
+body.has-peek #view-scan { padding-bottom: 0; }
+/* caméra : la colonne entière (caméra, mode, choix de caméra, déclencheur) tient dans la hauteur de l'écran */
+#view-scan .camera { max-height: calc(100vh - var(--topbar-h) - 372px); max-height: calc(100dvh - var(--topbar-h) - 372px); min-height: 300px; }
+/* fiche courte d'un scan : en bas de la colonne caméra ; position tirée des mêmes variables que la grille */
+.scan-sheet { left: calc(var(--main-x) + var(--main-pad)); right: auto; bottom: var(--sp-5); width: min(var(--scan-col-w), calc(100vw - var(--main-x) - 2 * var(--main-pad))); margin: 0; }
+#results .card-row { max-width: none; }
+
+/* ---------- Fiche d'une carte : panneau à droite ---------- */
+#detail.sheet { width: 600px; height: 100vh; height: 100dvh; max-height: none; margin: 0 0 0 auto; border-radius: var(--r-xl) 0 0 var(--r-xl); }
+#detail.sheet[open] { animation: drawer-in 220ms var(--ease); }
+#detail .sheet-top::before { display: none; }
+@keyframes drawer-in { from { transform: translateX(40px); opacity: 0; } }
+
+/* ---------- Collection : tableau ---------- */
+.coll-head { display: grid; }
+.coll-list:not(.is-grid) { gap: 6px; }
+.coll-head, .coll-list:not(.is-grid) .coll-row {
+  grid-template-columns: 44px minmax(180px, 2.2fr) minmax(140px, 1.6fr) 64px minmax(120px, 1fr) 120px;
+  grid-template-areas: "thumb name set qty end tot"; column-gap: var(--sp-4); }
+.coll-list:not(.is-grid) .coll-row { min-height: 72px; padding-block: 8px; }
+.coll-list:not(.is-grid) .coll-row__thumb { grid-area: thumb; }
+.coll-list:not(.is-grid) .coll-row__meta { grid-area: name; }
+.coll-list:not(.is-grid) .coll-row__sub { display: none; }
+.coll-list:not(.is-grid) .coll-row__end { grid-area: end; }
+.coll-row__c { display: block; min-width: 0; font-variant-numeric: tabular-nums; }
+.coll-row__set2 { grid-area: set; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.coll-row__q { grid-area: qty; text-align: center; font-weight: var(--fw-black); }
+.coll-row__tot { grid-area: tot; text-align: right; font-family: var(--font-display); font-weight: var(--fw-black); font-stretch: var(--wide-sm); }
+.coll-list.is-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+
+.coll-head { align-items: center; margin-top: var(--sp-3); padding: 0 var(--sp-3); color: var(--text-2); font-size: var(--fs-2xs);
+  font-weight: var(--fw-black); letter-spacing: .06em; text-transform: uppercase; }
+.coll-head__th[data-col="name"] { grid-column: thumb-start / name-end; }
+.coll-head__th { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 36px; padding: 6px 0; border: 0; background: none; color: inherit;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: default; }
+button.coll-head__th { cursor: pointer; }
+button.coll-head__th:hover { color: var(--text); }
+button.coll-head__th:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
+.coll-head__th[data-col="set"] { grid-area: set; }
+.coll-head__th[data-col="qty"] { grid-area: qty; justify-content: center; }
+.coll-head__th[data-col="end"] { grid-area: end; justify-content: flex-end; }
+.coll-head__th[data-col="tot"] { grid-area: tot; justify-content: flex-end; }
+.coll-head__th[data-dir] { color: var(--text); }
+.coll-head__th[data-dir="asc"]::after { content: "▲"; font-size: 9px; }
+.coll-head__th[data-dir="desc"]::after { content: "▼"; font-size: 9px; }
+
+/* ---------- Récapitulatif de rachat (session) : large, liste à gauche, totaux et offre à droite ---------- */
+.ss-sheet { width: min(1180px, calc(100vw - 64px)); }
+.ss-sheet__body:has(> .ss-hero) { grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); column-gap: var(--sp-6); align-items: start; }
+.ss-sheet__body:has(> .ss-hero) > * { grid-column: 2; }
+.ss-sheet__body:has(> .ss-hero) > section:has(> .ss-list), .ss-sheet__body:has(> .ss-hero) > section:has(> .ss-empty) { grid-column: 1; grid-row: 1 / span 20; }
+
+/* =====================================================================================================
+   Bureau v2 : une interface d'application de bureau, pas un téléphone agrandi.
+   - une seule barre latérale sombre : logo, choix du jeu, navigation (plus de barre jaune en haut) ;
+   - panneaux neutres et sombres ; la couleur du jeu devient un accent (onglet actif, liseré, focus, pastilles) ;
+   - densité de bureau : coins plus petits, pas d'ombres décalées, lignes de tableau compactes au survol ;
+   - onglets soulignés (Explorer), fiche d'une carte en panneau neutre avec halo de la couleur du jeu.
+   ===================================================================================================== */
+:root {
+  --rail-w: 248px;
+  --topbar-h: 0px;                     /* plus de barre du haut : le logo et le jeu sont dans la barre latérale */
+  --hit: 40px;
+  --r-md: 10px; --r-lg: 14px; --r-xl: 18px;
+  --pop: none;
+  --rail-bg: #1a150f;
+  --panel: #1e1913;
+  --panel-line: #31281e;
+  --fs-hero: 3rem;
+}
+@media (max-width: 1279px) { :root { --rail-w: 216px; } }
+
+/* ---------- Blocs « couleur du jeu » : panneaux neutres sur grand écran ---------- */
+body:is([data-view="scan"], [data-view="explore"]) .topbar, .topbar, .scan-stage, .xp-head, .sets-summary, .dk-sum, .dk-open, .batch-head,
+.coll-row, .coll-tile, .sheet-top, .dt-hero, .dt-owned {
+  background-color: var(--panel); background-image: none; color: var(--cream);
+  --on-game: var(--cream); --on-game-2: #a99c83;
+  --text: var(--cream); --text-2: #d8ccb2; --text-3: #a99c83; --text-inv: var(--ink);
+  --line: var(--panel-line); --line-strong: #8a7c64;
+  --surface-1: #211b14; --surface-2: #2b241b; --surface-3: #393025;
+  --gold: var(--game-ink); --on-gold: var(--ink); --gold-text: var(--game-ink);
+  --gold-tint: color-mix(in srgb, var(--game-ink) 14%, #2b241b);
+  --accent: var(--cream); --on-accent: var(--ink);
+  --up: #5fd38f; --down: #ff8a7a; --focus: var(--game-ink);
+}
+
+/* lignes et vignettes de la collection : leur texte suit --on-game (tuiles colorées sur téléphone) */
+.coll-row, .coll-tile { --on-game: var(--cream); --on-game-2: #a99c83; }
+
+/* ---------- Barre latérale : logo + jeu en tête, navigation dessous ---------- */
+.topbar { position: fixed; top: 0; left: 0; z-index: 7; width: var(--rail-w); height: 132px; min-height: 0;
+  flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: var(--sp-4);
+  padding: var(--sp-6) var(--sp-4) var(--sp-3); background: var(--rail-bg); border-right: 1px solid var(--panel-line);
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.topbar h1 { padding-left: var(--sp-2); font-size: var(--fs-md); }
+.topbar h1::before, body:is([data-view="scan"], [data-view="explore"]) .topbar h1::before { background: var(--game); box-shadow: 2px 2px 0 var(--cream); }
+/* le jeu se choisit partout sur ordinateur (il sert aussi aux Decks et à la recherche) */
+.game-picker, body:is([data-view="scan"], [data-view="explore"]) .game-picker { display: block; }
+.game-picker__btn { width: 100%; justify-content: flex-start; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-3);
+  border: 1px solid var(--panel-line); border-radius: var(--r-md); background: var(--surface-1); color: var(--cream);
+  font-size: var(--fs-sm); font-weight: var(--fw-bold); font-stretch: 100%; text-transform: none; letter-spacing: 0; }
+.game-picker__btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.game-picker__btn .game-dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; }
+.game-picker__btn svg { margin-left: auto; width: 16px; height: 16px; stroke-width: 2.5; }
+.game-picker__list { left: 0; right: 0; min-width: 0; padding: 4px; border-radius: var(--r-md); }
+.game-picker__list [role="option"] { min-height: 40px; border-radius: 8px; font-size: var(--fs-sm); }
+
+.tabbar { top: 132px; padding: var(--sp-2) var(--sp-4) var(--sp-4); gap: 2px; background: var(--rail-bg); color: var(--text-2);
+  border: 0; border-right: 1px solid var(--panel-line); --focus: var(--game-ink); }
+.tabbar::before { content: "Menu"; display: block; padding: var(--sp-2) var(--sp-3) var(--sp-2); color: var(--text-3);
+  font-size: var(--fs-2xs); font-weight: var(--fw-black); letter-spacing: .08em; text-transform: uppercase; }
+.tabbar button { min-height: 42px; padding: 0 var(--sp-3); border-radius: var(--r-md); color: var(--text-2);
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.tabbar svg { width: 20px; height: 20px; stroke-width: 2; }
+.tabbar button:hover:not(.active) { background: var(--surface-1); color: var(--cream); }
+.tabbar button.active { background: var(--surface-2); color: var(--cream); font-weight: var(--fw-black); box-shadow: inset 3px 0 0 var(--game); }
+.tabbar button.active svg { color: var(--game-ink); }
+.tabbar button:focus-visible { outline: 2px solid var(--game-ink); outline-offset: 2px; box-shadow: none; }
+.tabbar .badge { box-shadow: none; }
+
+/* ---------- Contenu ---------- */
+main { padding-top: var(--sp-8); }
+html { scroll-padding-top: var(--sp-4); }
+
+/* ---------- Boutons, champs, segments : sobres ---------- */
+.seg { padding: 3px; border-radius: var(--r-md); }
+.seg > button, .seg > a { min-height: 34px; border-radius: 8px; }
+.btn { border-radius: var(--r-md); }
+.input, .select, input[type="search"], input[type="text"], select { border-radius: var(--r-md); border-width: 1px; }
+.icon-btn { border-radius: var(--r-md); }
+
+/* ---------- Scanner : panneau caméra à gauche, recherche et résultats à droite ---------- */
+#view-scan > .scan-stage { padding: var(--sp-4); border: 1px solid var(--panel-line); border-radius: var(--r-xl); top: var(--sp-8); }
+.camera { border: 1px solid var(--panel-line); border-radius: var(--r-lg); box-shadow: none; }
+#view-scan .camera { max-height: calc(100vh - 360px); max-height: calc(100dvh - 360px); }
+.camera-off__icon { box-shadow: none; }
+#view-scan > .search { padding: var(--sp-5); border: 1px solid var(--panel-line); border-radius: var(--r-xl); background: var(--panel); }
+#view-scan > .search label, #view-scan > .search .label { color: var(--text-3); }
+#results:not(:empty) { padding: var(--sp-2); border: 1px solid var(--panel-line); border-radius: var(--r-xl); background: var(--panel); gap: 0; }
+#results > :is(h3, p, .results-head) { padding: var(--sp-2) var(--sp-3); }
+.card-row { padding: 10px var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; }
+.card-row + .card-row { border-top: 1px solid var(--panel-line); border-radius: 0; }
+.card-row:hover { background: var(--surface-1); border-color: var(--panel-line); }
+.card-row img { transform: none; box-shadow: none; border-radius: 4px; }
+.card-row .price { font-size: var(--fs-md); }
+
+/* ---------- Collection : vrai tableau ---------- */
+.coll-hero { padding: 0 0 var(--sp-5); }
+.coll-list:not(.is-grid) { gap: 0; padding: var(--sp-1); border: 1px solid var(--panel-line); border-radius: var(--r-xl); background: var(--panel); }
+.coll-list:not(.is-grid) .coll-row { min-height: 60px; padding: 6px var(--sp-3); border-radius: var(--r-md); background: transparent; }
+.coll-list:not(.is-grid) .coll-row + .coll-row { box-shadow: 0 -1px 0 var(--panel-line); }
+.coll-list:not(.is-grid) .coll-row:hover { background: var(--surface-1); filter: none; }
+.coll-row:active { transform: none; }
+.coll-row:focus-visible, .coll-tile:focus-visible { outline: 2px solid var(--game-ink); outline-offset: -2px; box-shadow: none; }
+.coll-row__thumb > * { transform: none; box-shadow: none; }
+.coll-list:not(.is-grid) .coll-row__thumb { width: 36px; }
+.coll-head, .coll-list:not(.is-grid) .coll-row { grid-template-columns: 36px minmax(180px, 2.2fr) minmax(140px, 1.6fr) 64px minmax(120px, 1fr) 120px; }
+.coll-row__name { font-size: var(--fs-md); font-weight: var(--fw-bold); font-stretch: 100%; }
+.coll-row__end .price { font-size: var(--fs-md); }
+.coll-row__set2 { color: var(--text-2); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
+.coll-row__tot { font-size: var(--fs-md); }
+.coll-row .tag { background: var(--surface-3); color: var(--cream); }
+.coll-row__badges .tag, .coll-row .pf-row-gain { box-shadow: none; background: transparent; }
+.coll-row .pf-row-gain.up { color: var(--up); } .coll-row .pf-row-gain.down { color: var(--down); }
+/* pastille du jeu devant le nom (collection multi-jeux) */
+.coll-list:not(.is-grid) .coll-row__name::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 2px;
+  background: var(--game); vertical-align: 1px; }
+.coll-head { margin-top: 0; padding: 0 calc(var(--sp-3) + var(--sp-1)); color: var(--text-3); }
+.coll-list.is-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--sp-4); }
+.coll-tile { padding: var(--sp-2) var(--sp-2) var(--sp-3); border: 1px solid var(--panel-line); border-radius: var(--r-lg); }
+.coll-tile:hover { border-color: var(--game-ink); }
+.coll-tile__img { transform: none; }
+.coll-tile__img img, .coll-tile__img .coll-noimg { box-shadow: none; border-radius: 6px; }
+
+/* ---------- Explorer : onglets soulignés ---------- */
+.xp-head { position: static; margin: 0 0 var(--sp-5); padding: 0; border: 0; border-bottom: 1px solid var(--panel-line); border-radius: 0; background: transparent; }
+.xp-seg { display: flex; gap: var(--sp-6); width: auto; padding: 0; border-radius: 0; background: transparent; }
+.xp-seg.seg--block > * { flex: none; }
+.xp-seg > button { min-height: 44px; padding: 0 2px; border-radius: 0; background: transparent; color: var(--text-3);
+  font-size: var(--fs-md); font-weight: var(--fw-bold); box-shadow: none; }
+.xp-seg > button:hover { color: var(--cream); background: transparent; }
+.xp-seg > button[aria-selected="true"] { background: transparent; color: var(--cream); box-shadow: inset 0 -3px 0 var(--game); }
+.sets-summary, .dk-sum, .dk-open { border: 1px solid var(--panel-line); }
+
+/* ---------- Fiche d'une carte : panneau neutre, halo de la couleur du jeu derrière la carte ---------- */
+#detail.sheet { width: 640px; background: var(--panel); border-left: 1px solid var(--panel-line); }
+#detail .sheet-top { padding-top: var(--sp-6); border-bottom: 1px solid var(--panel-line); }
+#detail .sheet-top .close { background: var(--surface-2); color: var(--cream); }
+#detail .dt-hero { background-image: radial-gradient(60% 55% at 50% 38%, color-mix(in srgb, var(--game) 30%, transparent), transparent 70%); }
+#detail .dt-img img { box-shadow: 0 18px 40px rgb(0 0 0 / .55); }
+
+/* ---------- Scanner : dernières cartes ajoutées (à la place des résultats tant qu'aucune recherche n'est affichée) ---------- */
+#view-scan > .scan-recent:not([hidden]) { grid-row: 2; display: block; margin-top: var(--sp-5); padding: var(--sp-2);
+  border: 1px solid var(--panel-line); border-radius: var(--r-xl); background: var(--panel); }
+#view-scan > #results:not(:empty) ~ .scan-recent { display: none; }
+#view-scan > #results:empty { display: none; }
+.scan-recent__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
+.scan-recent__head h3 { margin: 0; color: var(--text-3); font-size: var(--fs-2xs); font-weight: var(--fw-black); letter-spacing: .08em; text-transform: uppercase; }
+.scan-recent__list { display: grid; }
+.scan-recent__list .card-row { width: 100%; }
+.scan-recent__empty { margin: 0; padding: var(--sp-6) var(--sp-3); color: var(--text-3); font-size: var(--fs-sm); text-align: center; }
+#results:not(:empty) { margin-top: var(--sp-5); }
+#results > h2 { margin: var(--sp-2) var(--sp-3); color: var(--text-3); font-size: var(--fs-2xs); }
+
+/* ---------- Collection : le jeu ne filtre pas la collection (tous les jeux) : choix masqué, place gardée ---------- */
+body:is([data-view="collection"]) .game-picker { visibility: hidden; }
+.coll-toolbar { border-bottom: 0; }
+.coll-toolbar .icon-btn, .coll-toolbar button.icon-btn { border-radius: var(--r-md); }
+body .topbar, body:is([data-view="scan"], [data-view="explore"]) .topbar { background: var(--rail-bg); }
+/* la recherche est déjà à droite de la caméra */
+#btn-find { display: none; }
+.xp-search .input, .sets-search .input { border-radius: var(--r-md); }
+/* Scanner : la hauteur de la colonne caméra va dans la dernière rangée (pas d'espace entre recherche et résultats) */
+#view-scan.active { grid-template-rows: auto auto 1fr auto; }
+#view-scan > .scan-stage { grid-row: 1 / span 3; }
+#view-scan > .batch { grid-row: 4; }
+#view-scan > .batch-note:last-child { grid-row: 4; align-self: end; }
+.coll-toolbar { margin: 0 0 var(--sp-4); padding: var(--sp-2) 0; box-shadow: none; }
+.pf-search input { border-width: 1px; border-radius: var(--r-md); background: var(--surface-1); }
+.pf-sort { border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-1); color: var(--cream); }
+.pf-sort:hover { background: var(--surface-2); }
+#view-scan .camera { min-height: 430px; }
+
+/* encre posée sur un aplat de la couleur du jeu : celle du jeu (relue sur body), pas la crème des panneaux neutres */
+body { --on-game-fill: var(--on-game); }
+.camera-off { --on-gold: var(--on-game-fill); }
+.camera-off__icon { stroke: var(--on-game-fill); }
+.batch-hud__btn, .qty, .dt-lang > button[aria-pressed="true"], .game-picker__list [role="option"][aria-selected="true"] { color: var(--on-game-fill); }
+.game-picker__list [aria-selected="true"] .game-dot { box-shadow: 0 0 0 2px var(--on-game-fill); }
+.cam-pick .field__label { color: var(--text-3); }
+
+/* ---------- Collection : tableau de bord (js/features/portfolio.js, renderDash) ---------- */
+.coll-slot--banner[data-panel="pf-dash"] { margin-bottom: var(--sp-6); }
+.pf-dash > summary { display: flex; align-items: center; gap: var(--sp-2); width: max-content; min-height: 32px; margin-bottom: var(--sp-3);
+  color: var(--text-3); cursor: pointer; list-style: none; }
+.pf-dash > summary::-webkit-details-marker { display: none; }
+.pf-dash > summary .pf-details__title { font-family: var(--font-ui); font-size: var(--fs-2xs); letter-spacing: .08em; font-stretch: 100%; }
+.pf-dash > summary:hover { color: var(--cream); }
+.pf-dash > summary .dsec__chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.5; transition: transform var(--dur) var(--ease); }
+.pf-dash[open] > summary .dsec__chev { transform: rotate(90deg); }
+.pf-dash__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.pf-kpi { min-width: 0; padding: var(--sp-4); border: 1px solid var(--panel-line); border-radius: var(--r-lg); background: var(--panel); }
+.pf-kpi .pf-k { font-size: var(--fs-2xs); letter-spacing: .06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-kpi__v { display: block; margin-top: 6px; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: var(--fw-black);
+  font-stretch: var(--wide-sm); font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.1; }
+.pf-kpi__v.up { color: var(--up); } .pf-kpi__v.down { color: var(--down); }
+.pf-kpi small { display: block; margin-top: 4px; overflow: hidden; color: var(--text-3); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.pf-dash__grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-3); }
+.pf-card { min-width: 0; padding: var(--sp-4) var(--sp-5); border: 1px solid var(--panel-line); border-radius: var(--r-lg); background: var(--panel); }
+.pf-card--chart { grid-column: span 4; }
+.pf-card--games { grid-column: span 2; }
+.pf-card--top, .pf-card--up, .pf-card--down { grid-column: span 2; }
+.pf-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 34px; margin-bottom: var(--sp-2); }
+.pf-card__head h3 { margin: 0; color: var(--text-3); font-size: var(--fs-2xs); font-weight: var(--fw-black); letter-spacing: .08em; text-transform: uppercase; }
+.pf-card .pf-range { flex: none; }
+.pf-card .pf-range > button { min-height: 28px; padding: 0 10px; font-size: var(--fs-xs); }
+.pf-card .pf-chart-box { margin: 0; }
+.pf-card .pf-chart .pf-line { stroke-width: 2.5; }
+.pf-card .pf-chart .pf-area { opacity: .14; }
+.pf-card .pf-chart .pf-axis { font-size: 11px; }
+.pf-card .pf-bars { margin: 0; padding: 0; list-style: none; }
+.pf-card .pf-bars li + li { margin-top: var(--sp-4); }
+.pf-card .pf-bar-fg { fill: var(--game); }
+.pf-card .pf-list { margin: 0; padding: 0; list-style: none; }
+.pf-card .pf-item { min-height: 44px; padding: 4px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.pf-card .pf-item-name { font-size: var(--fs-sm); }
+.pf-card .pf-item-val { font-size: var(--fs-sm); }
+.pf-card .pf-item-val.up { color: var(--up); } .pf-card .pf-item-val.down { color: var(--down); }
+.pf-card .pf-hint { margin: 0; color: var(--text-3); }
+.pf-dash__wait { padding: var(--sp-8) 0; text-align: center; }
+/* la mini courbe de l'en-tête fait double emploi avec le graphique du tableau de bord */
+body:has(.pf-dash[open]) .pf-spark-btn { display: none; }
+body:has(.pf-dash[open]) .coll-hero__trend .pf-range { display: none; }
+.pf-card--games { display: flex; flex-direction: column; }
+.pf-dash__kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: auto; padding-top: var(--sp-5); }
+.pf-dash__kinds .pf-tile { background: var(--surface-1); border: 1px solid var(--panel-line); }
+.pf-card .pf-bars li[data-game] .pf-bar-fg { fill: var(--game); }
+/* la répartition du haut (téléphone) est reprise, plus lisible, dans le tableau de bord */
+body:has(.pf-dash[open]) .coll-split { display: none; }
+/* tableau de bord replié : répartition sobre (pastilles neutres) */
+.coll-split__bar { height: 8px; }
+.coll-split__tile { background: var(--panel); color: var(--cream); border: 1px solid var(--panel-line); box-shadow: inset 0 3px 0 var(--game); }
+.coll-split__pc { color: var(--text-3); }
+.coll-split__legend { margin-inline: 0; padding-inline: 0; }
+
+/* =====================================================================================================
+   Explorer sur grand écran : listes en grilles de cartes, commandes sur une ligne, icônes sobres
+   ===================================================================================================== */
+/* icônes de ligne : carré teinté de la couleur du jeu, sans rotation ni ombre décalée */
+.sets-row.has-owned .sets-sym, .sealed-tile, .mk-tile {
+  background: color-mix(in srgb, var(--game) 16%, var(--surface-2)); color: var(--game-ink); transform: none; box-shadow: none; }
+.sets-row.has-owned .sets-sym img { filter: none; }
+.mk-thumb img { transform: none; box-shadow: none; border-radius: 4px; }
+.sets-card.is-owned .sets-thumb { transform: none; box-shadow: none; }
+
+/* lignes devenues cartes : bord fin, survol à la couleur du jeu */
+.sets-row, .sealed-row, .mk-row, .rl-set { border: 1px solid var(--panel-line); border-radius: var(--r-lg); background: var(--panel); }
+.sets-row:hover, .sealed-row:hover, .mk-row:hover { border-color: var(--game-ink); background: var(--surface-1); }
+.rl-set.is-next { background: var(--panel); color: var(--cream); box-shadow: inset 3px 0 0 var(--game);
+  --text-2: #d8ccb2; --text-3: #a99c83; --on-game-2: #a99c83; }
+.rl-set.is-next .rl-date { background: var(--game); color: var(--on-game-fill); }
+.rl-set.is-next .rl-set__sub { color: var(--text-3); }
+.rl-set.is-next .rl-when { color: var(--game-ink); }
+
+/* ---------- Séries : recherche et langue sur une ligne, extensions en grille ---------- */
+.sets-wrap:has(> .sets-search) { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: end; column-gap: var(--sp-4); row-gap: var(--sp-4); }
+.sets-wrap:has(> .sets-search) > * { grid-column: 1 / -1; }
+.sets-wrap > .sets-search { grid-column: 1; }
+.sets-wrap > .sets-lang { grid-column: 2; margin: 0; }
+.sets-wrap > .sets-lang .select { min-height: 48px; }
+.sets-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.sets-rows > li { min-width: 0; }
+.sets-row { height: 100%; min-height: 84px; padding: var(--sp-4); }
+.sets-group h3 { margin-top: var(--sp-4); }
+
+/* ---------- Une série : bandeau de progression horizontal, filtres et tri sur une ligne ---------- */
+.sets-summary { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-8); padding: var(--sp-5) var(--sp-6);
+  border: 1px solid var(--panel-line); border-radius: var(--r-xl); box-shadow: none; }
+.sets-stats { gap: var(--sp-3); }
+.sets-stats > div { background: var(--surface-1); border: 1px solid var(--panel-line); color: var(--cream); }
+.sets-stats dd { color: var(--game-ink); }
+.sets-summary .sets-buy-btn { align-self: center; }
+.sets-tools { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+.sets-seg.seg--block { width: auto; flex: 0 1 520px; }
+.sets-tools-row { flex: 1; justify-content: flex-end; }
+.sets-tools-row .sets-bnd-lead { margin-right: auto; }
+
+/* ---------- Scellés : recherche + tri en tête, catégories sur plusieurs lignes, produits en grille ---------- */
+.sealed { display: grid; grid-template-columns: minmax(0, 1fr) 240px; column-gap: var(--sp-4); row-gap: var(--sp-4); align-items: center; }
+.sealed > * { grid-column: 1 / -1; }
+.sealed > .sealed-search { grid-column: 1; grid-row: 2; }
+.sealed > .sealed-bar { grid-column: 2; grid-row: 2; display: block; }
+.sealed > .sealed-bar .sealed-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.sealed > .sealed-bar .sealed-sort, .sealed > .sealed-bar .select { display: block; width: 100%; min-height: 48px; }
+.sealed-chips { flex-wrap: wrap; overflow: visible; }
+.sealed-list, [data-new].sealed-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--sp-3); }
+.sealed-list > :not(.sealed-row) { grid-column: 1 / -1; }
+.sealed-row { height: 100%; min-height: 96px; padding: var(--sp-4); }
+
+/* ---------- Sorties : extensions annoncées en grille ---------- */
+.rl-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--sp-3); }
+.rl-set { min-height: 76px; padding: var(--sp-3) var(--sp-4); }
+
+/* ---------- Tendances : sens et filtres sur une ligne, classement sur deux colonnes ---------- */
+.mk { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-4); row-gap: var(--sp-4); align-items: center; }
+.mk > * { grid-column: 1 / -1; }
+.mk > .mk-dir { grid-column: 1; width: auto; }
+.mk > .mk-dir > button { min-width: 140px; min-height: 36px; }
+.mk > .mk-bar { grid-column: 2; }
+.mk-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.mk-list > :not(li:has(> .mk-row)) { grid-column: 1 / -1; }
+.mk-row { height: 100%; }
+.sealed > .sealed-bar { justify-self: stretch; }
+.sealed > .sealed-bar .sealed-sort { width: 100%; }
+.sealed-row__price .price, .sealed-row .price { font-size: var(--fs-md); }
+.sealed-row__name { font-size: var(--fs-sm); }
+
+/* =====================================================================================================
+   Decks sur grand écran : decks en grille, page d'un deck en deux colonnes (résumé et outils | cartes)
+   ===================================================================================================== */
+.dk-items { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--sp-4); }
+.dk-item { display: flex; flex-direction: column; border: 1px solid var(--panel-line); background: var(--panel); }
+.dk-item:hover { border-color: var(--game-ink); }
+.dk-item .dk-open { flex: 1; align-content: start; border: 0; border-radius: 0; padding: var(--sp-5); }
+.dk-item .dk-open:hover { filter: none; background: var(--surface-1); }
+.dk-name { font-size: 1.375rem; }
+.dk-open .price--md, .dk-open .price--sm { font-size: var(--fs-md); color: var(--cream); }
+.dk-open .dk-tocomplete .price { color: var(--game-ink); }
+.dk-open .game-dot { box-shadow: none; }
+.dk-actions { border-top: 1px solid var(--panel-line); padding: 6px; }
+.dk-actions .btn { min-height: 34px; }
+.dk-item .dk-rename { padding: var(--sp-4); }
+
+.dk-deck { grid-template-columns: minmax(360px, 420px) minmax(0, 1fr); align-items: start; column-gap: var(--sp-6); }
+.dk-deck > .dk-dhead { grid-column: 1 / -1; }
+.dk-deck > .dk-side { display: grid; gap: var(--sp-4); min-width: 0; grid-column: 1; grid-row: 2;
+  position: sticky; top: var(--sp-5); max-height: calc(100dvh - 2 * var(--sp-5)); overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
+.dk-deck > .dk-main { grid-column: 2; grid-row: 2; min-width: 0; }
+.dk-sum { padding: var(--sp-5); }
+.dk-sum .dk-figs dd.price { font-size: 1.625rem; }
+.dk-sum .dk-figs dd.price--gold { color: var(--game-ink); }
+.dk-sum .dk-buy-actions .btn { flex: 1 1 100%; }
+.dk-tools .btn { min-height: 38px; }
+.dk-main .dk-group:first-of-type { margin-top: 0; }
+.dk-lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: var(--sp-2); }
+.dk-line { border: 1px solid var(--panel-line); background: var(--panel); }
+.dk-line:hover { border-color: var(--game-ink); }
+.dk-deck { grid-template-columns: minmax(340px, 380px) minmax(0, 1fr); }
+.dk-lines { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
+.dk-line .dk-line-sub { white-space: nowrap; }
+/* panneau d'achat dans la colonne étroite d'un deck : boutons sur une ligne chacun, sans retour à la ligne */
+.dk-side .cmx-actions .btn { flex: 1 1 100%; white-space: nowrap; padding-inline: var(--sp-3); font-size: var(--fs-sm); }
+.cmx-actions .btn { white-space: nowrap; }
+
+/* =====================================================================================================
+   Scanner sur grand écran (v3) : chiffres clés en tête, caméra à gauche ; à droite le résultat du scan
+   (fiche ancrée, plus posée sur la caméra), la recherche et les derniers ajouts. Panneaux neutres.
+   ===================================================================================================== */
+#view-scan.active { grid-template-rows: auto auto auto auto 1fr auto; row-gap: var(--sp-5); }
+#view-scan > .scan-kpis:not([hidden]) { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); }
+#view-scan > .scan-stage { grid-row: 2 / span 4; top: var(--sp-5); }
+#view-scan > .scan-sheet, #view-scan > .scan-placeholder { grid-column: 2; grid-row: 2; }
+#view-scan > .search { grid-row: 3; }
+#view-scan > #results { grid-row: 4; margin-top: 0; }
+#view-scan > .scan-recent:not([hidden]) { grid-row: 4 / span 2; margin-top: 0; }
+#view-scan > .batch { grid-column: 1; grid-row: 6; }
+#view-scan > .batch-note:last-child { grid-row: 6; }
+#view-scan .camera { max-height: calc(100dvh - 470px); min-height: 380px; }
+
+/* fiche du scan ancrée dans la colonne de droite */
+.scan-sheet { position: static; inset: auto; width: auto; max-width: none; margin: 0; animation: none; }
+body.has-peek #view-scan > .scan-placeholder { display: none; }
+.scan-sheet .peek { background-color: var(--panel); background-image: none; border: 1px solid var(--panel-line); box-shadow: none; padding: var(--sp-5);
+  color: var(--cream); --on-game: var(--game-ink); --on-game-2: #a99c83;
+  --text: var(--cream); --text-2: #d8ccb2; --text-3: #a99c83; --line: var(--panel-line);
+  --surface-1: #211b14; --surface-2: #2b241b; --surface-3: #393025;
+  --gold: var(--game-ink); --on-gold: var(--ink); --accent: var(--cream); --on-accent: var(--ink); --focus: var(--game-ink); --ink: #15110c; }
+.scan-sheet .peek__close { background: var(--surface-2); color: var(--cream); }
+.scan-sheet .peek__main { grid-template-columns: 96px minmax(0, 1fr); }
+.scan-sheet .peek__thumb { transform: none; box-shadow: 0 0 0 1px var(--panel-line); }
+.scan-sheet .peek__found { display: none; }
+.scan-sheet .peek__main > .peek__meta > .peek__price { font-size: 3rem; color: var(--game-ink); }
+.scan-sheet .peek__serie-tag { background: var(--surface-2); color: var(--text-2); }
+.scan-sheet .peek__serie-tag.is-new { background: var(--game); color: var(--on-game-fill); }
+.scan-sheet .peek__serie-bar, .scan-sheet .peek__serie-bar::-webkit-progress-bar { background: var(--surface-3); }
+.scan-sheet .peek__serie-bar::-webkit-progress-value { background: var(--game); }
+.scan-sheet .peek__serie-bar::-moz-progress-bar { background: var(--game); }
+.scan-sheet .peek--fail, .scan-sheet .peek--pick { padding: var(--sp-5); }
+
+/* emplacement du résultat, avant le premier scan */
+#view-scan > .scan-placeholder:not([hidden]) { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-8) var(--sp-6);
+  border: 1px dashed var(--panel-line); border-radius: var(--r-xl); text-align: center; }
+.scan-placeholder svg { width: 40px; height: 40px; fill: none; stroke: var(--game-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.scan-placeholder__title { margin: var(--sp-2) 0 0; font-weight: var(--fw-black); }
+.scan-placeholder__text { max-width: 44ch; margin: 0; color: #a99c83; font-size: var(--fs-sm); line-height: var(--lh-body); }

@@ -1,0 +1,348 @@
+/* ==========================================================================
+   CardScan — socle visuel (jetons + composants de base)
+   Direction « Arène » : la couleur du jeu courant (--game) remplit les grands blocs
+   (barre du haut du scanner, feuille de résultat, fiche, tuiles de collection) ;
+   les surfaces neutres restent sombres et chaudes pour que la carte ressorte.
+   Archivo très large (font-stretch 125 %) et très grasse (800–900) pour titres et prix,
+   formes rondes, boutons pilules, ombres décalées et lignes de vitesse.
+   Chargé AVANT css/style.css et css/features.css.
+
+   Composants réutilisables (classes) :
+     .btn            bouton secondaire (≥ 44 px). Variantes :
+                     .btn--primary (= .btn.primary), .btn--ghost (= .btn.ghost),
+                     .btn--danger (= .btn.danger), .btn--block, .btn--sm (visuel 36, zone 44)
+     .icon-btn       bouton icône 44×44 (svg 20 px) ; .icon-btn--round
+     .seg            contrôle segmenté : <div class="seg" role="radiogroup"> + <button role="radio"
+                     aria-checked="true|false">  (ou aria-pressed / .active). .seg--block = pleine largeur
+     .chip           puce filtre (36 visuel / 44 tactile) ; sélection : aria-pressed="true",
+                     aria-checked="true" ou .active
+     .tag            étiquette statique ; .tag--up / .tag--down / .tag--gold
+     .field          <label class="field"><span class="field__label">…</span><input|select></label>
+                     (.input / .select utilisables seuls)
+     .panel          panneau (surface-1, r-lg, e-1) ; .panel--hero
+     .eyebrow        petit titre de section en capitales
+     .screen-title   titre d'écran (Archivo) + .screen-sub
+     .price          prix (Archivo, tabulaire). Tailles : .price--sm .price--md .price--lg .price--hero
+     .empty          état vide : .empty__icon (svg) .empty__title .empty__text + bouton
+     .toast          (créé par toast() de js/core.js, voir ce fichier)
+     .game-dot       pastille de la couleur du jeu (hérite de --game ; [data-game] la change)
+     .on-game        bloc rempli de la couleur du jeu (remappe texte, action primaire, focus)
+     .visually-hidden
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* ---- Arène : encre et crème (les deux « encres » posées sur une couleur de jeu) ---- */
+  --ink:   #15110c;
+  --cream: #fff7e3;
+  --cream-2: #f3e9cf;
+  --on2-cream: #3d3110;  /* texte secondaire sur la crème (même encre que sur le jaune Pokémon) */
+
+  /* ---- Surfaces neutres (sombres et chaudes : la carte et la caméra ressortent) ---- */
+  --bg:         var(--ink);
+  --surface-1:  #211b14;   /* panneaux, lignes */
+  --surface-2:  #2b241b;   /* champs, tuiles internes, feuille */
+  --surface-3:  #393025;   /* sélection, survol, piste de progression */
+  --scrim:      rgb(10 8 5 / .7);
+  --chrome:     rgb(21 17 12 / .94);
+
+  /* ---- Texte (sur surfaces neutres) ---- */
+  --text:    var(--cream);  /* 14,3:1 sur surface-2 */
+  --text-2:  #d8ccb2;       /* 9,6:1 */
+  --text-3:  #a99c83;       /* 5,7:1 sur surface-2, 4,8:1 sur surface-3 */
+  --text-inv: var(--ink);   /* texte posé sur un aplat de --text (puce choisie) */
+
+  /* ---- Lignes ---- */
+  --line:        #3b3227;  /* séparateurs décoratifs */
+  --line-strong: #8a7c64;  /* bords de contrôles (≥ 3:1) */
+  --edge:        rgb(255 247 227 / .1);
+
+  /* ---- Sémantique (sur surfaces neutres) ---- */
+  --up:    #5fd38f;  --on-up: var(--ink);
+  --down:  #ff8a7a;
+  --down-fill: #c42a1c;   /* pastille « baisse » pleine (texte blanc 5,7:1) */
+  --info:  #8fb4ff;
+
+  /* ---- Couleur par jeu : remplissage (--game-*), encre posée dessus (--on-*), et
+          version lisible sur fond sombre (--game-ink-*). Contrastes vérifiés :
+          Pokémon encre 12,4:1 · Magic encre 7,9:1 · One Piece crème 5,0:1 · Lorcana crème 5,4:1 · Riftbound crème 5,2:1 · Yu-Gi-Oh! crème 6,1:1 ;
+          --game-ink-* ≥ 5:1 sur surface-3. ---- */
+  --game-pokemon:  #ffcb2e; --on-pokemon:  var(--ink);   --on2-pokemon:  #3d3110; --game-ink-pokemon:  #ffcb2e;
+  --game-magic:    #f0913a; --on-magic:    var(--ink);   --on2-magic:    #2e1c0d; --game-ink-magic:    #f0913a;
+  --game-onepiece: #c8321f; --on-onepiece: var(--cream); --on2-onepiece: var(--cream); --game-ink-onepiece: #ff7d66;
+  --game-lorcana:  #2363c4; --on-lorcana:  var(--cream); --on2-lorcana:  var(--cream); --game-ink-lorcana:  #7fb0ff;
+  --game-riftbound: #0d7064; --on-riftbound: var(--cream); --on2-riftbound: var(--cream); --game-ink-riftbound: #5fd6c4;
+  --game-yugioh:   #6a3fd0; --on-yugioh:   var(--cream); --on2-yugioh:   var(--cream); --game-ink-yugioh:   #b79bff;
+  --game: var(--game-pokemon); --on-game: var(--on-pokemon); --on-game-2: var(--on2-pokemon); --game-ink: var(--game-ink-pokemon);
+
+  /* ---- Encres fixes : pour un bloc d'encre posé sur une surface qui a remappé --text, --surface-* (blocs colorés) ---- */
+  --ink-2:    #2b241b;      /* survol d'un bouton d'encre (= surface-2 d'origine) */
+  --ink-3:    #393025;      /* sélection dans un menu d'encre (= surface-3 d'origine) */
+  --ink-line: #8a7c64;      /* bord de contrôle sur l'encre (= line-strong d'origine) */
+  --on-ink:   var(--cream); /* texte sur l'encre */
+  --on-ink-2: #d8ccb2;      /* texte secondaire sur l'encre (= text-2 d'origine) */
+  --on-ink-3: #a99c83;      /* texte tertiaire sur l'encre (= text-3 d'origine) */
+  --on-fill:  #fff;         /* texte sur une pastille pleine (baisse, badge) */
+  --on-cream-3: #6b5f4c;    /* texte d'aide sur la crème (placeholder d'un champ crème : 5,9:1) */
+
+  /* ---- Typographie : Archivo partout ; titres et prix très larges et très gras ---- */
+  --font-ui: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Archivo", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* codes (listes Cardmarket, decks) */
+  /* font-stretch : 3 niveaux seulement (plus 100 % = normal) */
+  --wide: 125%;          /* titres et prix */
+  --wide-sm: 112%;       /* boutons pleins, choix d'un segment, petits titres */
+  --wide-xs: 108%;       /* boutons, noms dans les listes, petits écrans */
+  --fs-2xs: .6875rem;  /* 11 */
+  --fs-xs:  .75rem;    /* 12 */
+  --fs-sm:  .8125rem;  /* 13 */
+  --fs-md:  .9375rem;  /* 15 */
+  --fs-base: 1rem;     /* 16 */
+  --fs-lg:  1.125rem;  /* 18 */
+  --fs-xl:  1.5rem;    /* 24 */
+  --fs-price: 2.25rem; /* 36 */
+  --fs-hero: clamp(2.5rem, 13vw, 3.5rem); /* 56 : prix vedette */
+  --lh-tight: 1.05; --lh-snug: 1.25; --lh-body: 1.45;
+  --fw-regular: 500; --fw-medium: 600; --fw-semibold: 700; --fw-bold: 800; --fw-black: 900;
+  --tracking-eyebrow: .1em;
+  --num: tabular-nums;
+
+  /* ---- Espacements (base 4) ---- */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
+  --gutter: var(--sp-4);
+  --panel-pad: var(--sp-4);
+  --stack: var(--sp-3);
+
+  /* ---- Rayons : grandes formes rondes ---- */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 16px; --r-lg: 24px; --r-xl: 36px; --r-pill: 999px;
+
+  /* ---- Élévation : ombres décalées « pop » (mouvement figé) ---- */
+  --e-0: none;
+  --e-1: 0 1px 0 rgb(255 247 227 / .04) inset;
+  --e-2: 0 10px 28px rgb(0 0 0 / .5);
+  --e-3: 0 -12px 40px rgb(0 0 0 / .6);
+  --pop: 4px 4px 0 var(--ink);
+  --pop-lg: 8px 10px 0 var(--ink);
+
+  /* ---- Lignes de vitesse (fonds colorés) ---- */
+  --speed: repeating-linear-gradient(-62deg, transparent 0 26px, rgb(21 17 12 / .09) 26px 30px);
+
+  /* ---- Tailles / mouvement ---- */
+  --hit: 44px;
+  --control-h: 48px;
+  --thumb-w: 48px;
+  --tabbar-h: 80px;      /* place réservée en bas : barre flottante (62) + marge */
+  --topbar-h: 60px;
+  --dur-fast: 120ms; --dur: 220ms; --ease: cubic-bezier(.2,.7,.2,1); --ease-pop: cubic-bezier(.16,1,.3,1);
+  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);  --safe-b: env(safe-area-inset-bottom, 0px);
+
+  /* ---- Anciens noms (gardés pour css/features/*) ---- */
+  --surface: var(--surface-1);
+  --muted:   var(--text-2);
+  --radius:  var(--r-lg);
+}
+
+/* La couleur du jeu suit l'attribut data-game le plus proche (body, option, ligne, deck…) */
+[data-game="pokemon"]  { --game: var(--game-pokemon);  --on-game: var(--on-pokemon);  --on-game-2: var(--on2-pokemon);  --game-ink: var(--game-ink-pokemon); }
+[data-game="magic"]    { --game: var(--game-magic);    --on-game: var(--on-magic);    --on-game-2: var(--on2-magic);    --game-ink: var(--game-ink-magic); }
+[data-game="yugioh"]   { --game: var(--game-yugioh);   --on-game: var(--on-yugioh);   --on-game-2: var(--on2-yugioh);   --game-ink: var(--game-ink-yugioh); }
+[data-game="onepiece"] { --game: var(--game-onepiece); --on-game: var(--on-onepiece); --on-game-2: var(--on2-onepiece); --game-ink: var(--game-ink-onepiece); }
+[data-game="lorcana"]  { --game: var(--game-lorcana);  --on-game: var(--on-lorcana);  --on-game-2: var(--on2-lorcana);  --game-ink: var(--game-ink-lorcana); }
+[data-game="riftbound"] { --game: var(--game-riftbound); --on-game: var(--on-riftbound); --on-game-2: var(--on2-riftbound); --game-ink: var(--game-ink-riftbound); }
+
+/* Jetons dérivés de la couleur du jeu : recalculés à chaque [data-game] (spécificité nulle :
+   une surface colorée, plus bas ou dans css/style.css, peut les redéfinir).
+   « gold » est l'ancien nom de l'accent : c'est désormais la couleur du jeu. */
+:where(:root, [data-game]) {
+  --gold: var(--game);
+  --on-gold: var(--on-game);
+  --gold-text: var(--game-ink);
+  --gold-tint: color-mix(in srgb, var(--game-ink) 14%, var(--surface-2));
+  --accent: var(--game);
+  --on-accent: var(--on-game);
+  --focus: var(--game-ink);
+}
+
+/* ---------- Surface « couleur du jeu » ----------
+   Tout bloc rempli de la couleur du jeu remappe les jetons : texte = encre du jeu,
+   action primaire = pilule d'encre, focus = encre du jeu. Utilisée via .on-game
+   ou listée dans css/style.css (barre du haut du scanner, feuille de résultat, etc.). */
+.on-game {
+  background-color: var(--game); color: var(--on-game);
+  --text: var(--on-game); --text-2: var(--on-game-2); --text-3: var(--on-game-2); --text-inv: var(--game);
+  --line: color-mix(in srgb, var(--on-game) 28%, transparent); --line-strong: var(--on-game);
+  --surface-1: color-mix(in srgb, var(--ink) 12%, var(--game));
+  --surface-2: color-mix(in srgb, var(--ink) 18%, var(--game));
+  --surface-3: color-mix(in srgb, var(--ink) 26%, var(--game));
+  --gold: var(--ink); --on-gold: var(--game-ink); --gold-text: var(--on-game); --accent: var(--ink); --on-accent: var(--game-ink);
+  --gold-tint: color-mix(in srgb, var(--ink) 14%, var(--game));
+  --up: var(--on-game); --down: var(--on-game);
+  --focus: var(--on-game);
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: var(--fw-regular) var(--fs-base)/var(--lh-body) var(--font-ui); }
+body { overflow-x: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+img { display: block; max-width: 100%; }
+h1, h2, h3 { font-family: var(--font-display); line-height: var(--lh-snug); }
+:where(button, [role="button"], [role="option"], summary, label.btn) { -webkit-tap-highlight-color: transparent; }
+
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: none;
+}
+/* titres focalisés par script (tabindex="-1") : pas d'anneau, ils ne sont pas des commandes */
+[tabindex="-1"]:is(h1, h2, h3, p, div, section):focus-visible { outline: none; box-shadow: none; }
+/* bouton « fichier » : <label class="btn"> autour d'un <input type="file"> masqué ; l'anneau va sur la pilule visible */
+label.btn:has(input:focus-visible) {
+  outline: 3px solid var(--focus); outline-offset: 2px; }
+::placeholder { color: var(--text-3); opacity: 1; }
+
+/* Animations réduites : plus aucun déplacement, zoom ni boucle ; les apparitions deviennent un fondu court
+   (l'état change toujours de façon visible) et les transitions ne gardent que la couleur et l'opacité. */
+@keyframes rm-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-iteration-count: 1 !important; scroll-behavior: auto !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important; transition-duration: 120ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; }
+  dialog[open], .scan-sheet:not([hidden]), .toast { animation: rm-fade 140ms ease-out both !important; }
+  .shutter.busy { animation: none !important; opacity: .6; }
+}
+
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------- Boutons : pilules ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  min-height: var(--control-h); padding: 0 var(--sp-5); border: 2px solid var(--line-strong); border-radius: var(--r-pill);
+  background: transparent; color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-bold); font-stretch: var(--wide-xs);
+  line-height: var(--lh-tight); text-align: center; text-decoration: none; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.btn:hover { background: var(--surface-3); }
+.btn:active { transform: translateY(1px); }
+.btn svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.btn.primary, .btn--primary { background: var(--gold); border-color: var(--gold); color: var(--on-gold); font-weight: var(--fw-black);
+  font-stretch: var(--wide); letter-spacing: .01em; }
+.btn.primary:hover, .btn--primary:hover { background: var(--gold); filter: brightness(1.07); }
+.btn.primary:active, .btn--primary:active { filter: brightness(.94); }
+.btn.ghost, .btn--ghost { background: transparent; border-color: transparent; }
+.btn.ghost:hover, .btn--ghost:hover { background: var(--surface-2); }
+.btn.danger, .btn--danger { background: transparent; color: var(--down); border-color: color-mix(in srgb, var(--down) 60%, transparent); }
+.btn.danger:hover, .btn--danger:hover { background: color-mix(in srgb, var(--down) 12%, transparent); }
+.btn--block { display: flex; width: 100%; }
+.btn--sm { min-height: 36px; padding: 0 var(--sp-3); font-size: var(--fs-sm); position: relative; }
+.btn--sm::after { content: ""; position: absolute; inset: -4px 0; } /* zone tactile 44 */
+.btn:disabled, .btn[aria-disabled="true"] { cursor: not-allowed; opacity: 1; background: var(--surface-3); border-color: var(--surface-3);
+  color: var(--text-3); filter: none; transform: none; }
+.btn.is-busy { cursor: progress; }
+
+.icon-btn { display: inline-grid; place-items: center; flex: none; width: var(--hit); height: var(--hit); padding: 0;
+  border: 0; border-radius: var(--r-pill); background: var(--surface-3); color: var(--text); cursor: pointer; font-size: 1.1rem; line-height: 1; }
+.icon-btn:hover { background: color-mix(in srgb, var(--text) 12%, var(--surface-3)); }
+.icon-btn--round { border-radius: var(--r-pill); }
+.icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Contrôle segmenté : rail pilule, choix = pilule pleine ---------- */
+.seg { display: inline-flex; gap: 2px; padding: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  background: var(--surface-1); border: 0; border-radius: var(--r-pill); }
+.seg::-webkit-scrollbar { display: none; }
+.seg--block { display: flex; width: 100%; }
+.seg--block > * { flex: 1 1 0; }
+.seg > button, .seg > a { min-height: 38px; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-pill);
+  background: transparent; color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-bold); white-space: nowrap;
+  cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.seg > :is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"], .active) {
+  background: var(--gold); color: var(--on-gold); font-weight: var(--fw-black); font-stretch: var(--wide-sm); box-shadow: 2px 2px 0 var(--ink); }
+.seg > button, .seg > a { position: relative; }
+.seg > button::after, .seg > a::after { content: ""; position: absolute; inset: -3px -1px; } /* zone tactile 44 (bouton 38 + marge du groupe) */
+.seg .count { color: inherit; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+
+/* ---------- Puces et étiquettes ---------- */
+.chip { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-block: 4px;
+  padding: 0 var(--sp-4); border: 2px solid var(--line-strong); border-radius: var(--r-pill); background: transparent;
+  color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-bold); white-space: nowrap; cursor: pointer; }
+.chip::after { content: ""; position: absolute; inset: -5px 0; } /* zone tactile 44 */
+.chip:hover { background: var(--surface-2); }
+.chip:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .active) {
+  background: var(--text); border-color: var(--text); color: var(--text-inv); font-weight: var(--fw-black); }
+/* puce d'un jeu ([data-game]) : choisie = remplie de la couleur du jeu */
+.chip[data-game]:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--game); border-color: var(--game); color: var(--on-game); }
+.tag { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border-radius: var(--r-pill);
+  background: var(--surface-3); color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-bold);
+  line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag--up { color: var(--up); background: color-mix(in srgb, var(--up) 16%, var(--surface-2)); }
+.tag--down { color: var(--down); background: color-mix(in srgb, var(--down) 16%, var(--surface-2)); }
+.tag--gold { color: var(--gold-text); background: var(--gold-tint); }
+
+/* ---------- Champs ---------- */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field__label { color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.field__error { color: var(--down); font-size: var(--fs-sm); }
+.input, .select, .field :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+  width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 var(--sp-4); border: 2px solid var(--line-strong);
+  border-radius: var(--r-md); background: var(--surface-2); color: var(--text); font-size: var(--fs-base); font-weight: var(--fw-medium); }
+.field textarea { padding: var(--sp-2) var(--sp-3); min-height: 88px; resize: vertical; }
+.select, .field select { appearance: none; -webkit-appearance: none; padding-right: 40px; background-repeat: no-repeat;
+  background-position: right 14px center; background-size: 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d8ccb2' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.field [aria-invalid="true"], .input[aria-invalid="true"] { border-color: var(--down); }
+
+/* ---------- Panneaux et titres ---------- */
+.panel { background: var(--surface-1); border-radius: var(--r-lg); padding: var(--panel-pad); box-shadow: var(--e-1); }
+.panel--hero .price { font-size: var(--fs-hero); }
+.eyebrow { margin: var(--sp-5) 0 var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--fw-black);
+  text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); line-height: var(--lh-snug); font-family: var(--font-ui); }
+.screen-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: var(--fw-black);
+  font-stretch: var(--wide); line-height: var(--lh-tight); text-transform: uppercase; letter-spacing: -.01em; }
+.screen-sub { margin: var(--sp-1) 0 0; color: var(--text-2); font-size: var(--fs-sm); }
+
+/* ---------- Prix : Archivo 900 très large ---------- */
+.price { font-family: var(--font-display); font-variant-numeric: tabular-nums; font-stretch: var(--wide);
+  font-weight: var(--fw-black); letter-spacing: -.02em; white-space: nowrap; }
+.price--sm { font-size: var(--fs-md); }
+.price--md { font-size: var(--fs-lg); }
+.price--lg { font-size: var(--fs-price); line-height: var(--lh-tight); letter-spacing: -.03em; }
+.price--hero { font-size: var(--fs-hero); line-height: .95; letter-spacing: -.04em; }
+.price--gold { color: var(--gold-text); }
+.price small, .price .from { font-family: var(--font-ui); font-stretch: 100%; letter-spacing: 0; }
+.price .from { font-size: var(--fs-xs); color: var(--text-3); font-weight: var(--fw-semibold); margin-right: 4px; }
+
+/* ---------- État vide ---------- */
+.empty { display: block; margin: 0; padding: var(--sp-8) var(--sp-4); text-align: center; color: var(--text-2); font-size: var(--fs-md); }
+/* icône : disque plein de la couleur du jeu, incliné, ombre crème (même forme pour tous les états vides) */
+.empty__icon { display: block; width: 72px; height: 72px; margin: 0 auto var(--sp-4); padding: 14px; border-radius: 50%;
+  background: var(--game); color: var(--on-game); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  transform: rotate(-8deg); box-shadow: 3px 3px 0 var(--cream); }
+.empty__title { margin: 0 0 var(--sp-2); color: var(--text); font-family: var(--font-display); font-size: var(--fs-xl); font-weight: var(--fw-black);
+  font-stretch: var(--wide); line-height: var(--lh-tight); text-transform: uppercase; }
+.empty .btn { margin-top: var(--sp-3); }
+.empty .btn--ghost, .empty .btn.ghost { text-decoration: underline; text-underline-offset: 3px; } /* sans bord : se lit comme un lien */
+.empty__text { margin: 0 auto; max-width: 34ch; font-size: var(--fs-sm); }
+
+/* ---------- Pastille de jeu ---------- */
+.game-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--game);
+  box-shadow: 0 0 0 1.5px var(--ink); }
+
+/* ---------- Toast (js/core.js : toast()) : pilule crème, ombre décalée ---------- */
+.toast-region { position: fixed; z-index: 50; left: calc(var(--gutter) + var(--safe-l)); right: calc(var(--gutter) + var(--safe-r));
+  bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--sp-2)); display: flex; justify-content: center; pointer-events: none; }
+dialog .toast-region { bottom: calc(var(--safe-b) + var(--sp-4)); }
+.toast { --up: #157a3d; --down: var(--down-fill); --focus: var(--ink); /* jetons pour fond crème (≥ 5:1) */
+  display: flex; align-items: center; gap: var(--sp-3); width: min(100%, 480px); min-height: 52px;
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); border: 2px solid var(--ink); border-radius: var(--r-pill); background: var(--cream);
+  color: var(--ink); box-shadow: var(--pop); font-size: var(--fs-md); font-weight: var(--fw-bold); pointer-events: auto;
+  animation: toast-in var(--dur) var(--ease-pop); }
+.toast__msg { flex: 1; min-width: 0; margin: 0; padding: var(--sp-1) 0; overflow-wrap: anywhere; line-height: var(--lh-snug); }
+.toast__icon { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.toast--success .toast__icon { color: var(--up); }
+.toast--error .toast__icon { color: var(--down); }
+.toast__action { flex: none; min-height: var(--hit); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-pill);
+  background: var(--ink); color: var(--on-ink); font-weight: var(--fw-black); font-stretch: var(--wide-sm); cursor: pointer; }
+.toast__action:hover { background: var(--ink-2); }
+.toast--leaving { opacity: 0; transform: translateY(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }

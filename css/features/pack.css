@@ -1,0 +1,54 @@
+/* Visuel d'un produit scellé (js/pack.js) : l'illustration de l'extension dans une silhouette du type de produit.
+   Tailles : --pw (largeur) ; la hauteur suit le rapport de la silhouette. */
+.pack { --pw: 50px; --edge: color-mix(in srgb, var(--game) 70%, #000); position: relative; display: block; flex: none;
+  width: var(--pw); overflow: hidden; background: var(--game); }
+.pack img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pack--lg { --pw: min(220px, 60vw); }
+/* reflet commun (plastique, carton pelliculé) */
+.pack::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .28) 45%, transparent 58%); }
+
+/* cadrage sur l'illustration de la carte (images de cartes entières) ; Magic : illustration seule (art_crop) */
+.pack[data-game="pokemon"] img { object-position: 50% 26%; transform: scale(1.55); transform-origin: 50% 26%; }
+.pack[data-game="lorcana"] img, .pack[data-game="riftbound"] img { object-position: 50% 22%; transform: scale(1.35); transform-origin: 50% 22%; }
+.pack[data-game="onepiece"] img { object-position: 50% 35%; transform: scale(1.15); }
+.pack[data-game="yugioh"] img { object-position: 50% 30%; transform: scale(1.5); transform-origin: 50% 32%; }
+
+/* booster : sachet à soudures crantées en haut et en bas */
+.pack--booster { aspect-ratio: 5 / 8; border-block: calc(var(--pw) * .09) solid var(--edge);
+  clip-path: polygon(0 3%, 8.33% 0, 16.66% 3%, 25% 0, 33.33% 3%, 41.66% 0, 50% 3%, 58.33% 0, 66.66% 3%, 75% 0, 83.33% 3%, 91.66% 0, 100% 3%,
+    100% 97%, 91.66% 100%, 83.33% 97%, 75% 100%, 66.66% 97%, 58.33% 100%, 50% 97%, 41.66% 100%, 33.33% 97%, 25% 100%, 16.66% 97%, 8.33% 100%, 0 97%); }
+/* display : boîte large, couvercle de la couleur du jeu, flanc en relief */
+.pack--display { aspect-ratio: 4 / 3; border-top: calc(var(--pw) * .16) solid var(--game); border-radius: 3px;
+  box-shadow: inset 0 calc(var(--pw) * -.04) 0 var(--edge); }
+/* coffret (ETB, collection, cadeau…) : couvercle et liseré */
+.pack--box { aspect-ratio: 1 / 1; border: calc(var(--pw) * .05) solid var(--game); border-top-width: calc(var(--pw) * .2); border-radius: 4px; }
+/* tin : boîte métallique aux coins arrondis */
+.pack--tin { aspect-ratio: 6 / 5; border: calc(var(--pw) * .06) solid #c9ced6; border-radius: 22%;
+  box-shadow: inset 0 0 0 2px #8f96a1; }
+/* deck : boîte étroite à rabat */
+.pack--deck { aspect-ratio: 5 / 7; border: calc(var(--pw) * .05) solid var(--edge); border-top-width: calc(var(--pw) * .22); border-radius: 3px 3px 5px 5px; }
+.pack--deck::before { content: ""; position: absolute; z-index: 1; top: 0; left: 30%; width: 40%; height: 8%; border-radius: 0 0 50% 50%; background: var(--edge); }
+/* blister : carton de la couleur du jeu, bulle transparente */
+.pack--blister { aspect-ratio: 5 / 7; padding: 14% 12% 22%; border-radius: 4px; }
+.pack--blister img { border-radius: 10%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); }
+/* caisse : plusieurs displays empilés */
+.pack--case { aspect-ratio: 3 / 2; margin: 0 6px 6px 0; overflow: visible; border-top: calc(var(--pw) * .12) solid var(--game); border-radius: 3px;
+  box-shadow: 3px 3px 0 var(--edge), 6px 6px 0 var(--game); }
+.pack--case img { border-radius: 0 0 3px 3px; }
+/* image officielle (Yu-Gi-Oh!) : montrée telle quelle */
+.pack--real { aspect-ratio: auto; background: none; }
+.pack--real img { height: auto; object-fit: contain; transform: none; }
+.pack--real::after { display: none; }
+
+/* listes : la silhouette tient dans la colonne de la vignette, inclinée comme l'icône */
+.sealed-row .pack, .card-row .pack, .coll-row .pack { --pw: 46px; max-height: 76px; transform: rotate(-4deg); filter: drop-shadow(2px 2px 0 var(--cream)); }
+.sealed-row .pack--display, .sealed-row .pack--case, .sealed-row .pack--tin { --pw: 52px; }
+.sealed-row .pack--real { --pw: 46px; }
+/* fiche */
+.dt-pack { display: grid; justify-items: center; gap: var(--sp-3); }
+.dt-pack .pack { filter: drop-shadow(6px 6px 0 rgba(0, 0, 0, .35)); }
+.dt-pack__note { max-width: 46ch; margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: var(--lh-body); text-align: center; }
+/* collection, grille : vignette carrée */
+.coll-tile__img .pack { --pw: 62%; margin: auto; }
+.pack--tile { --pw: 62%; }

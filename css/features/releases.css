@@ -1,0 +1,26 @@
+/* Styles du module « releases » : Explorer > Sorties (calendrier, nouveautés Cardmarket) */
+.rl { display: flex; flex-direction: column; gap: var(--sp-5); }
+.rl-intro { margin: 0; }
+.rl-sec { display: grid; gap: var(--sp-2); }
+.rl-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--sp-2); margin: 0; color: var(--text-3); font-family: var(--font-ui);
+  font-size: var(--fs-xs); font-weight: var(--fw-black); letter-spacing: .08em; text-transform: uppercase; }
+.rl-h span { color: var(--text-3); font-weight: var(--fw-semibold); letter-spacing: 0; text-transform: none; }
+.rl-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rl-set { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-height: 68px;
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--surface-1); }
+.rl-set.is-next { background: var(--game); color: var(--on-game); }
+.rl-date { display: grid; justify-items: center; align-content: center; width: 52px; height: 52px; border-radius: var(--r-md);
+  background: var(--surface-2); line-height: 1; }
+.rl-set.is-next .rl-date { background: var(--ink); color: var(--game-ink); }
+.rl-date b { font-family: var(--font-display); font-size: 1.25rem; font-weight: var(--fw-black); font-variant-numeric: tabular-nums; }
+.rl-date span { margin-top: 2px; font-size: var(--fs-2xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: .04em; }
+.rl-set__meta { display: grid; gap: 2px; min-width: 0; }
+.rl-set__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: var(--fw-black); line-height: 1.2; overflow-wrap: anywhere; }
+.rl-set__sub { overflow: hidden; color: var(--text-2); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.rl-set.is-next .rl-set__sub { color: var(--on-game-2); }
+.rl-when { color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-bold); text-align: right; white-space: nowrap; }
+.rl-set.is-next .rl-when { color: var(--on-game); font-weight: var(--fw-black); }
+.rl-exclu { background: var(--game); color: var(--on-game); }
+.rl-empty, .rl-loading { margin: 0; padding: var(--sp-3); border-radius: var(--r-lg); background: var(--surface-1); color: var(--text-2); font-size: var(--fs-sm); }
+.rl-note { margin: 0; }
+@media (max-width: 374px) { .rl-when { display: none; } .rl-set { grid-template-columns: 48px minmax(0, 1fr); } }

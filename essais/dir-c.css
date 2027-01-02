@@ -1,0 +1,115 @@
+/* ==========================================================================
+   C · Arène — la couleur du jeu remplit l'écran, Archivo 900 très large, formes rondes
+   Le texte sur une couleur de jeu est toujours « encre » ou « crème » selon le contraste :
+   encre sur Pokémon 11,9:1 · encre sur Magic 8,0:1 · crème sur One Piece 5,2:1 · crème sur Lorcana 5,6:1 · crème sur Yu-Gi-Oh! 6,0:1
+   ========================================================================== */
+.dir-c {
+  --ink: #15110c; --cream: #fff7e3; --cream-2: #f3e9cf;
+  --g-pokemon: #ffcb2e;  --on-pokemon: var(--ink);
+  --g-magic: #f0913a;    --on-magic: var(--ink);
+  --g-onepiece: #c8321f; --on-onepiece: var(--cream);
+  --g-lorcana: #2363c4;  --on-lorcana: var(--cream);
+  --g-yugioh: #6a3fd0;   --on-yugioh: var(--cream);
+  --game: var(--g-pokemon); --on-game: var(--on-pokemon);
+  --down: #c42a1c; --down-on-ink: #ff8a7a; --up: #157a3d;
+  --display: "Archivo", system-ui, sans-serif;
+  --r-s: 14px; --r-m: 24px; --r-l: 36px; --r-pill: 999px;
+  --pop: 4px 4px 0 var(--ink);   /* ombre décalée, « mouvement » statique */
+}
+.c { background: var(--game); color: var(--on-game); font: 600 15px/1.35 var(--display); }
+.c--ink { background: var(--ink); color: var(--cream); }
+.c .i { stroke-width: 2.6; }
+
+.c-top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 6px 16px 0; }
+.c-rb { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--ink); color: var(--game); }
+.c-rb--lg { width: 60px; height: 60px; background: var(--cream); color: var(--ink); }
+.c-rb--sm { width: 40px; height: 40px; background: var(--cream); color: var(--ink); }
+.c-pill { display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 14px 0 18px; border-radius: var(--r-pill); background: var(--ink); color: var(--game);
+  font-weight: 900; font-stretch: 125%; font-size: 15px; text-transform: uppercase; letter-spacing: .02em; }
+.c-num { font-weight: 900; font-stretch: 125%; font-size: 15px; letter-spacing: .04em; }
+
+/* lignes de vitesse (statiques) */
+.c-lines { position: absolute; inset: 0; background: repeating-linear-gradient(-62deg, transparent 0 26px, rgb(21 17 12 / .08) 26px 30px); }
+.c-lines--hero { background: repeating-linear-gradient(-62deg, transparent 0 22px, rgb(21 17 12 / .1) 22px 27px); }
+
+/* scanner */
+.c-cam { position: relative; height: 380px; margin: 14px 14px 0; border-radius: var(--r-l); overflow: hidden; background: #2b2620; box-shadow: var(--pop); }
+.c-cam .c-lines { background: repeating-linear-gradient(-62deg, transparent 0 26px, rgb(255 203 46 / .12) 26px 30px); }
+.c-cam__card { position: absolute; left: 50%; top: 34px; width: 236px; transform: translateX(-50%) rotate(-7deg); border-radius: 12px;
+  box-shadow: 0 0 0 5px var(--game), 10px 12px 0 0 var(--ink); }
+.c-sticker { position: absolute; right: 20px; top: 22px; display: grid; place-items: center; width: 86px; height: 86px; border-radius: 50%;
+  background: var(--cream); color: var(--ink); font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; line-height: 1.05;
+  transform: rotate(10deg); box-shadow: var(--pop); text-align: center; align-content: center; }
+.c-sticker b { display: block; font-weight: 900; font-stretch: 125%; font-size: 24px; letter-spacing: -.02em; }
+.c-res { position: absolute; left: 14px; right: 14px; bottom: 28px; padding: 22px 22px 20px; border-radius: var(--r-l); background: var(--ink); color: var(--cream); }
+.c-name { font-weight: 900; font-stretch: 125%; font-size: 38px; line-height: .95; text-transform: uppercase; letter-spacing: -.02em; }
+.c-sub { margin-top: 8px !important; font-size: 14px; font-weight: 600; opacity: .82; }
+.c-pricerow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 14px; }
+.c-pricerow--sm { margin-top: 10px; }
+.c-price { font-weight: 900; font-stretch: 125%; font-size: 58px; line-height: .9; letter-spacing: -.035em; font-variant-numeric: tabular-nums; color: var(--game); white-space: nowrap; }
+.c-price--ink { color: var(--ink); font-size: 44px; }
+.c-price--xl { color: var(--cream); font-size: 60px; margin-top: 6px !important; }
+.c-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: var(--r-pill); font-weight: 800; font-size: 14px; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.c-chip--down { background: var(--down); color: #fff; }
+.c-btns { display: flex; gap: 10px; margin-top: 18px; }
+.c-cta { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 64px; border-radius: var(--r-pill); background: var(--game);
+  color: var(--on-game); font-weight: 900; font-stretch: 125%; font-size: 20px; text-transform: uppercase; letter-spacing: .01em; }
+.c-cta .i { width: 24px; height: 24px; stroke-width: 3; }
+.c-more { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; border: 2.5px solid var(--cream); color: var(--cream); }
+.c-more .i { width: 26px; height: 26px; }
+
+/* fiche */
+.c-hero { position: relative; height: 340px; overflow: hidden; }
+.c-hero .c-lines { top: 50px; }
+.c-hero__card { position: absolute; left: 50%; top: 66px; width: 198px; transform: translateX(-50%) rotate(5deg); border-radius: 10px;
+  box-shadow: 0 0 0 4px var(--cream), 10px 12px 0 0 var(--ink); z-index: 1; }
+.c-sheet { position: absolute; left: 0; right: 0; top: 318px; bottom: 0; padding: 26px 20px 0; border-radius: var(--r-l) var(--r-l) 0 0; background: var(--cream); color: var(--ink); z-index: 2; }
+.c-name--ink { font-size: 34px; }
+.c-sub--ink { opacity: 1; color: #4a4238; }
+.c-pills { display: flex; gap: 8px; margin-top: 16px; }
+.c-pills > * { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: var(--r-pill); border: 2.5px solid var(--ink); font-weight: 800; font-size: 14px; }
+.c-pills b { background: var(--ink); color: var(--game); }
+.c-cond { display: flex; margin-top: 10px; padding: 4px; border-radius: var(--r-pill); background: var(--cream-2); }
+.c-cond > * { flex: 1; display: grid; place-items: center; height: 36px; border-radius: var(--r-pill); font-weight: 800; font-stretch: 112%; font-size: 14px; color: #4a4238; }
+.c-cond b { background: var(--game); color: var(--on-game); box-shadow: 2px 2px 0 var(--ink); }
+.c-chart { margin-top: 14px; }
+.c-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.c-chart .ln { fill: none; stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.c-chart .area { fill: var(--game); }
+.c-chart circle { fill: var(--cream); stroke: var(--ink); stroke-width: 3.5; }
+.c-chart__x { display: flex; justify-content: space-between; margin-top: 4px; font-weight: 800; font-size: 11px; text-transform: uppercase; color: #4a4238; }
+.c-actions { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 12px 14px 28px; background: var(--ink); border-radius: var(--r-m) var(--r-m) 0 0; }
+.c-cta--wide { font-size: 17px; height: 60px; }
+
+/* collection */
+.c-chead { position: relative; padding: 10px 20px 18px; }
+.c-kick { font-weight: 800; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; }
+.c-kick--dim { opacity: .75; }
+.c-split { display: block; width: 100%; height: 18px; margin-top: 16px; border-radius: 9px; }
+.c-split .g-pokemon { fill: var(--g-pokemon); } .c-split .g-magic { fill: var(--g-magic); } .c-split .g-onepiece { fill: var(--g-onepiece); } .c-split .g-lorcana { fill: var(--g-lorcana); }
+.c-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px !important; font-size: 12px; opacity: .9; }
+.c-sw { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; }
+.c-sw--pokemon { background: var(--g-pokemon); } .c-sw--magic { background: var(--g-magic); } .c-sw--onepiece { background: var(--g-onepiece); } .c-sw--lorcana { background: var(--g-lorcana); }
+.c-filters { display: flex; align-items: center; gap: 8px; padding: 0 16px 12px; }
+.c-filters > b, .c-filters > span:not(.c-rb) { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: var(--r-pill); font-weight: 800; font-size: 14px; }
+.c-filters > b { background: var(--cream); color: var(--ink); }
+.c-filters > span:not(.c-rb) { border: 2px solid rgb(255 247 227 / .5); }
+.c-filters .c-rb { margin-left: auto; }
+.c-tiles { display: grid; gap: 8px; padding: 0 12px !important; }
+.c-tile { display: flex; align-items: center; gap: 12px; height: 74px; padding: 0 16px 0 10px; border-radius: var(--r-m); background: var(--game); color: var(--on-game); }
+.c-tile--magic { --game: var(--g-magic); --on-game: var(--on-magic); }
+.c-tile--onepiece { --game: var(--g-onepiece); --on-game: var(--on-onepiece); }
+.c-tile--lorcana { --game: var(--g-lorcana); --on-game: var(--on-lorcana); }
+.c-tile img { width: 46px; border-radius: 4px; transform: rotate(-6deg); box-shadow: 3px 3px 0 var(--ink); }
+.c-tile__t { flex: 1; min-width: 0; }
+.c-tile__t p { font-weight: 900; font-stretch: 112%; font-size: 16px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-tile__t span { font-size: 12px; font-weight: 700; opacity: .85; }
+.c-tile__p { text-align: right; }
+.c-tile__p b { display: block; font-weight: 900; font-stretch: 120%; font-size: 19px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.c-tile__p span { font-size: 12px; font-weight: 800; }
+.c-tabbar { position: absolute; left: 14px; right: 14px; bottom: 22px; display: flex; gap: 4px; padding: 6px; border-radius: var(--r-pill); background: var(--cream); color: var(--ink); box-shadow: var(--pop); }
+.c-tabbar > span { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 50px; border-radius: var(--r-pill); font-weight: 800; font-size: 13px; }
+.c-tabbar > span b { display: none; }
+.c-tabbar .is-on { flex: 2.4; background: var(--ink); color: var(--g-pokemon); }
+.c-tabbar .is-on b { display: inline; font-weight: 900; font-stretch: 115%; text-transform: uppercase; }

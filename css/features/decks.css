@@ -1,0 +1,181 @@
+/* Styles du module « decks » — jetons et composants de css/base.css (.btn, .seg, .field, .price, .empty, .panel, .tag).
+   Couleur du jeu du deck : --game, posée par [data-game] sur .dk-item et .dk-deck. */
+
+.dk { --dk-thumb: 40px; --dk-thumb-sm: 32px; display: grid; gap: var(--stack); min-width: 0; }
+.dk svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* état vide : pastille de css/base.css (.empty__icon) ; on annule seulement la taille des icônes du module (.dk svg) */
+.dk .empty__icon { width: 72px; height: 72px; stroke-width: 2.2; }
+.dk-q { color: var(--text-3); font-weight: var(--fw-regular); font-size: var(--fs-xs); font-family: var(--font-ui); }
+.dk-msg { margin: 0; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.dk-msg:empty { display: none; }
+.dk-sub { margin: var(--sp-3) 0 var(--sp-1); color: var(--text-2); font-size: var(--fs-sm); }
+.dk-note, .dk-hint { margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: var(--lh-body); }
+.dk textarea { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.dk .eyebrow { margin: 0 0 var(--sp-2); }
+
+/* Barre de progression (possession, import, actualisation) */
+.dk-progressbar { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 8px; border: 0;
+  border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; color: var(--up); }
+.dk-progressbar::-webkit-progress-bar { background: var(--surface-3); border-radius: var(--r-pill); }
+.dk-progressbar::-webkit-progress-value { background: var(--up); border-radius: var(--r-pill); }
+.dk-progressbar::-moz-progress-bar { background: var(--up); border-radius: var(--r-pill); }
+.dk-progressbar.dk-bar::-webkit-progress-value { background: var(--gold); }
+.dk-progressbar.dk-bar::-moz-progress-bar { background: var(--gold); }
+/* sur un bloc coloré : piste encre légère, remplissage encre */
+:is(.dk-open, .dk-sum) .dk-progressbar { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+:is(.dk-open, .dk-sum) .dk-progressbar::-webkit-progress-bar { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+:is(.dk-open, .dk-sum) .dk-progressbar::-webkit-progress-value { background: var(--on-game); }
+:is(.dk-open, .dk-sum) .dk-progressbar::-moz-progress-bar { background: var(--on-game); }
+
+/* ---------- Liste des decks ---------- */
+.dk-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: var(--hit); }
+.dk-head > div { min-width: 0; }
+.dk-head .btn { flex: none; white-space: nowrap; }
+@media (max-width: 374px) { .dk-head .btn { min-height: var(--hit); padding: 0 var(--sp-3); font-size: var(--fs-sm); font-stretch: var(--wide-xs); } }
+.dk-empty { padding-block: var(--sp-10) var(--sp-8); border-radius: var(--r-xl); background: var(--surface-1); }
+
+.dk-new { display: grid; gap: var(--sp-3); }
+.dk-new[hidden] { display: none; }
+.dk-new .eyebrow { margin: 0; }
+.dk-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--sp-3); }
+.dk-row > [hidden] { display: none; }
+.dk-new-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dk-new-actions .btn--primary { flex: 1 1 auto; }
+
+.dk-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+/* deck : bloc plein de la couleur de son jeu (.dk-open, jetons « sur couleur ») + bande d'actions encre */
+.dk-item { overflow: hidden; background: var(--surface-1); border: 0; border-radius: var(--r-xl); }
+.dk-open { display: grid; gap: var(--sp-2); width: 100%; min-height: var(--hit); padding: var(--sp-4) var(--sp-5) var(--sp-5);
+  border: 0; border-radius: var(--r-xl); background-image: var(--speed); text-align: left; cursor: pointer; }
+.dk-open:hover { filter: brightness(1.05); }
+.dk-open:focus-visible { outline-offset: -5px; }
+.dk-open-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); min-width: 0; }
+.dk-meta { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; color: var(--text-2); font-size: var(--fs-xs);
+  font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.dk-name { font-family: var(--font-display); font-size: clamp(1.25rem, 6vw, 1.625rem); font-weight: var(--fw-black); font-stretch: var(--wide);
+  line-height: 1; letter-spacing: -.02em; text-transform: uppercase; overflow-wrap: break-word; }
+.dk-open .game-dot { box-shadow: 0 0 0 2px var(--on-game); }
+.dk-open-sub { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-1) var(--sp-3);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.dk-open .tag { background: var(--ink); color: var(--game-ink); }
+.dk-tocomplete { display: inline-flex; align-items: baseline; gap: var(--sp-2); }
+.dk-open .price--md, .dk-open .price--sm { font-size: var(--fs-lg); color: var(--on-game); }
+.dk-actions { display: flex; gap: 2px; padding: 4px; }
+.dk-actions .btn { flex: 1 1 0; min-width: 0; padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); }
+.dk-actions .dk-del { color: var(--down); }
+.dk-rename { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-2); padding: var(--sp-3); }
+@media (max-width: 400px) { .dk-rename { grid-template-columns: 1fr 1fr; } .dk-rename .input { grid-column: 1 / -1; } }
+
+/* ---------- Écran d'un deck ---------- */
+.dk-dhead { display: grid; grid-template-columns: var(--hit) minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
+.dk-back { background: var(--surface-1); color: var(--gold-text); }
+.dk-back:hover { background: var(--surface-2); }
+.dk-dtitle { min-width: 0; }
+.dk-dtitle .screen-title { font-size: clamp(1.25rem, 6vw, 1.625rem); overflow-wrap: break-word; }
+.dk-dtitle .screen-sub { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.dk-dtitle .game-dot { width: 8px; height: 8px; }
+
+.dk-sum { display: grid; gap: var(--sp-4); padding: var(--sp-5); border: 3px solid var(--ink); border-radius: var(--r-xl); background-image: var(--speed); box-shadow: var(--pop); }
+.dk-sum .price { color: var(--on-game); }
+.dk-sum .dk-figs dd.price { font-size: clamp(1.125rem, 6vw, 2.125rem); font-stretch: var(--wide-sm); letter-spacing: -.03em; overflow-wrap: normal; white-space: nowrap; }
+.dk-sum .tag { background: var(--ink); color: var(--game-ink); }
+.dk-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin: 0; }
+.dk-figs dt { color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.dk-figs dd { margin: var(--sp-1) 0 0; white-space: normal; overflow-wrap: anywhere; }
+.dk-figs dd .dk-q { display: block; }
+.dk-own-bar { display: grid; gap: var(--sp-2); }
+.dk-own-bar p { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.dk-own-bar strong { color: var(--text); }
+.dk-own-mode { display: grid; gap: var(--sp-1); }
+.dk-own-label { color: var(--text-3); font-size: var(--fs-xs); }
+.dk-seg > button { min-height: var(--hit); }
+.dk-rules { color: var(--text-2); font-size: var(--fs-sm); }
+.dk-rules summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); cursor: pointer; color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-black); }
+.dk-rules p { margin: 0 0 var(--sp-2); }
+.dk-rules .dk-own-mode { margin-bottom: var(--sp-3); }
+.dk-warn { list-style: none; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); display: grid; gap: var(--sp-1);
+  border: 0; border-radius: var(--r-md); background: var(--ink); color: var(--cream); font-weight: var(--fw-semibold); }
+
+.dk-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.dk-tools .btn { min-width: 0; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.dk-tools [aria-expanded="true"] { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+.dk-progress { display: grid; gap: var(--sp-2); }
+.dk-progress:empty { display: none; }
+.dk-panel { display: grid; gap: var(--sp-3); }
+.dk-panel[hidden] { display: none; }
+.dk-panel-actions { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.dk-panel-actions .btn { flex: 1 1 auto; }
+.dk-log { margin: 0; padding-left: var(--sp-5); font-size: var(--fs-sm); overflow-wrap: anywhere; color: var(--text-2); }
+.dk-log-miss li { color: var(--down); }
+
+.dk-block { margin-top: var(--sp-3); display: grid; gap: var(--sp-2); }
+.dk-block > .eyebrow { margin: 0; }
+.dk-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); }
+
+/* Résultats de recherche */
+.dk-results, .dk-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.dk-results:empty { display: none; }
+.dk-res { display: grid; grid-template-columns: minmax(0, 1fr) var(--hit); gap: var(--sp-2); align-items: stretch; }
+.dk-res-main { display: grid; grid-template-columns: var(--dk-thumb) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; min-width: 0; min-height: 64px;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2); border: 2px solid transparent; border-radius: var(--r-lg);
+  background: var(--surface-1); color: inherit; text-align: left; cursor: pointer; }
+.dk-res-main:hover { border-color: var(--line); }
+.dk-res-meta { min-width: 0; display: grid; }
+.dk-res-name { font-weight: var(--fw-black); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-indeck { color: var(--up); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.dk-plus { width: var(--hit); height: auto; min-height: var(--hit); background: var(--gold); border: 0; color: var(--on-gold); border-radius: var(--r-lg); }
+.dk-plus:hover { filter: brightness(1.07); }
+
+/* Cartes du deck */
+.dk-thumb { width: var(--dk-thumb); aspect-ratio: 63 / 88; object-fit: cover; border-radius: var(--r-xs); background: var(--surface-3);
+  transform: rotate(-5deg); box-shadow: 3px 3px 0 var(--game); flex: none; }
+.dk-line.is-missing .dk-thumb { box-shadow: none; }
+.dk-noimg { display: block; }
+.dk-group { display: flex; justify-content: space-between; margin: var(--sp-5) 0 var(--sp-2); padding-bottom: var(--sp-1); border-bottom: 2px solid var(--line);
+  color: var(--text-3); font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.dk-group span { font-variant-numeric: tabular-nums; }
+.dk-line { display: grid; grid-template-columns: var(--dk-thumb) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center;
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--surface-1); border: 2px solid transparent; }
+.dk-line:not(.is-missing) { border-color: color-mix(in srgb, var(--up) 40%, transparent); }
+.dk-line.is-missing .dk-thumb { opacity: .55; filter: grayscale(.6); }
+.dk-line-meta { min-width: 0; display: grid; }
+.dk-link { position: relative; justify-self: stretch; min-height: var(--hit); max-width: 100%; padding: 0; border: 0; background: none; color: var(--text);
+  text-align: left; font-size: var(--fs-md); font-weight: var(--fw-black); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; line-height: var(--hit); }
+.dk-link:hover { text-decoration-color: var(--text-2); }
+.dk-line-sub { color: var(--text-3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-line-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin-top: var(--sp-1); }
+.dk-line-status .tag svg { width: 12px; height: 12px; stroke-width: 2.4; }
+.dk-line-end { display: grid; justify-items: end; gap: var(--sp-1); }
+.dk-qty { display: flex; align-items: center; gap: var(--sp-1); }
+.dk-qty .icon-btn { font-size: var(--fs-lg); }
+.dk-qty .icon-btn:disabled { color: var(--text-3); cursor: not-allowed; }
+.dk-qty strong { min-width: 2ch; text-align: center; font-weight: var(--fw-black); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
+@media (max-width: 370px) {
+  .dk-line { grid-template-columns: var(--dk-thumb-sm) minmax(0, 1fr) auto; gap: var(--sp-2); }
+  .dk-line .dk-thumb { width: var(--dk-thumb-sm); }
+  .dk-qty { gap: 0; }
+  .dk-res-main { grid-template-columns: var(--dk-thumb-sm) minmax(0, 1fr) auto; gap: var(--sp-2); }
+  .dk-res-main .dk-thumb { width: var(--dk-thumb-sm); }
+}
+
+/* ---------- Section « Ajouter à un deck » de la fiche ---------- */
+/* .dk-sec est aussi .dsec__body : on garde ses marges intérieures (pas de débordement hors du panneau) */
+.dk-sec { border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.dk-sec svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.dk-sec-in { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+.dk-sec-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); }
+/* nouveau deck : champ puis bouton l'un sous l'autre, le texte d'exemple tient en entier même à 320 px */
+.dk-sec-form[data-sec-new] { grid-template-columns: minmax(0, 1fr); }
+.dk-sec-form[data-sec-new] .btn { justify-self: start; }
+.dk-sec-msg { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.dk-sec-msg:empty { display: none; }
+.dk-sec.dk-flash { animation: dk-flash .9s var(--ease); }
+@keyframes dk-flash { from { box-shadow: 0 0 0 2px var(--up); } to { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { .dk-sec.dk-flash { animation: none; } }
+
+/* Cartes manquantes : acheter sur Cardmarket (panneau : css/features/sets.css, .cmx) / copier la liste */
+.dk-buy-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dk-buy-actions .btn { flex: 1 1 12rem; gap: var(--sp-2); }
+.dk-buy[hidden] { display: none; }
+.dk-side { display: contents; }

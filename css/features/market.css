@@ -1,0 +1,83 @@
+/* Module « market » (js/features/market.js) : Explorer > Tendances, et ligne / réglage TCGplayer de la fiche. */
+
+/* ---------- Tendances ---------- */
+.mk { display: flex; flex-direction: column; gap: var(--sp-3); }
+.mk-intro { margin: 0; }
+.mk-dir > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+  font-family: var(--font-display); font-size: var(--fs-md); font-weight: var(--fw-black); font-stretch: var(--wide-sm); }
+.mk-dir svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.mk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.mk-bar .seg > button { min-width: 56px; font-variant-numeric: tabular-nums; }
+.mk-kind[hidden], .mk-ygo[hidden] { display: none; }
+.mk-ygo { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-bold); }
+.mk-status { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-bold); }
+.mk-status:empty { display: none; }
+
+.mk-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mk-loading { padding: var(--sp-6) 0; color: var(--text-2); font-size: var(--fs-sm); text-align: center; }
+.mk-row { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3);
+  width: 100%; min-height: 84px; padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  border: 2px solid transparent; border-radius: var(--r-lg); background: var(--surface-1); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.mk-row:hover { border-color: var(--game-ink); }
+.mk-row.is-busy { opacity: .7; cursor: progress; }
+/* rang : pastille d'encre posée sur la vignette, à la manière d'un classement */
+.mk-rank { position: absolute; z-index: 1; top: 6px; left: 6px; display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px;
+  border-radius: var(--r-pill); background: var(--game); color: var(--on-game); box-shadow: 2px 2px 0 var(--ink);
+  font-family: var(--font-display); font-size: var(--fs-xs); font-weight: var(--fw-black); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
+.mk-thumb { display: block; width: 48px; }
+.mk-thumb img, .mk-thumb .noimg { display: block; width: 48px; aspect-ratio: 63/88; object-fit: cover; border-radius: var(--r-xs); background: var(--surface-2); }
+.mk-thumb img { transform: rotate(-5deg); box-shadow: 3px 3px 0 var(--game); }
+.mk-tile { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--r-md); background: var(--game); color: var(--on-game);
+  transform: rotate(-6deg); box-shadow: 3px 3px 0 var(--cream); }
+.mk-tile svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.mk-meta { display: grid; justify-items: start; gap: 3px; min-width: 0; }
+.mk-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  font-size: var(--fs-md); font-weight: var(--fw-black); font-stretch: var(--wide-xs); line-height: 1.15; }
+.mk-sub { max-width: 100%; overflow: hidden; color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.mk-fin { height: 20px; font-size: var(--fs-2xs); }
+.mk-price { display: grid; justify-items: end; gap: 3px; text-align: right; }
+.mk-price .price { font-size: var(--fs-md); white-space: nowrap; }
+.mk-price small { color: var(--text-3); font-size: var(--fs-2xs); font-weight: var(--fw-semibold); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* variation : pilule pleine, sens porté par la flèche (pas seulement la couleur) */
+.mk-var { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 9px 0 6px; border-radius: var(--r-pill);
+  font-family: var(--font-display); font-size: var(--fs-sm); font-weight: var(--fw-black); font-stretch: var(--wide-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mk-var svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.mk-var--up { background: var(--up); color: var(--on-up); }
+.mk-var--down { background: var(--down-fill); color: var(--on-fill); }
+.mk-list > .empty { padding: var(--sp-6) var(--sp-4); }
+.mk-note { margin: 0; line-height: var(--lh-body); }
+
+@media (max-width: 360px) {
+  .mk-row { gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); grid-template-columns: 42px minmax(0, 1fr) auto; }
+  .mk-thumb, .mk-thumb img, .mk-thumb .noimg { width: 42px; }
+  .mk-tile { width: 42px; height: 42px; }
+  .mk-rank { top: 4px; left: 4px; min-width: 22px; height: 22px; padding: 0 4px; font-size: var(--fs-2xs); }
+  .mk-var { padding: 0 7px 0 4px; font-size: var(--fs-xs); }
+  .mk-bar .seg > button { min-width: 0; padding: 0 var(--sp-2); }
+}
+
+/* ---------- Fiche : prix TCGplayer ($) sous le prix vedette (bloc couleur du jeu) ---------- */
+.dt-usd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: var(--sp-3) 0 0; padding: 8px var(--sp-3);
+  border-radius: var(--r-md); background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.dt-usd__src { flex-basis: 100%; font-weight: var(--fw-black); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
+.dt-usd__val { color: var(--text); font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-black); font-stretch: var(--wide); font-variant-numeric: tabular-nums; }
+.dt-usd__eur { color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.dt-usd__eur:empty, .dt-usd__note:empty { display: none; }
+.dt-usd--old { background: color-mix(in srgb, var(--down) 16%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--down) 55%, transparent); }
+
+/* réglage (section « Prix américain » de la fiche) : interrupteur */
+.mk-switch { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; cursor: pointer; }
+.mk-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.mk-switch__track { position: relative; flex: none; width: 46px; height: 28px; border: 2px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface-3);
+  transition: background var(--dur-fast) var(--ease); }
+.mk-switch__track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-2);
+  transition: transform var(--dur-fast) var(--ease); }
+.mk-switch input:checked + .mk-switch__track { border-color: var(--game); background: var(--game); }
+.mk-switch input:checked + .mk-switch__track::after { background: var(--on-game); transform: translateX(18px); }
+.mk-switch input:focus-visible + .mk-switch__track { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mk-switch__label { font-size: var(--fs-md); font-weight: var(--fw-bold); }
+.mk-usd-note { margin: var(--sp-2) 0 0; line-height: var(--lh-body); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-switch__track, .mk-switch__track::after { transition: none; }
+}

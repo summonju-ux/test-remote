@@ -1,0 +1,17 @@
+/* Onglet Explorer (js/features/explore.js) : segments Séries | Scellés | Tendances.
+   Le jeu se choisit avec le sélecteur global de la barre du haut. */
+.xp-head { position: sticky; top: calc(var(--topbar-h) + var(--safe-t) - 1px); z-index: 4;
+  margin: calc(-1 * var(--sp-3)) calc(-1 * var(--gutter)) var(--sp-4); padding: var(--sp-1) var(--gutter) var(--sp-4);
+  border-radius: 0 0 var(--r-xl) var(--r-xl); box-shadow: 0 6px 0 var(--ink); }
+/* grand écran : le bandeau ne fait pas toute la largeur, il devient un bloc arrondi détaché de la barre du haut */
+@media (min-width: 640px) { .xp-head { margin-top: 0; border-radius: var(--r-xl); } }
+.xp-seg > button { min-height: 40px; font-size: var(--fs-md); }
+@media (max-width: 420px) { .xp-seg > button { padding: 0 var(--sp-2); font-size: var(--fs-sm); } } /* 4 segments sur 320–420 px */
+.xp-pane[hidden] { display: none; }
+
+/* Champ de recherche commun aux deux segments */
+.xp-search { position: relative; margin: 0; }
+.xp-search svg { position: absolute; z-index: 1; left: 16px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%);
+  fill: none; stroke: var(--text-3); stroke-width: 2.6; stroke-linecap: round; pointer-events: none; }
+.xp-search .input { padding-left: 44px; border-radius: var(--r-pill); }
+.xp-head .xp-search svg { stroke: var(--ink); }
